@@ -616,21 +616,39 @@ add_action( 'meeha_dc_auto_tick', 'meeha_dc_auto_tick' );
  * @return string|WP_Error
  */
 function meeha_dc_feed_get( $url ) {
-	$res = wp_safe_remote_get(
-		$url,
-		array(
-			'timeout'             => 12,
-			'redirection'         => 3,
-			'limit_response_size' => 2 * MB_IN_BYTES,
-			'user-agent'          => 'MeehaNews-Deshchitro/1.0 (+' . home_url( '/' ) . ')',
-		)
+	// 2.8.2: some government sites refuse requests without the usual browser headers (403). Send the headers a
+	// browser sends, while still naming Meeha in the user agent; never pretend to be a person.
+	$args = array(
+		'timeout'             => 15,
+		'redirection'         => 4,
+		'limit_response_size' => 2 * MB_IN_BYTES,
+		'user-agent'          => 'Mozilla/5.0 (compatible; MeehaNews-Deshchitro/1.1; +' . home_url( '/' ) . ')',
+		'headers'             => array(
+			'Accept'          => 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.9,*/*;q=0.8',
+			'Accept-Language' => 'bn-BD,bn;q=0.9,en;q=0.8',
+			'Cache-Control'   => 'no-cache',
+		),
 	);
+	$res = wp_safe_remote_get( $url, $args );
 	if ( is_wp_error( $res ) ) {
 		return new WP_Error( 'feed', 'ফিড খোলা যায়নি: ' . $res->get_error_message() );
 	}
 	$code = (int) wp_remote_retrieve_response_code( $res );
 	if ( $code < 200 || $code > 299 ) {
-		return new WP_Error( 'feed', 'ফিড উত্তর দিয়েছে কোড ' . $code );
+		// What the site said, so the desk can tell a firewall page from a wrong link.
+		$why = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( preg_replace( '#<(script|style)\b[^>]*>.*?</\1>#is', ' ', (string) wp_remote_retrieve_body( $res ) ) ) ) );
+		$srv = (string) wp_remote_retrieve_header( $res, 'server' );
+		$msg = 'ফিড উত্তর দিয়েছে কোড ' . $code;
+		if ( 403 === $code ) {
+			$msg .= ' — সাইটটি আপনার সার্ভারকে ঢুকতে দিচ্ছে না (সম্ভবত সাইটের ফায়ারওয়াল বা দেশের বাইরের সার্ভার আটকানো)।';
+		}
+		if ( '' !== $srv ) {
+			$msg .= ' সার্ভার: ' . mb_substr( $srv, 0, 40 ) . '।';
+		}
+		if ( '' !== $why ) {
+			$msg .= ' সাইটের বার্তা: ' . mb_substr( $why, 0, 140 );
+		}
+		return new WP_Error( 'feed', $msg );
 	}
 	return (string) wp_remote_retrieve_body( $res );
 }
