@@ -690,6 +690,19 @@ function meeha_dc_json_path( $json, $path ) {
 	foreach ( preg_split( '/\.|\[|\]/', $path, -1, PREG_SPLIT_NO_EMPTY ) as $seg ) {
 		if ( is_array( $cur ) && array_key_exists( $seg, $cur ) ) {
 			$cur = $cur[ $seg ];
+		} elseif ( is_array( $cur ) && preg_match( '/^([^=]+)=(.+)$/', $seg, $kv ) ) {
+			// 2.8.3: the list item whose field has this value — `series[key=gold_22k].value`.
+			$hit = null;
+			foreach ( $cur as $item ) {
+				if ( is_array( $item ) && isset( $item[ $kv[1] ] ) && (string) $item[ $kv[1] ] === trim( $kv[2], '\'" ' ) ) {
+					$hit = $item;
+					break;
+				}
+			}
+			if ( null === $hit ) {
+				return null;
+			}
+			$cur = $hit;
 		} elseif ( is_array( $cur ) && ctype_digit( $seg ) && array_key_exists( (int) $seg, $cur ) ) {
 			$cur = $cur[ (int) $seg ];
 		} else {
@@ -706,7 +719,8 @@ function meeha_dc_json_path( $json, $path ) {
  * Pick the price out of a body.
  *
  * Pick rules:
- *  - JSON: a path (`rates.BDT`, `data[0].close`), or two paths divided / multiplied (`rates.BDT / rates.EUR`).
+ *  - JSON: a path (`rates.BDT`, `data[0].close`, `series[key=gold_22k].value`), two paths divided / multiplied
+ *    (`rates.BDT / rates.EUR`), or the middle of two (`avg(a, b)`).
  *  - Text, RSS, web page: the word the price follows (`২২ ক্যারেট`); `#2` after it takes the 2nd number.
  *  - Empty: the first number in the feed.
  *
@@ -722,6 +736,15 @@ function meeha_dc_feed_pick( $body, $pick ) {
 		if ( null !== $json ) {
 			if ( '' === $pick ) {
 				return array( 'ok' => false, 'err' => 'JSON ফিডে "কোথা থেকে নেবে" ঘরে পথ দিন, যেমন rates.BDT' );
+			}
+			if ( preg_match( '/^avg\s*\((.+),(.+)\)$/i', $pick, $m ) ) {
+				// 2.8.3: the middle of a low–high pair, e.g. avg(series[key=tcb_rice_coarse_min].value, series[key=tcb_rice_coarse_max].value).
+				$a = meeha_dc_json_path( $json, $m[1] );
+				$b = meeha_dc_json_path( $json, $m[2] );
+				if ( null === $a || null === $b ) {
+					return array( 'ok' => false, 'err' => 'JSON-এ পথটি পাওয়া যায়নি: ' . $pick );
+				}
+				return array( 'ok' => true, 'value' => ( $a + $b ) / 2, 'near' => $pick );
 			}
 			if ( preg_match( '#^(.+?)\s*([/*])\s*(.+)$#', $pick, $m ) ) {
 				$a = meeha_dc_json_path( $json, $m[1] );
