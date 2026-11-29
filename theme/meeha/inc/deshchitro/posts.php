@@ -151,7 +151,7 @@ add_action( 'deleted_post_meta', 'meeha_dc_posts_meta_changed', 10, 3 );
  * @param WP_Post $post Post.
  */
 function meeha_dc_posts_status_changed( $new, $old, $post ) {
-	if ( 'post' === $post->post_type && ( 'publish' === $new || 'publish' === $old ) && get_post_meta( $post->ID, MEEHA_DC_POST_META, true ) ) {
+	if ( 'post' === $post->post_type && ( 'publish' === $new || 'publish' === $old ) && ( meeha_dc_auto_on() || get_post_meta( $post->ID, MEEHA_DC_POST_META, true ) ) ) {
 		meeha_dc_posts_bump();
 	}
 }
@@ -159,7 +159,7 @@ add_action( 'transition_post_status', 'meeha_dc_posts_status_changed', 10, 3 );
 add_action(
 	'post_updated',
 	function ( $post_id ) {
-		if ( 'post' === get_post_type( $post_id ) && get_post_meta( $post_id, MEEHA_DC_POST_META, true ) ) {
+		if ( 'post' === get_post_type( $post_id ) && ( meeha_dc_auto_on() || get_post_meta( $post_id, MEEHA_DC_POST_META, true ) ) ) {
 			meeha_dc_posts_bump(); // title / date edits.
 		}
 	}
@@ -174,7 +174,8 @@ add_action(
  * @return array[]
  */
 function meeha_dc_posts_in( $from, $to, $limit = 300 ) {
-	$q   = new WP_Query(
+	$auto = meeha_dc_auto_on(); // r51: every news post is read, not only posts with typed counts.
+	$q    = new WP_Query(
 		array(
 			'post_type'              => 'post',
 			'post_status'            => 'publish',
@@ -184,7 +185,7 @@ function meeha_dc_posts_in( $from, $to, $limit = 300 ) {
 			'update_post_term_cache' => false,
 			'orderby'                => 'date',
 			'order'                  => 'DESC',
-			'meta_query'             => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+			'meta_query'             => $auto ? array() : array( // phpcs:ignore WordPress.DB.SlowDBQuery
 				array(
 					'key'     => MEEHA_DC_POST_META,
 					'compare' => 'EXISTS',
@@ -202,12 +203,12 @@ function meeha_dc_posts_in( $from, $to, $limit = 300 ) {
 	$names = meeha_dc_districts();
 	$out   = array();
 	foreach ( $q->posts as $post ) {
-		$c = meeha_dc_post_counts( $post->ID );
+		$c = meeha_dc_auto_counts( $post );
 		if ( ! $c ) {
 			continue;
 		}
-		$d     = meeha_dc_post_district( $post->ID );
-		$thumb = get_the_post_thumbnail_url( $post, 'thumbnail' );
+		$d     = meeha_dc_auto_district( $post );
+		$thumb = get_the_post_thumbnail_url( $post, 'medium' );
 		$out[] = array(
 			'id'    => (int) $post->ID,
 			'title' => html_entity_decode( get_the_title( $post ), ENT_QUOTES, 'UTF-8' ),
@@ -218,6 +219,8 @@ function meeha_dc_posts_in( $from, $to, $limit = 300 ) {
 			'dn'    => $d ? $names[ $d ][0] : (string) get_post_meta( $post->ID, '_meeha_district', true ),
 			'up'    => (string) get_post_meta( $post->ID, '_meeha_upazila', true ),
 			'c'     => $c,
+			'x'     => meeha_dc_auto_excerpt( $post ),
+			'own'   => (bool) get_post_meta( $post->ID, MEEHA_DC_POST_META, true ),
 			'img'   => $thumb ? $thumb : '',
 		);
 	}
@@ -264,7 +267,7 @@ function meeha_dc_posts_day( $day ) {
 	if ( is_array( $hit ) ) {
 		return $hit;
 	}
-	$posts = meeha_dc_posts_in( $day, $day, 400 );
+	$posts = meeha_dc_auto_dedupe( meeha_dc_posts_in( $day, $day, 500 ) );
 	$agg   = meeha_dc_posts_sum( $posts ) + array( 'posts' => $posts );
 	set_transient( $key, $agg, $day >= meeha_dc_today() ? 5 * MINUTE_IN_SECONDS : DAY_IN_SECONDS );
 	return $agg;
@@ -323,7 +326,7 @@ function meeha_dc_posts_notable( $from, $to, $limit = 12 ) {
 	if ( $from > $to ) {
 		return array();
 	}
-	$posts = meeha_dc_posts_in( $from, $to, 200 );
+	$posts = meeha_dc_auto_dedupe( meeha_dc_posts_in( $from, $to, 500 ) );
 	$inds  = array();
 	foreach ( meeha_dc_active( 'indicators' ) as $r ) {
 		$inds[ $r['key'] ] = $r['tone'];

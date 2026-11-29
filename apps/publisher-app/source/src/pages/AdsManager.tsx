@@ -21,12 +21,12 @@ import {
   type AdImage,
   type AdReader,
   type AdSlot,
+  type AdSpec,
   type AdSlotPatch,
   type AdsOverview,
   type AdStats,
   type AdAudience,
   type AdInsightClient,
-  type AdOffsiteEntry,
   type HouseCard,
   type LibraryImage,
 } from '../lib/api'
@@ -904,21 +904,11 @@ function Report({
   )
 }
 
-const KIND_LABEL: Record<AdOffsiteEntry['kind'], string> = {
-  video: 'ভিডিওর কোণে বিজ্ঞাপন',
-  youtube: 'YouTube',
-  facebook: 'Facebook',
-  photocard: 'ফটোকার্ড',
-  print: 'ছাপা',
-  other: 'অন্যান্য',
-}
-
-/** r50 — each client's private results page, its off-site entries, and the site audience. */
+/** r50 — each client's private results page and the site audience. r51: social numbers are estimated, never typed. */
 function InsightLinks() {
   const [list, setList] = useState<AdInsightClient[] | null>(null)
   const [audience, setAudience] = useState<AdAudience | null>(null)
   const [err, setErr] = useState('')
-  const [open, setOpen] = useState(0)
   const [copied, setCopied] = useState(0)
   const load = () => {
     AdsApi.insight()
@@ -966,6 +956,7 @@ function InsightLinks() {
         <p className="text-[12px] text-neutral-500 mb-3">
           কোনো জায়গায় ক্লায়েন্ট বেছে সংরক্ষণ করলেই তাঁর গোপন লিংক তৈরি হয়ে যায়। লিংকে লগইন লাগে না; ইমপ্রেশন, নিশ্চিত দেখা, ক্লিক, ডিভাইস, সময়, সাইটের অংশ, আনুমানিক
           পূর্বাভাস ও পরামর্শ রঙিন চার্টে দেখায়, প্রতি মিনিটে হালনাগাদ হয়। “নতুন লিংক” দিলে পুরোনোটি আর কাজ করে না।
+          ভিডিও স্টুডিও বা ফটোকার্ডে ক্লায়েন্ট বেছে বিজ্ঞাপন বসালে, ফেসবুক-ইউটিউব-টিকটকে সেগুলোর ভিউ মিহার সংযুক্ত পেজ থেকে নিজে থেকে মিলিয়ে “আনুমানিক” হিসেবে দেখানো হয় — হাতে কিছু লিখতে হয় না।
         </p>
         {err && <Banner kind="error">{err}</Banner>}
         {!list ? (
@@ -979,6 +970,7 @@ function InsightLinks() {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-[13.5px] mr-1">{c.name}</span>
                   {c.slots.length > 0 && <Badge tone="emerald">{bnNumber(c.slots.length)}টি জায়গা</Badge>}
+                  {(c.runs ?? 0) > 0 && <Badge tone="blue">{bnNumber(c.runs ?? 0)}টি ভিডিও/কার্ডে বিজ্ঞাপন</Badge>}
                   {!c.active && !c.link && <span className="text-[11.5px] text-neutral-400">এখন কোনো জায়গা নেই</span>}
                   <span className="ml-auto flex flex-wrap gap-1.5">
                     {c.link && (
@@ -1003,9 +995,6 @@ function InsightLinks() {
                         নতুন লিংক
                       </button>
                     )}
-                    <button type="button" className="rounded-lg border border-neutral-200 px-2.5 py-1 text-[12px]" onClick={() => setOpen((o) => (o === c.id ? 0 : c.id))}>
-                      অন্যান্য প্রচার ({bnNumber(c.offsite.length)})
-                    </button>
                   </span>
                 </div>
                 {c.slots.length > 0 && (
@@ -1017,12 +1006,6 @@ function InsightLinks() {
                     ))}
                   </div>
                 )}
-                {open === c.id && (
-                  <OffsiteEditor
-                    client={c}
-                    onSaved={(entries) => setList((l) => (l ? l.map((x) => (x.id === c.id ? { ...x, offsite: entries } : x)) : l))}
-                  />
-                )}
               </li>
             ))}
           </ul>
@@ -1033,77 +1016,6 @@ function InsightLinks() {
   )
 }
 
-function OffsiteEditor({ client, onSaved }: { client: AdInsightClient; onSaved: (e: AdOffsiteEntry[]) => void }) {
-  const blank: AdOffsiteEntry = { date: today(), kind: 'video', title: '', link: '', views: 0, clicks: 0, note: '' }
-  const [rows, setRows] = useState<AdOffsiteEntry[]>(client.offsite)
-  const [draft, setDraft] = useState<AdOffsiteEntry>(blank)
-  const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState('')
-  const save = async (next: AdOffsiteEntry[]) => {
-    setBusy(true)
-    setMsg('')
-    try {
-      const r = await AdsApi.saveOffsite(client.id, next)
-      setRows(r.entries)
-      onSaved(r.entries)
-      setMsg('সংরক্ষিত ✓')
-    } catch (e) {
-      setMsg(errText(e, 'হয়নি।'))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <div className="mt-3 rounded-xl bg-neutral-50 p-3 space-y-3" data-testid="offsite-editor">
-      <p className="text-[12px] text-neutral-600">
-        ভিডিওর কোণের বিজ্ঞাপন YouTube/Facebook-এ কতবার দেখা হলো, ছাপা বিজ্ঞাপন ইত্যাদি — নিজে বসান। ক্লায়েন্টের পাতায় এগুলো “প্রকাশকের দেওয়া হিসাব” নামে আলাদা দেখায়, ওয়েবসাইটের
-        স্বয়ংক্রিয় হিসাবের সঙ্গে মেশানো হয় না। প্ল্যাটফর্মে যে সংখ্যা দেখাচ্ছে ঠিক সেটাই দিন।
-      </p>
-      {rows.length > 0 && (
-        <ul className="space-y-1.5 text-[12.5px]">
-          {rows.map((r, i) => (
-            <li key={r.id ?? i} className="flex flex-wrap items-center gap-2 rounded-lg bg-white px-2.5 py-1.5">
-              <Badge tone="blue">{KIND_LABEL[r.kind]}</Badge>
-              <span className="font-medium">{r.title || r.link}</span>
-              <span className="text-neutral-500">
-                {r.date} · {bnNumber(r.views)} দেখা{r.clicks ? ` · ${bnNumber(r.clicks)} ক্লিক` : ''}
-              </span>
-              <button type="button" className="ml-auto text-red-600" aria-label="মুছুন" onClick={() => void save(rows.filter((_, k) => k !== i))} disabled={busy}>
-                <IconTrash className="w-4 h-4" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="grid gap-2 sm:grid-cols-6 text-[12.5px]">
-        <input type="date" className={inputClass + ' sm:col-span-1'} value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} />
-        <select className={inputClass + ' sm:col-span-1'} value={draft.kind} onChange={(e) => setDraft({ ...draft, kind: e.target.value as AdOffsiteEntry['kind'] })}>
-          {(Object.keys(KIND_LABEL) as AdOffsiteEntry['kind'][]).map((k) => (
-            <option key={k} value={k}>
-              {KIND_LABEL[k]}
-            </option>
-          ))}
-        </select>
-        <input className={inputClass + ' sm:col-span-2'} placeholder="শিরোনাম (যেমন ভিডিওর নাম)" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-        <input className={inputClass + ' sm:col-span-2'} placeholder="লিংক (ঐচ্ছিক)" value={draft.link} onChange={(e) => setDraft({ ...draft, link: e.target.value })} />
-        <input type="number" min={0} className={inputClass + ' sm:col-span-1'} placeholder="দেখা" value={draft.views || ''} onChange={(e) => setDraft({ ...draft, views: Number(e.target.value) || 0 })} />
-        <input type="number" min={0} className={inputClass + ' sm:col-span-1'} placeholder="ক্লিক (ঐচ্ছিক)" value={draft.clicks || ''} onChange={(e) => setDraft({ ...draft, clicks: Number(e.target.value) || 0 })} />
-        <input className={inputClass + ' sm:col-span-3'} placeholder="নোট (যেমন: YouTube Studio, ২৮ নভেম্বর পর্যন্ত)" value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} />
-        <Button
-          className="sm:col-span-1"
-          disabled={busy || (!draft.title.trim() && !draft.link.trim())}
-          onClick={() => {
-            void save([draft, ...rows])
-            setDraft(blank)
-          }}
-        >
-          <IconPlus className="w-4 h-4" /> যোগ
-        </Button>
-      </div>
-      {msg && <p className="text-[12px] text-neutral-600">{msg}</p>}
-    </div>
-  )
-}
 
 const AGES = ['13-17', '18-24', '25-34', '35-44', '45-54', '55+'] as const
 
@@ -1208,9 +1120,11 @@ function Guide({ data, onSaved }: { data: AdsOverview; onSaved: () => void }) {
     }
   }
 
-  const groups: { id: 'web' | 'video' | 'card'; label: string }[] = [
+  const groups: { id: AdSpec['group']; label: string }[] = [
     { id: 'web', label: 'ওয়েবসাইট' },
-    { id: 'video', label: 'ভিডিও' },
+    { id: 'small', label: 'ওয়েবসাইট — ছোট জায়গা (নতুন)' },
+    { id: 'float', label: 'ভাসমান ও পপ-আপ' },
+    { id: 'video', label: 'ভিডিও — কোণের বিজ্ঞাপন, ফুটার ব্যানার, স্পট' },
     { id: 'card', label: 'ফটোকার্ড ও স্পনসরড' },
   ]
   const specs = data.specs ?? []

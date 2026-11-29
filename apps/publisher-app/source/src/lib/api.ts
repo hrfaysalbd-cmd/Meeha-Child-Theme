@@ -2340,6 +2340,54 @@ function dcNormalize(s: DcSheet): DcSheet {
   return s
 }
 
+// ---- r51 (theme 2.8.1 + plugin 1.33.0): "মিহার চোখে দেশচিত্র" — built every night from Meeha's own posts ----
+export interface DcAutoIndicator extends DcIndicator { kw: string }
+export interface DcAutoEconomy extends DcEconomy { feed: string; pick: string; live: number | null; liveAt: string; liveErr: string }
+export interface DcBackfill { from: string; to: string; next: string; done: number; total: number; counted: number; started: string; ended: string }
+export interface DcAutoStatus {
+  available: boolean
+  auto: number
+  live: number
+  pageUrl: string
+  yesterday: string
+  last: string
+  next: string
+  days: { day: string; label: string; at: string; n: number }[]
+  todayCount: number
+  todayTot: Record<string, number>
+  backfill: DcBackfill | null
+  backup: { where: string; rows: number; at: string } | null
+  indicators: DcAutoIndicator[]
+  economy: DcAutoEconomy[]
+  icons: Record<string, string>
+  tones: Record<string, string>
+  groups: Record<string, string>
+}
+export interface DcFeedTest { ok: boolean; value?: number; err?: string; near?: string; sample?: string }
+function dcAutoNormalize(s: DcAutoStatus): DcAutoStatus {
+  s.todayTot = dcObj(s.todayTot)
+  s.days = Array.isArray(s.days) ? s.days : []
+  s.indicators = (Array.isArray(s.indicators) ? s.indicators : []).map((r) => ({ ...r, kw: r.kw || '' }))
+  s.economy = (Array.isArray(s.economy) ? s.economy : []).map((r) => ({ ...r, feed: r.feed || '', pick: r.pick || '' }))
+  s.icons = dcObj(s.icons)
+  s.tones = dcObj(s.tones)
+  s.groups = dcObj(s.groups)
+  s.backfill = s.backfill && typeof s.backfill === 'object' && !Array.isArray(s.backfill) ? s.backfill : null
+  return s
+}
+export const DeshchitroAutoApi = {
+  status: () => request<DcAutoStatus>('/admin/deshchitro/auto').then(dcAutoNormalize),
+  save: (body: { indicators?: DcAutoIndicator[]; economy?: DcAutoEconomy[]; auto?: number; live?: number }) =>
+    request<DcAutoStatus>('/admin/deshchitro/config', { method: 'POST', body: body as unknown as Record<string, unknown> }).then(dcAutoNormalize),
+  rebuild: (scope: 'yesterday' | 'all' | 'day' | 'from' | 'continue', date = '') =>
+    request<{ result: Record<string, unknown>; status: DcAutoStatus }>('/admin/deshchitro/rebuild', { method: 'POST', body: { scope, date } }).then((r) => ({
+      ...r,
+      status: dcAutoNormalize(r.status),
+    })),
+  testFeed: (feed: string, pick: string) => request<DcFeedTest>('/admin/deshchitro/feeds/test', { method: 'POST', body: { feed, pick } }),
+  runFeeds: () => request<DcAutoStatus>('/admin/deshchitro/feeds/run', { method: 'POST' }).then(dcAutoNormalize),
+}
+
 let dcFieldsCache: Promise<DcFields> | null = null
 
 export const DeshchitroApi = {
@@ -2749,7 +2797,7 @@ export interface AdImage {
 export interface AdSlot {
   id: string
   label: string
-  size: 'leader' | 'mpu' | 'half' | 'float' | 'corner' | 'popup'
+  size: 'leader' | 'mpu' | 'half' | 'float' | 'corner' | 'popup' | 'small' | 'tile'
   size_text: string
   group: 'header' | 'home' | 'article' | 'archive' | 'footer' | 'floating' | 'video' | 'glance' | 'quotes' | 'lit' | 'other'
   on: boolean
@@ -2805,7 +2853,7 @@ export interface AdReader {
 
 export interface AdSpec {
   id: string
-  group: 'web' | 'video' | 'card'
+  group: 'web' | 'small' | 'float' | 'video' | 'card'
   name: string
   where: string
   desktop: string
@@ -2863,7 +2911,7 @@ export interface AdInsightClient {
   active: boolean
   link: string
   slots: { slot: string; label: string; tid: string; live: boolean; start: string; end: string; days_left: number | null }[]
-  offsite: AdOffsiteEntry[]
+  runs?: number
 }
 
 export interface AdInsightOverview {
@@ -2973,8 +3021,9 @@ export const AdsApi = {
   insight: () => request<AdInsightOverview>('/admin/ads-manager/insight'),
   insightLink: (client: number, rotate = false) =>
     request<{ ok: true; link: string }>('/admin/ads-manager/insight', { method: 'POST', body: { client, rotate: rotate ? 1 : 0 } }),
-  saveOffsite: (client: number, entries: AdOffsiteEntry[]) =>
-    request<{ ok: true; entries: AdOffsiteEntry[] }>('/admin/ads-manager/offsite', { method: 'POST', body: { client, entries } as unknown as Record<string, unknown> }),
+  /** r51 — a video / photocard carrying this client's ad was made (its social views are then estimated). */
+  logRun: (client: number, kind: 'video' | 'card', title: string, post_id = 0) =>
+    request<{ ok: true; id: number; repeat?: boolean }>('/admin/ads-manager/runs', { method: 'POST', body: { client, kind, title, post_id } }),
   saveAudience: (a: AdAudience) =>
     request<{ ok: true; audience: AdAudience }>('/admin/ads-manager/audience', { method: 'POST', body: a as unknown as Record<string, unknown> }),
   createPage: (kind: 'advertise' | 'specs' | 'app') =>

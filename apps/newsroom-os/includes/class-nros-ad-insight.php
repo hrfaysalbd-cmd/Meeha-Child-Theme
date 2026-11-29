@@ -57,6 +57,7 @@ class NROS_Ad_Insight {
 	 * @return string
 	 */
 	public static function schema( $c ) {
+		global $wpdb;
 		$t = self::table();
 		return "CREATE TABLE {$t} (
 			day DATE NOT NULL,
@@ -67,6 +68,17 @@ class NROS_Ad_Insight {
 			clk BIGINT UNSIGNED NOT NULL DEFAULT 0,
 			PRIMARY KEY  (day,client,dim,val),
 			KEY client_day (client,day)
+		) {$c};
+		CREATE TABLE {$wpdb->prefix}nros_ad_runs (
+			id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+			client BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			kind VARCHAR(12) NOT NULL DEFAULT 'video',
+			title VARCHAR(300) NOT NULL DEFAULT '',
+			post_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			user_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			created_at DATETIME NOT NULL,
+			PRIMARY KEY  (id),
+			KEY client_time (client,created_at)
 		) {$c};";
 	}
 
@@ -376,12 +388,13 @@ class NROS_Ad_Insight {
 				),
 			)
 		);
+		// r51 — the studio says "a video / photocard with this client's ad was made" (no numbers typed by hand).
 		register_rest_route(
 			NROS_API_NS,
-			'/admin/ads-manager/offsite',
+			'/admin/ads-manager/runs',
 			array(
 				'methods'             => 'POST',
-				'callback'            => array( __CLASS__, 'admin_offsite' ),
+				'callback'            => array( __CLASS__, 'admin_run' ),
 				'permission_callback' => array( 'NROS_Core', 'require_staff' ),
 			)
 		);
@@ -455,7 +468,13 @@ class NROS_Ad_Insight {
 		global $wpdb;
 		$active  = self::active_clients();
 		$rows    = (array) $wpdb->get_results( "SELECT id, business_name, phone, whatsapp, status FROM {$wpdb->prefix}nros_ad_clients ORDER BY business_name ASC LIMIT 500", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$offsite = (array) get_option( self::OPT_OFFSITE, array() );
+		$runs    = array();
+		$rt      = $wpdb->prefix . 'nros_ad_runs';
+		if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $rt ) ) ) { // phpcs:ignore WordPress.DB
+			foreach ( (array) $wpdb->get_results( $wpdb->prepare( "SELECT client, COUNT(*) AS n FROM {$rt} WHERE created_at >= %s GROUP BY client", gmdate( 'Y-m-d H:i:s', time() - 90 * DAY_IN_SECONDS ) ), ARRAY_A ) as $r ) { // phpcs:ignore WordPress.DB
+				$runs[ (int) $r['client'] ] = (int) $r['n'];
+			}
+		}
 		$out     = array();
 		foreach ( $rows as $r ) {
 			$id    = (int) $r['id'];
@@ -470,7 +489,7 @@ class NROS_Ad_Insight {
 				// The link is made automatically once a client has a placement (or numbers).
 				'link'     => $on || self::key_for( $id, false ) ? self::link( $id ) : '',
 				'slots'    => self::client_slots( $id ),
-				'offsite'  => isset( $offsite[ $id ] ) ? array_values( (array) $offsite[ $id ] ) : array(),
+				'runs'     => isset( $runs[ $id ] ) ? $runs[ $id ] : 0, // r51: videos/photocards with their ad, 90 days
 			);
 		}
 		return array(
@@ -501,48 +520,173 @@ class NROS_Ad_Insight {
 	}
 
 	/**
-	 * POST /admin/ads-manager/offsite {client, entries:[{date, kind, title, link, views, clicks, note}]}.
+	 * POST /admin/ads-manager/runs {client, kind: video|card, title, post_id?} — r51.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return array|WP_Error
 	 */
-	public static function admin_offsite( $request ) {
+	public static function admin_run( $request ) {
+		global $wpdb;
 		$client = absint( $request->get_param( 'client' ) );
-		$list   = $request->get_param( 'entries' );
-		if ( ! $client || ! is_array( $list ) ) {
-			return new WP_Error( 'nros_bad', 'ক্লায়েন্ট ও তালিকা দিন।', array( 'status' => 400 ) );
+		$kind   = 'card' === $request->get_param( 'kind' ) ? 'card' : 'video';
+		$title  = mb_substr( trim( sanitize_text_field( (string) $request->get_param( 'title' ) ) ), 0, 290 );
+		if ( ! $client ) {
+			return new WP_Error( 'nros_bad_client', 'ক্লায়েন্ট বেছে নিন।', array( 'status' => 400 ) );
 		}
-		$clean = array();
-		foreach ( array_slice( $list, 0, 200 ) as $e ) {
-			if ( ! is_array( $e ) ) {
-				continue;
+		$t = $wpdb->prefix . 'nros_ad_runs';
+		// the same piece made again within an hour (a re-render) counts once
+		$dup = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t} WHERE client = %d AND kind = %s AND title = %s AND created_at > %s LIMIT 1", $client, $kind, $title, gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB
+		if ( $dup ) {
+			return array( 'ok' => true, 'id' => $dup, 'repeat' => true );
+		}
+		$wpdb->insert(
+			$t,
+			array(
+				'client'     => $client,
+				'kind'       => $kind,
+				'title'      => $title,
+				'post_id'    => absint( $request->get_param( 'post_id' ) ),
+				'user_id'    => get_current_user_id(),
+				'created_at' => gmdate( 'Y-m-d H:i:s' ),
+			)
+		); // phpcs:ignore WordPress.DB
+		self::link( $client ); // the client's insight page exists from the first run
+		return array( 'ok' => true, 'id' => (int) $wpdb->insert_id );
+	}
+
+	/**
+	 * Words of a title for matching (Bangla and English, 2+ letters, no digits or punctuation).
+	 *
+	 * @param string $s Title.
+	 * @return string[]
+	 */
+	protected static function words( $s ) {
+		$s = mb_strtolower( wp_strip_all_tags( (string) $s ) );
+		$w = preg_split( '/[^\p{L}\p{M}]+/u', $s, -1, PREG_SPLIT_NO_EMPTY );
+		$w = array_filter(
+			(array) $w,
+			function ( $x ) {
+				return mb_strlen( $x ) >= 2;
 			}
-			$date = isset( $e['date'] ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $e['date'] ) ? (string) $e['date'] : current_time( 'Y-m-d' );
-			$kind = isset( $e['kind'] ) && in_array( $e['kind'], array( 'video', 'youtube', 'facebook', 'photocard', 'print', 'other' ), true ) ? (string) $e['kind'] : 'other';
-			$clean[] = array(
-				'id'     => isset( $e['id'] ) && '' !== (string) $e['id'] ? sanitize_key( (string) $e['id'] ) : strtolower( wp_generate_password( 8, false, false ) ),
-				'date'   => $date,
-				'kind'   => $kind,
-				'title'  => isset( $e['title'] ) ? mb_substr( sanitize_text_field( (string) $e['title'] ), 0, 140 ) : '',
-				'link'   => isset( $e['link'] ) ? esc_url_raw( (string) $e['link'] ) : '',
-				'views'  => isset( $e['views'] ) ? max( 0, (int) $e['views'] ) : 0,
-				'clicks' => isset( $e['clicks'] ) ? max( 0, (int) $e['clicks'] ) : 0,
-				'note'   => isset( $e['note'] ) ? mb_substr( sanitize_text_field( (string) $e['note'] ), 0, 200 ) : '',
+		);
+		return array_values( array_unique( $w ) );
+	}
+
+	/**
+	 * r51 — social media views of the videos and photocards that carried this client's ad: an ESTIMATE from
+	 * Meeha's own connected Facebook / YouTube / TikTok numbers (ভিউ/ইনসাইট). Nothing is typed by hand.
+	 *
+	 * Each recorded run is matched to Meeha's own posts published within a day before / four days after it, by
+	 * the words of the title. A matched post gives its real view count. A run with no match is counted at the
+	 * median views of Meeha's posts of the same period (so the total is an estimate, and says so).
+	 *
+	 * @param int    $client Client.
+	 * @param string $from   Y-m-d.
+	 * @return array
+	 */
+	public static function social( $client, $from ) {
+		global $wpdb;
+		$rt  = $wpdb->prefix . 'nros_ad_runs';
+		$out = array(
+			'runs'      => 0,
+			'matched'   => 0,
+			'views'     => 0,
+			'views_matched' => 0,
+			'views_avg' => 0,
+			'platforms' => array(),
+			'items'     => array(),
+			'connected' => false,
+		);
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $rt ) ) ) { // phpcs:ignore WordPress.DB
+			return $out;
+		}
+		$runs = (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$rt} WHERE client = %d AND created_at >= %s ORDER BY created_at DESC LIMIT 300", $client, $from . ' 00:00:00' ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		$out['runs'] = count( $runs );
+		if ( ! $runs || ! class_exists( 'NROS_VI' ) ) {
+			return $out;
+		}
+		$it = NROS_VI::table( 'items' );
+		$at = NROS_VI::table( 'accounts' );
+		if ( ! $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $it ) ) ) { // phpcs:ignore WordPress.DB
+			return $out;
+		}
+		$oldest = end( $runs )['created_at'];
+		$pool   = (array) $wpdb->get_results( $wpdb->prepare( "SELECT i.id, i.title, i.url, i.views, i.published_at, a.platform FROM {$it} i JOIN {$at} a ON a.id = i.account_id WHERE a.enabled = 1 AND i.views IS NOT NULL AND i.published_at >= %s ORDER BY i.published_at ASC LIMIT 5000", gmdate( 'Y-m-d H:i:s', strtotime( $oldest . ' UTC' ) - DAY_IN_SECONDS ) ), ARRAY_A ); // phpcs:ignore WordPress.DB
+		$out['connected'] = (bool) $wpdb->get_var( "SELECT COUNT(*) FROM {$at} WHERE enabled = 1" ); // phpcs:ignore WordPress.DB
+		// median views per kind (video posts / photo posts) of the period, for runs with no match
+		$vids = array();
+		$pics = array();
+		foreach ( $pool as $p ) {
+			$v = (int) $p['views'];
+			if ( 'facebook' !== $p['platform'] || preg_match( '#/(videos?|reel|watch)/#i', (string) $p['url'] ) ) {
+				$vids[] = $v;
+			} else {
+				$pics[] = $v;
+			}
+		}
+		$median = function ( $a ) {
+			if ( ! $a ) {
+				return 0;
+			}
+			sort( $a );
+			$n = count( $a );
+			return (int) ( $n % 2 ? $a[ intdiv( $n, 2 ) ] : round( ( $a[ $n / 2 - 1 ] + $a[ $n / 2 ] ) / 2 ) );
+		};
+		$med  = array(
+			'video' => $median( $vids ),
+			'card'  => $median( $pics ? $pics : $vids ),
+		);
+		$used = array();
+		foreach ( $runs as $r ) {
+			$rw    = self::words( $r['title'] );
+			$t0    = strtotime( $r['created_at'] . ' UTC' );
+			$found = array();
+			if ( count( $rw ) >= 2 ) {
+				foreach ( $pool as $p ) {
+					$pt = strtotime( (string) $p['published_at'] . ' UTC' );
+					if ( isset( $used[ $p['id'] ] ) || $pt < $t0 - DAY_IN_SECONDS || $pt > $t0 + 4 * DAY_IN_SECONDS ) {
+						continue;
+					}
+					$pw = self::words( $p['title'] );
+					if ( ! $pw ) {
+						continue;
+					}
+					$same = count( array_intersect( $rw, $pw ) );
+					if ( $same >= 2 && $same / min( count( $rw ), count( $pw ) ) >= 0.5 ) {
+						$found[] = $p;
+					}
+				}
+			}
+			$row = array(
+				'title' => (string) $r['title'],
+				'kind'  => (string) $r['kind'],
+				'date'  => get_date_from_gmt( $r['created_at'], 'Y-m-d' ),
+				'views' => 0,
+				'how'   => 'none',
+				'posts' => array(),
 			);
-		}
-		usort(
-			$clean,
-			function ( $a, $b ) {
-				return strcmp( $b['date'], $a['date'] );
+			if ( $found ) {
+				foreach ( $found as $p ) {
+					$used[ $p['id'] ] = 1;
+					$row['views']    += (int) $p['views'];
+					$row['posts'][]   = array( 'platform' => (string) $p['platform'], 'url' => (string) $p['url'], 'views' => (int) $p['views'] );
+					$out['platforms'][ $p['platform'] ] = ( isset( $out['platforms'][ $p['platform'] ] ) ? $out['platforms'][ $p['platform'] ] : 0 ) + (int) $p['views'];
+				}
+				$row['how']             = 'matched';
+				$out['matched']++;
+				$out['views_matched'] += $row['views'];
+			} elseif ( $med[ $r['kind'] ] > 0 ) {
+				$row['views']       = $med[ $r['kind'] ];
+				$row['how']         = 'avg';
+				$out['views_avg'] += $row['views'];
 			}
-		);
-		$all            = (array) get_option( self::OPT_OFFSITE, array() );
-		$all[ $client ] = $clean;
-		update_option( self::OPT_OFFSITE, $all, false );
-		return array(
-			'ok'      => true,
-			'entries' => $clean,
-		);
+			if ( count( $out['items'] ) < 30 ) {
+				$out['items'][] = $row;
+			}
+		}
+		$out['views'] = $out['views_matched'] + $out['views_avg'];
+		arsort( $out['platforms'] );
+		return $out;
 	}
 
 	/**
@@ -792,16 +936,6 @@ class NROS_Ad_Insight {
 		$p_steady = $span > 0 ? $active_days / $span : 0;
 		$score   = $tot['imp'] > 0 ? (int) round( 40 * $p_view + 40 * $p_ctr + 20 * $p_steady ) : null;
 
-		$offsite = (array) get_option( self::OPT_OFFSITE, array() );
-		$offsite = isset( $offsite[ $client ] ) ? array_values( (array) $offsite[ $client ] ) : array();
-		$off_in  = array_values(
-			array_filter(
-				$offsite,
-				function ( $e ) use ( $from ) {
-					return (string) $e['date'] >= $from;
-				}
-			)
-		);
 		$campaign = self::client_slots( $client );
 		$data     = array(
 			'client'    => array(
@@ -848,11 +982,7 @@ class NROS_Ad_Insight {
 			'slots'     => $slots,
 			'dims'      => $dims,
 			'campaign'  => $campaign,
-			'offsite'   => array(
-				'entries' => $off_in,
-				'views'   => array_sum( wp_list_pluck( $off_in, 'views' ) ),
-				'clicks'  => array_sum( wp_list_pluck( $off_in, 'clicks' ) ),
-			),
+			'social'    => self::social( $client, $from ), // r51: estimate from Meeha's own social numbers
 			'audience'  => self::audience(),
 		);
 		$data['tips'] = self::tips( $data );

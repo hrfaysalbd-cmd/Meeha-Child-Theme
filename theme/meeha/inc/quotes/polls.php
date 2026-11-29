@@ -115,6 +115,72 @@ function meeha_poll_data( $post_id ) {
 }
 
 /**
+ * r51 — end time of a running poll (0 when there is no poll or it has closed). No vote query: safe for cards.
+ *
+ * @param int $post_id Quote.
+ * @return int
+ */
+function meeha_poll_running_end( $post_id ) {
+	if ( ! get_post_meta( (int) $post_id, '_meeha_poll_enabled', true ) ) {
+		return 0;
+	}
+	$days = absint( get_post_meta( (int) $post_id, '_meeha_poll_duration_days', true ) );
+	if ( ! $days ) {
+		$days = max( 1, (int) meeha_opt( 'quotes', 'poll_days', 7 ) );
+	}
+	$end = (int) get_post_time( 'U', true, (int) $post_id ) + $days * DAY_IN_SECONDS;
+	return $end > time() ? $end : 0;
+}
+
+/**
+ * r51 — a live countdown (ticks every second; meeha_vote_countdown_script() runs it).
+ *
+ * @param int    $end  End timestamp.
+ * @param string $size 'card' (one line: "২ দিন ১৪:০৫:০৯") or 'big' (দিন / ঘণ্টা / মিনিট / সেকেন্ড boxes).
+ * @return string
+ */
+function meeha_vote_countdown( $end, $size = 'card' ) {
+	$GLOBALS['meeha_vcd_used'] = true;
+	$s   = max( 0, (int) $end - time() );
+	$d   = intdiv( $s, DAY_IN_SECONDS );
+	$h   = intdiv( $s % DAY_IN_SECONDS, HOUR_IN_SECONDS );
+	$m   = intdiv( $s % HOUR_IN_SECONDS, MINUTE_IN_SECONDS );
+	$sec = $s % MINUTE_IN_SECONDS;
+	$two = function ( $n ) {
+		return meeha_bn_digits( str_pad( (string) $n, 2, '0', STR_PAD_LEFT ) );
+	};
+	$iso = gmdate( 'c', (int) $end );
+	if ( 'big' === $size ) {
+		$box = function ( $v, $k, $lab ) {
+			return '<span class="m-vcd__u"><b data-vcd-' . $k . '>' . $v . '</b><small>' . $lab . '</small></span>';
+		};
+		return '<div class="m-vcd m-vcd--big" data-vcd-end="' . esc_attr( $iso ) . '" role="timer" aria-label="ভোট শেষ হতে বাকি">' .
+			'<span class="m-vcd__label"><i class="m-vcd__dot" aria-hidden="true"></i>ভোট শেষ হতে বাকি</span><span class="m-vcd__row">' .
+			$box( meeha_bn_digits( $d ), 'd', 'দিন' ) . $box( $two( $h ), 'h', 'ঘণ্টা' ) . $box( $two( $m ), 'm', 'মিনিট' ) . $box( $two( $sec ), 's', 'সেকেন্ড' ) .
+			'</span></div>';
+	}
+	$txt = ( $d ? meeha_bn_digits( $d ) . ' দিন ' : '' ) . $two( $h ) . ':' . $two( $m ) . ':' . $two( $sec );
+	return '<span class="m-vcd m-vcd--card" data-vcd-end="' . esc_attr( $iso ) . '" role="timer"><i class="m-vcd__dot" aria-hidden="true"></i>ভোট চলছে · <span data-vcd-t>' . esc_html( $txt ) . '</span></span>';
+}
+
+/** r51 — one tiny ticker for every countdown on the page (cards loaded later by AJAX included). */
+function meeha_vote_countdown_script() {
+	if ( empty( $GLOBALS['meeha_vcd_used'] ) && ! is_singular( 'meeha_photocard' ) && ! is_post_type_archive( 'meeha_photocard' ) && ! is_tax( 'meeha_quote_type' ) ) {
+		return;
+	}
+	?>
+<script id="meeha-vcd">(function(){var B='০১২৩৪৫৬৭৮৯',bn=function(s){return String(s).replace(/\d/g,function(c){return B[c]})},two=function(n){return bn(n<10?'0'+n:n)};
+function tick(){var now=Date.now();document.querySelectorAll('.m-vcd[data-vcd-end]').forEach(function(el){var end=Date.parse(el.getAttribute('data-vcd-end'));if(!end)return;var s=Math.max(0,Math.floor((end-now)/1e3));
+if(!s){el.classList.add('is-over');var t=el.querySelector('[data-vcd-t]');if(t)t.textContent='শেষ';else el.querySelector('.m-vcd__label')&&(el.querySelector('.m-vcd__label').lastChild.textContent='ভোট শেষ হয়েছে');return}
+var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),c=s%60,t=el.querySelector('[data-vcd-t]');
+if(t){t.textContent=(d?bn(d)+' দিন ':'')+two(h)+':'+two(m)+':'+two(c);return}
+var q=function(k,v){var x=el.querySelector('[data-vcd-'+k+']');if(x&&x.textContent!==v)x.textContent=v};q('d',bn(d));q('h',two(h));q('m',two(m));q('s',two(c))})}
+tick();setInterval(tick,1000)})();</script>
+	<?php
+}
+add_action( 'wp_footer', 'meeha_vote_countdown_script', 30 );
+
+/**
  * "আরও ৫ দিন" / "আরও ৩ ঘণ্টা".
  *
  * @param int $end End timestamp.
@@ -478,6 +544,9 @@ function meeha_quote_poll_form( $q ) {
 		esc_url( admin_url( 'admin-ajax.php' ) )
 	);
 	echo '<p class="m-poll__q" id="m-poll-q">' . esc_html( $question ) . '</p>';
+	if ( ! $t['closed'] ) {
+		echo meeha_vote_countdown( strtotime( $t['ends_at'] ), 'big' ); // phpcs:ignore WordPress.Security.EscapeOutput -- built above. r51
+	}
 	if ( $t['closed'] ) {
 		foreach ( array( 'a', 'b' ) as $i => $k ) {
 			$pct = (int) $t['results'][ $k ]['pct'];

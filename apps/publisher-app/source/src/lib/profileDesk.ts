@@ -429,6 +429,10 @@ export const ProfileDeskApi = {
       ...opts,
     }) as Promise<UploadedFile & { file: PdFile; duplicate_of: number }>,
 
+  // r51 — profile photo from the site's media gallery
+  photoFromMedia: (id: number, attachment_id: number) =>
+    request<UploadedFile & { file: PdFile }>(`/pd/entities/${id}/photo-from-media`, { method: 'POST', body: { attachment_id } }),
+
   vault: (scope: 'vault_private' | 'vault_public', folder_id = 0) =>
     request<PdVaultList>(`/pd/vault${qs({ scope, folder_id })}`, { headers: vh() }),
   unlock: (pin: string) => request<PdOtp>('/pd/vault/unlock', { method: 'POST', body: { pin } }),

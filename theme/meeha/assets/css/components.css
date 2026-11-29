@@ -241,6 +241,17 @@
 @media (min-width: 1024px) { .m-ad--leader { max-width: 970px; } .m-ad--leader .m-ad__box { aspect-ratio: 970 / 90; } }
 .m-ad--mpu { max-width: 300px; } .m-ad--mpu .m-ad__box { aspect-ratio: 300 / 250; }
 .m-ad--half { max-width: 300px; } .m-ad--half .m-ad__box { aspect-ratio: 300 / 600; }
+/* r51 — small banner (320 × 100 / 320 × 50 / 728 × 90) and small square (250 × 250) for quiet spots */
+.m-ad--small { max-width: 320px; } .m-ad--small .m-ad__box { aspect-ratio: 320 / 100; }
+@media (min-width: 768px) { .m-ad--small { max-width: 728px; } .m-ad--small .m-ad__box { aspect-ratio: 728 / 90; } }
+.m-ad--tile { max-width: min(250px, 100%); } .m-ad--tile .m-ad__box { aspect-ratio: 1 / 1; }
+.m-lead__side > .m-ad { margin-top: 4px; }
+.m-lead__latest > .m-ad { margin-top: 12px; }
+.m-digest__ad { list-style: none; display: grid; align-content: center; }
+.m-night__side > .m-ad { margin-top: 6px; }
+.m-article__lead + .m-ad, .m-adslot--photo { margin: 6px auto 18px; }
+.m-article__foot > .m-ad { margin: 18px auto; }
+.m-related__ad { display: grid; align-content: center; }
 .m-adband { padding-block: var(--m-s4); }
 
 /* ---------- literature teaser (homepage) ---------- */
@@ -325,6 +336,7 @@
 .m-sidead { --sw: 300px; --tab: 62px; position: fixed; z-index: 58; right: 0; top: 42%; width: var(--sw); transform: translate(calc(100% + var(--tab) + 8px), -50%); transition: transform .5s cubic-bezier(.2,.8,.2,1); }
 .m-sidead.is-on { transform: translate(0, -50%); }
 .m-sidead.is-on.is-tucked { transform: translate(100%, -50%); }
+.m-sidead.is-tucked .m-sidead__box { box-shadow: none; }
 .m-sidead__box { padding: 6px; border-radius: 14px 0 0 14px; background: var(--m-paper); box-shadow: -8px 10px 30px rgba(0,0,0,.2); max-height: 70vh; overflow: hidden; }
 .m-sidead__box .m-ad { gap: 2px; max-width: none; }
 .m-sidead__tab { position: absolute; top: 12px; right: 100%; display: grid; justify-items: center; gap: 1px; width: var(--tab); padding: 8px 2px 7px; border: 0; border-radius: 12px 0 0 12px; background: #111827; color: #fff; box-shadow: -4px 6px 16px rgba(0,0,0,.22); cursor: pointer; font: inherit; }
@@ -333,6 +345,10 @@
 .m-sidead__t { font-size: 9.5px; line-height: 1.3; text-align: center; white-space: nowrap; letter-spacing: -.01em; }
 .m-sidead__t--out, .m-sidead.is-tucked .m-sidead__t--in { display: none; }
 .m-sidead.is-tucked .m-sidead__t--out { display: block; }
+/* r51: tucked = one small arrow + "খুলুন" in a thin tab, so it never covers the text beside it. */
+.m-sidead.is-tucked .m-sidead__tab { width: 26px; padding: 7px 0 6px; top: 22px; border-radius: 9px 0 0 9px; gap: 0; opacity: .92; }
+.m-sidead.is-tucked .m-sidead__ar { width: 16px; height: 16px; }
+.m-sidead.is-tucked .m-sidead__t--out { font-size: 8px; letter-spacing: -.02em; writing-mode: vertical-rl; transform: rotate(180deg); line-height: 1; margin-top: 3px; }
 .m-sidead__tab:focus-visible { outline: 2px solid var(--m-blue); outline-offset: 2px; }
 @media (max-width: 767.98px) {
   /* phones: about half the screen wide, a fair height (the creative's own ratio, at most 60% of the screen) */

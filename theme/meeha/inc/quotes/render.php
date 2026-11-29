@@ -42,6 +42,11 @@ function meeha_render_quote_card( $q, $args = array() ) {
 	$out  = '<article class="' . esc_attr( $cls ) . '">';
 	$out .= '<div class="m-quote__frame" aria-hidden="true"' . ( '' !== $year ? ' data-year="' . esc_attr( meeha_bn_digits( $year ) ) . '"' : '' ) . '></div>';
 	$out .= '<span class="m-quote__type">' . meeha_icon( $d['icon'] ) . esc_html( $d['type_label'] ) . '</span>';
+	// r51 — a running poll shows its live countdown on the card (home rail, quotes page, every list).
+	$vend = function_exists( 'meeha_poll_running_end' ) ? meeha_poll_running_end( $q->ID ) : 0;
+	if ( $vend ) {
+		$out .= meeha_vote_countdown( $vend, 'card' );
+	}
 	$out .= '<blockquote class="m-quote__text"><' . $tag . ( 'p' !== $tag ? ' class="m-quote__h1"' : '' ) . '>' . esc_html( $d['text'] ) . '</' . $tag . '></blockquote>';
 	$out .= '<footer class="m-quote__by">';
 	if ( $args['photo'] && $d['photo'] ) {

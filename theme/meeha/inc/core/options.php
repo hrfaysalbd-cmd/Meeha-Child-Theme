@@ -14,7 +14,7 @@ if ( ! defined( 'MEEHA_CORRESPONDENT_APPLY_URL' ) ) {
 /**
  * Ad slot catalogue (DESIGN-SPEC §18).
  *
- * @return array id => [label, size(leader|mpu|half|strip), default_on]
+ * @return array id => [label, size(leader|mpu|half|small|tile|float|corner|popup), default_on]
  */
 function meeha_ad_slots() {
 	return apply_filters(
@@ -39,6 +39,16 @@ function meeha_ad_slots() {
 			'glance_side'    => array( 'একনজর — পাশে, এলাকার খবরের ওপরে (৩০০ × ২৫০)', 'mpu', 0 ),
 			'quotes_infeed'  => array( 'উক্তি — তালিকায় ৬টি উক্তির পরে (লিডারবোর্ড)', 'leader', 0 ),
 			'quote_single'   => array( 'উক্তির পাতা — শেয়ারের নিচে (৩০০ × ২৫০)', 'mpu', 0 ),
+			// r51 — small, quiet places picked from the walk-through video (home + article).
+			'home_lead_side' => array( 'হোম — লিডের বাঁ কলামে, ছোট দুই খবরের নিচে (ছোট বর্গ ২৫০ × ২৫০)', 'tile', 0 ),
+			'home_latest'    => array( 'হোম — "সর্বশেষ" তালিকার নিচে (ছোট ব্যানার ৩২০ × ১০০ / ৩২০ × ৫০)', 'small', 0 ),
+			'home_glance'    => array( 'হোম — "একনজরে" অংশের ভেতরে, লাইনগুলোর পরে (ছোট ব্যানার ৩২০ × ১০০)', 'small', 0 ),
+			'home_inv_side'  => array( 'হোম — "অনুসন্ধান" অংশের ডান কলামে (৩০০ × ২৫০)', 'mpu', 0 ),
+			'home_mid'       => array( 'হোম — অর্থব্যবস্থা/খেলা/বিনোদনের পরে, "জনপ্রিয়"-র আগে (লিডারবোর্ড)', 'leader', 0 ),
+			'home_lower'     => array( 'হোম — "উক্তি"-র পরে, "শিক্ষা ও ক্যাম্পাস"-এর আগে (লিডারবোর্ড)', 'leader', 0 ),
+			'article_photo'  => array( 'খবর — মূল ছবির ক্যাপশনের নিচে (ছোট ব্যানার ৩২০ × ১০০ / ৭২৮ × ৯০)', 'small', 0 ),
+			'article_after'  => array( 'খবর — লেখকের পরিচয় ও সংশোধনী নোটের পরে, মন্তব্যের আগে (৩০০ × ২৫০)', 'mpu', 0 ),
+			'article_related' => array( 'খবর — "এ বিষয়ে আরও" তালিকার ভেতরে (ছোট ব্যানার ৩২০ × ১০০)', 'small', 0 ),
 			'footer_leader'  => array( 'ফুটারের ওপরে (লিডারবোর্ড)', 'leader', 0 ), // r47
 			// r49 — floating placements with a close (×) button, printed once per page in wp_footer.
 			'float_bottom'   => array( 'ভাসমান — পর্দার নিচে বার (ক্রস সহ)', 'float', 0 ),

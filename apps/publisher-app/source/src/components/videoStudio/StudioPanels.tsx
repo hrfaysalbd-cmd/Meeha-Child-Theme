@@ -37,6 +37,7 @@ import PeoplePicker from './StudioPeople'
 import { ChoiceCard, Group, Section, Segmented, Slider, SwitchRow, TextInput, TimeField, useGroups } from './StudioFields'
 import { HOUSE_ADS, type HouseAdId } from '../../lib/videoEdit/houseads'
 import AssetBrowser from './AssetBrowser'
+import AdClientPick from '../AdClientPick'
 
 export type Setter = (fn: (c: EditConfig) => EditConfig) => void
 
@@ -240,6 +241,7 @@ export function FramePanel({
                   )}
                 </div>
               )}
+              {(f.footer === 'ad-image' || f.footer === 'ad-text') && <AdClientPick value={f.adClient} onChange={(v) => setF({ adClient: v })} testId="footer-ad-client" />}
               {f.footer === 'ad-image' && (
                 <p className="text-[11px] text-neutral-400 mt-1.5">
                   মাপ: ১৬:৯ ভিডিওতে ১৯২০×১২০ px, রিলে (৯:১৬) ১০৮০×১৭০ px। PNG/JPG/WebP। পুরো ব্যানার দেখা যায়, কাটা পড়ে না; মাপ না মিললে দুপাশে ঝাপসা পটভূমি বসে।
@@ -308,6 +310,9 @@ function CornerAdSection({ cfg, set, onPick, onPickClip, info }: { cfg: EditConf
       />
       {a.on && (
         <div className="mt-3">
+          <div className="mb-3">
+            <AdClientPick value={a.client} onChange={(v) => setA({ client: v })} testId="corner-ad-client" />
+          </div>
           <div className="flex items-center gap-2 mb-2">
             {a.image ? (
               <>

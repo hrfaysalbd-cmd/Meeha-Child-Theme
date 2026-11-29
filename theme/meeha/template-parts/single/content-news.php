@@ -43,6 +43,7 @@ $meeha_dek  = '' !== $meeha_dek ? $meeha_dek : ( has_excerpt( $meeha_p ) && ! po
 				meeha_lb_render_top( $meeha_p ); // 2.4.8: live post status / scoreboard / case file.
 			}
 			meeha_single_lead_figure( $meeha_p, array( 'viewfinder' => $meeha_inv ) );
+			echo function_exists( 'meeha_ad' ) ? meeha_ad( 'article_photo' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad(). r51: right under the picture's caption.
 			meeha_single_toc( $meeha_toc, 'details' );
 			?>
 
@@ -76,6 +77,7 @@ $meeha_dek  = '' !== $meeha_dek ? $meeha_dek : ( has_excerpt( $meeha_p ) && ! po
 				);
 				meeha_single_author_box( $meeha_p, $meeha_v );
 				meeha_single_correction( $meeha_p );
+				echo function_exists( 'meeha_ad' ) ? meeha_ad( 'article_after' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad(). r51: after the author box and correction note.
 				meeha_single_comments_card( $meeha_p, $meeha_v );
 				?>
 			</footer>

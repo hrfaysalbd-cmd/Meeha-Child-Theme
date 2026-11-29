@@ -1,5 +1,5 @@
 {
-    "generated": "2026-11-27T18:09:45+00:00",
+    "generated": "2026-11-29T09:25:39+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -13,8 +13,8 @@
             "critical": [],
             "deps": [],
             "css_file": "core.min.css",
-            "css_ver": "d3b9d42131",
-            "css_bytes": 50426
+            "css_ver": "582cf627c4",
+            "css_bytes": 51394
         },
         "base": {
             "css": [
@@ -272,8 +272,8 @@
             ],
             "deps": [],
             "css_file": "quotes.min.css",
-            "css_ver": "7448b0ba1e",
-            "css_bytes": 14257,
+            "css_ver": "e5427290b1",
+            "css_bytes": 15886,
             "js_file": "quotes.min.js",
             "js_ver": "a20eaf2b93",
             "js_bytes": 7723
@@ -286,8 +286,8 @@
             "critical": [],
             "deps": [],
             "css_file": "quote-cards.min.css",
-            "css_ver": "7448b0ba1e",
-            "css_bytes": 14257
+            "css_ver": "e5427290b1",
+            "css_bytes": 15886
         },
         "comments": {
             "css": [
@@ -358,11 +358,11 @@
             "critical": [],
             "deps": [],
             "css_file": "deshchitro.min.css",
-            "css_ver": "5b740065b5",
-            "css_bytes": 32298,
+            "css_ver": "7b4515d9b6",
+            "css_bytes": 32510,
             "js_file": "deshchitro.min.js",
-            "js_ver": "417982d33c",
-            "js_bytes": 111814
+            "js_ver": "794fad9597",
+            "js_bytes": 111921
         },
         "liveblog": {
             "css": [
@@ -488,8 +488,8 @@
                 "assets/css/components.css",
                 "assets/css/live-badge.css"
             ],
-            "bytes": 50426,
-            "gzip": 10852
+            "bytes": 51394,
+            "gzip": 11060
         },
         "page": {
             "file": "critical-page.min.css",
@@ -501,8 +501,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/page.css"
             ],
-            "bytes": 54663,
-            "gzip": 11646
+            "bytes": 55631,
+            "gzip": 11854
         },
         "404": {
             "file": "critical-404.min.css",
@@ -514,8 +514,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/page.css"
             ],
-            "bytes": 54663,
-            "gzip": 11646
+            "bytes": 55631,
+            "gzip": 11854
         },
         "account": {
             "file": "critical-account.min.css",
@@ -527,8 +527,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/page.css"
             ],
-            "bytes": 54663,
-            "gzip": 11646
+            "bytes": 55631,
+            "gzip": 11854
         },
         "home": {
             "file": "critical-home.min.css",
@@ -541,8 +541,8 @@
                 "assets/css/home.css",
                 "assets/css/liveband.css"
             ],
-            "bytes": 64781,
-            "gzip": 13128
+            "bytes": 65749,
+            "gzip": 13349
         },
         "archive": {
             "file": "critical-archive.min.css",
@@ -554,8 +554,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/archive.css"
             ],
-            "bytes": 59978,
-            "gzip": 12355
+            "bytes": 60946,
+            "gzip": 12564
         },
         "search": {
             "file": "critical-search.min.css",
@@ -567,8 +567,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/archive.css"
             ],
-            "bytes": 59978,
-            "gzip": 12355
+            "bytes": 60946,
+            "gzip": 12564
         },
         "single": {
             "file": "critical-single.min.css",
@@ -580,8 +580,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/single.css"
             ],
-            "bytes": 69179,
-            "gzip": 14212
+            "bytes": 70147,
+            "gzip": 14462
         },
         "literature": {
             "file": "critical-literature.min.css",
@@ -594,8 +594,8 @@
                 "assets/css/literary-font.css",
                 "assets/css/literature.css"
             ],
-            "bytes": 64594,
-            "gzip": 13343
+            "bytes": 65562,
+            "gzip": 13550
         },
         "quotes": {
             "file": "critical-quotes.min.css",
@@ -607,8 +607,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/quotes.css"
             ],
-            "bytes": 64683,
-            "gzip": 14528
+            "bytes": 67280,
+            "gzip": 15133
         },
         "campus": {
             "file": "critical-campus.min.css",
@@ -620,8 +620,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/campus.css"
             ],
-            "bytes": 95302,
-            "gzip": 18970
+            "bytes": 96270,
+            "gzip": 19181
         }
     }
 }

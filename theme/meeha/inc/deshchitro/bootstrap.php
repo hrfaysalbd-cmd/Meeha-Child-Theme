@@ -11,6 +11,8 @@
  * 2.4.9: news posts carry their own counts (inc/deshchitro/posts.php) — a LIVE section for today, Meeha-first
  * midnight sheets and notable events from Meeha's own posts.
  *
+ * r51: built automatically every night from Meeha's own posts (inc/deshchitro/auto.php); prices from feeds.
+ *
  * Input: wp-admin "দেশচিত্র" menu (editors and above) or the publisher app (newsroom-os 1.10.0+).
  *
  * @package meeha
@@ -18,7 +20,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-foreach ( array( 'config', 'store', 'query', 'posts', 'rest', 'render', 'admin' ) as $meeha_dc_file ) {
+foreach ( array( 'config', 'store', 'query', 'posts', 'auto', 'rest', 'render', 'admin' ) as $meeha_dc_file ) {
 	require_once __DIR__ . '/' . $meeha_dc_file . '.php';
 }
 unset( $meeha_dc_file );

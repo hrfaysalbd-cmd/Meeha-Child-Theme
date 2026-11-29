@@ -239,7 +239,7 @@ function meeha_ad( $slot ) {
 			// Responsive candidates (never for GIFs: WP's resized copies are single static frames).
 			$srcset = 'image/gif' === get_post_mime_type( $img['id'] ) ? '' : (string) wp_get_attachment_image_srcset( $img['id'], 'full' );
 			$wide   = in_array( $size, array( 'leader', 'float' ), true );
-			$sizes  = $wide ? '(max-width: 767.98px) 320px, (max-width: 1023.98px) 728px, 970px' : ( 'popup' === $size ? '(max-width: 767.98px) 92vw, 600px' : '300px' );
+			$sizes  = $wide ? '(max-width: 767.98px) 320px, (max-width: 1023.98px) 728px, 970px' : ( 'popup' === $size ? '(max-width: 767.98px) 92vw, 600px' : ( 'small' === $size ? '(max-width: 767.98px) 320px, 728px' : ( 'tile' === $size ? '250px' : '300px' ) ) );
 			$tag    = sprintf(
 				'<img src="%s"%s width="%d" height="%d" alt="%s"%s decoding="async">',
 				esc_url( $img['url'] ),
@@ -274,7 +274,7 @@ function meeha_ad( $slot ) {
 			break;
 		case 'house': // r47 — Meeha's own animated feature card.
 			$card  = isset( $o[ $slot . '_house' ] ) ? (string) $o[ $slot . '_house' ] : '';
-			$hsize = in_array( $size, array( 'float' ), true ) ? 'leader' : ( in_array( $size, array( 'corner', 'popup' ), true ) ? 'mpu' : $size );
+			$hsize = in_array( $size, array( 'float', 'small' ), true ) ? 'leader' : ( in_array( $size, array( 'corner', 'popup', 'tile' ), true ) ? 'mpu' : $size );
 			$inner = '' !== $card && function_exists( 'meeha_house_ad_html' ) ? meeha_house_ad_html( $card, $hsize ) : '';
 			if ( '' === $inner ) {
 				return '';
@@ -309,6 +309,8 @@ function meeha_ad( $slot ) {
 				'mpu'    => '[[300,250]]',
 				'corner' => '[[300,250]]',
 				'half'   => '[[300,600],[300,250]]',
+				'small'  => '[[728,90],[320,100],[320,50],[300,100]]', // r51
+				'tile'   => '[[250,250],[200,200]]', // r51
 				'popup'  => '[[600,500],[320,480],[300,250]]',
 			);
 			$inner = sprintf( '<div class="m-ad__gam" id="m-gam-%1$s" data-gam-unit="%2$s" data-gam-sizes="%3$s"></div>', esc_attr( $slot ), esc_attr( $unit ), esc_attr( isset( $sizes[ $size ] ) ? $sizes[ $size ] : '[[300,250]]' ) );
@@ -380,7 +382,7 @@ function meeha_ads_floating() {
 			$arrow  = '<svg class="m-sidead__ar" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 			$out   .= '<div class="m-sidead" data-float="float_side" data-every="' . $float . '" data-delay="' . $sdelay . '" hidden>' .
 				'<button type="button" class="m-sidead__tab" aria-expanded="true" aria-controls="m-sidead-box" aria-label="বিজ্ঞাপন বন্ধ করুন — ডান পাশে ভিতরে ঢুকবে">' . $arrow .
-				'<span class="m-sidead__t m-sidead__t--in">বন্ধ করুন<br>ভিতরে ঢুকান</span><span class="m-sidead__t m-sidead__t--out">বিজ্ঞাপন<br>খুলুন</span></button>' .
+				'<span class="m-sidead__t m-sidead__t--in">বন্ধ করুন<br>ভিতরে ঢুকান</span><span class="m-sidead__t m-sidead__t--out">খুলুন</span></button>' .
 				'<div class="m-sidead__box" id="m-sidead-box">' . $side . '</div></div>';
 		}
 		$pages = isset( $o['popup_pages'] ) ? (string) $o['popup_pages'] : 'all';

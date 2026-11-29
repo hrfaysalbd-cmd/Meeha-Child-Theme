@@ -489,6 +489,8 @@ export interface EditConfig {
     ticker: string
     adText: string
     adImage: MediaRef | null
+    /** r51 — whose footer ad this is (ad client id, 0 = not set). */
+    adClient: number
     size: FrameSize
     /** Round 27: height of the top / bottom band (1 = standard, up to 2). */
     top: number
@@ -539,6 +541,8 @@ export interface EditConfig {
     anim: 'flip' | 'roll' | 'fade'
     /** The client's colour: the small bar beside the headline. */
     accent: string
+    /** r51 — whose ad this is (ad client id, 0 = not set): the finished video is recorded for their insight page. */
+    client: number
   }
   /** Round 28: the Meeha News watermark that fades from place to place over the news. */
   watermark: {
@@ -596,8 +600,8 @@ export const DEFAULT_CONFIG: EditConfig = {
   fit: 'blur',
   quality: '1080',
   fileSize: 'balanced',
-  frame: { id: 'none', title: '', kicker: '', date: true, footer: 'ticker', ticker: '', adText: '', adImage: null, size: 'auto', top: 1, bottom: 1, motion: 'lively', titlePos: 'top', titleScale: 1, titleFont: 'sans', badgeMode: 'auto', badge: '' },
-  cornerAd: { on: false, image: null, clip: null, corner: 'auto', size: 7.5, plate: true, label: true, opacity: 1, show: 'always', every: 30, stay: 12, text: '', sub: '', swap: 4, anim: 'flip', accent: '#E30613' },
+  frame: { id: 'none', title: '', kicker: '', date: true, footer: 'ticker', ticker: '', adText: '', adImage: null, adClient: 0, size: 'auto', top: 1, bottom: 1, motion: 'lively', titlePos: 'top', titleScale: 1, titleFont: 'sans', badgeMode: 'auto', badge: '' },
+  cornerAd: { on: false, image: null, clip: null, corner: 'auto', size: 7.5, plate: true, label: true, opacity: 1, show: 'always', every: 30, stay: 12, text: '', sub: '', swap: 4, anim: 'flip', accent: '#E30613', client: 0 },
   logo: { on: false, style: 'reveal', corner: 'tr', size: 6, every: 12, plate: true, opacity: 1 },
   watermark: { on: true, style: 'hop', size: 6, every: 9, opacity: 0.42, site: true },
   intro: { id: 'none', text: '', clip: null, cover: true },
@@ -1040,6 +1044,7 @@ export function normalizeConfig(raw: unknown): EditConfig {
       ticker: str(frame.ticker, LIMITS.ticker),
       adText: str(frame.adText, LIMITS.adText),
       adImage: mediaRef(frame.adImage),
+      adClient: Math.max(0, Math.floor(Number(frame.adClient) || 0)),
       size: oneOf(frame.size, FRAME_SIZES.map((x) => x.id), d.frame.size),
       top: num(frame.top, 1, 1, 2),
       titlePos: oneOf(frame.titlePos, ['top', 'bottom'] as const, 'top'),
@@ -1068,6 +1073,7 @@ export function normalizeConfig(raw: unknown): EditConfig {
       swap: num(o.cornerAd?.swap, d.cornerAd.swap, 2, 15),
       anim: oneOf(o.cornerAd?.anim, ['flip', 'roll', 'fade'] as const, 'flip'),
       accent: typeof o.cornerAd?.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.cornerAd.accent) ? o.cornerAd.accent : d.cornerAd.accent,
+      client: Math.max(0, Math.floor(Number(o.cornerAd?.client) || 0)),
     },
     watermark: {
       on: bool(o.watermark?.on, d.watermark.on),

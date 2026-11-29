@@ -11,7 +11,7 @@
 defined( 'ABSPATH' ) || exit;
 
 if ( ! defined( 'MEEHA_VERSION' ) ) {
-	define( 'MEEHA_VERSION', '2.8.0' );
+	define( 'MEEHA_VERSION', '2.8.1' );
 }
 if ( ! defined( 'MEEHA_DIR' ) ) {
 	define( 'MEEHA_DIR', untrailingslashit( get_template_directory() ) );
@@ -40,6 +40,7 @@ foreach ( array(
 	'perf',
 	'seo',
 	'news-seo',
+	'permalinks', // r51 English category + id links for quotes and videos
 	'policy-pages',
 	'elementor',
 	'setup',

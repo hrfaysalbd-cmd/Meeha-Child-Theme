@@ -846,8 +846,12 @@ function meeha_single_related_section( $posts, $title = 'এ বিষয়ে 
 	echo '<section class="m-section m-section--band m-related" aria-labelledby="m-rel-h"><div class="m-container">';
 	meeha_sechead( $title, array( 'id' => 'm-rel-h' ) );
 	echo '<div class="m-grid m-grid--4">';
-	foreach ( $posts as $p ) {
+	$ad = count( $posts ) >= 3 && function_exists( 'meeha_ad' ) ? meeha_ad( 'article_related' ) : ''; // r51: one quiet cell after the 2nd story.
+	foreach ( array_values( $posts ) as $i => $p ) {
 		meeha_card( $p, array( 'variant' => 'sm rowm' ) );
+		if ( 1 === $i && '' !== $ad ) {
+			echo '<div class="m-related__ad">' . $ad . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad().
+		}
 	}
 	echo '</div></div></section>';
 }

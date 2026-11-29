@@ -283,12 +283,21 @@
     }
     h += card('পাঠকের লিঙ্গ ও বয়স', auh);
 
-    // off-site
-    var off = d.offsite;
-    if (off && off.entries.length) {
-      h += card('অন্যান্য প্রচার', '<div class="nai-fc"><div><span>মোট দেখা</span><b>' + short(off.views) + '</b></div>' + (off.clicks ? '<div><span>মোট ক্লিক</span><b>' + num(off.clicks) + '</b></div>' : '') + '</div><ul class="nai-off">' +
-        off.entries.map(function (e) { return '<li><span class="nai-pill">' + esc(KIND[e.kind] || e.kind) + '</span> <b>' + (e.link ? '<a href="' + esc(e.link) + '" target="_blank" rel="noopener">' + esc(e.title || e.link) + '</a>' : esc(e.title)) + '</b><small>' + dateLong(e.date) + ' · ' + num(e.views) + ' দেখা' + (e.clicks ? ' · ' + num(e.clicks) + ' ক্লিক' : '') + (e.note ? ' · ' + esc(e.note) : '') + '</small></li>'; }).join('') +
-        '</ul><p class="nai-note">এগুলো প্রকাশকের দেওয়া হিসাব (যেমন YouTube/Facebook-এর নিজস্ব ভিউ) — ওপরের ওয়েবসাইটের স্বয়ংক্রিয় হিসাবের সাথে যোগ করা হয়নি।</p>', 'nai-card--wide');
+    // r51 — social media (estimate from Meeha's own connected pages; nothing typed by hand)
+    var so = d.social;
+    if (so && so.runs) {
+      var PL = { facebook: ['ফেসবুক', 'var(--nai-s1)'], youtube: ['ইউটিউব', 'var(--nai-s2)'], tiktok: ['টিকটক', 'var(--nai-s4)'] };
+      var pk = Object.keys(so.platforms || {}), pmax = Math.max.apply(null, pk.map(function (k) { return so.platforms[k]; }).concat([1]));
+      var HOW = { matched: 'মিলেছে', avg: 'গড় ধরে', none: 'হিসাব নেই' };
+      var soh = '<div class="nai-fc"><div><span>আনুমানিক দেখা</span><b>' + (so.views ? '≈ ' + short(so.views) : '—') + '</b></div><div><span>বিজ্ঞাপনসহ ভিডিও/কার্ড</span><b>' + num(so.runs) + '</b></div><div><span>পোস্টের সাথে মিলেছে</span><b>' + num(so.matched) + '</b></div></div>' +
+        (pk.length ? '<ul class="nai-hb">' + pk.map(function (k) { var p = PL[k] || [k, 'var(--nai-s3)']; return '<li><span class="nai-hb__n">' + p[0] + '</span><span class="nai-hb__bar"><i style="width:' + (so.platforms[k] / pmax * 100) + '%;background:' + p[1] + '"></i></span><span class="nai-hb__v">' + short(so.platforms[k]) + '</span></li>'; }).join('') + '</ul>' : '') +
+        '<ul class="nai-off">' + so.items.slice(0, 12).map(function (e) {
+          return '<li><span class="nai-pill">' + (e.kind === 'card' ? 'ফটোকার্ড' : 'ভিডিও') + '</span> <b>' + esc(e.title || 'শিরোনাম নেই') + '</b><small>' + dateLong(e.date) + ' · ' + (e.views ? '≈ ' + num(e.views) + ' দেখা' : 'হিসাব পাওয়া যায়নি') + ' · ' + HOW[e.how] +
+            (e.posts && e.posts.length ? ' · ' + e.posts.map(function (p) { return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc((PL[p.platform] || [p.platform])[0]) + '</a>'; }).join(', ') : '') + '</small></li>';
+        }).join('') + '</ul>' +
+        (so.connected === false ? '<p class="nai-note">মিহার ফেসবুক, ইউটিউব বা টিকটক অ্যাকাউন্ট এখনো ভিউ-হিসাবের সাথে যুক্ত নেই, তাই এখানে সংখ্যা দেখানো যাচ্ছে না। আন্দাজে কোনো সংখ্যা বসানো হয় না।</p>' : '') +
+        '<p class="nai-note"><b>এই সংখ্যা আনুমানিক।</b> মিহার যে ভিডিও বা ফটোকার্ডে আপনার বিজ্ঞাপন ছিল, সেগুলো মিহার নিজের সংযুক্ত ফেসবুক পেজ, ইউটিউব ও টিকটকের ভিউ থেকে শিরোনাম মিলিয়ে নেওয়া হয়েছে। কোনোটি মেলানো না গেলে সে সময়ের মিহার পোস্টের মাঝামাঝি (মিডিয়ান) ভিউ ধরা হয়েছে। প্ল্যাটফর্ম সব দর্শককে বিজ্ঞাপন পুরোটা দেখায় কি না, তা আলাদা করে জানা যায় না। ওপরের ওয়েবসাইটের হিসাবের সাথে এটি যোগ করা হয়নি।</p>';
+      h += card('সোশ্যাল মিডিয়ায় (আনুমানিক)', soh, 'nai-card--wide');
     }
 
     // tips

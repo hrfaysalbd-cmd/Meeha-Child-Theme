@@ -15,6 +15,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   AdminVideosApi,
   ApiError,
+  AdsApi,
   MediaApi,
   PhotocardApi,
   StorageApi,
@@ -1178,6 +1179,14 @@ export default function VideoStudio() {
       if (posterUrl.current) URL.revokeObjectURL(posterUrl.current)
       posterUrl.current = poster ? URL.createObjectURL(poster) : null
       setJob({ stage: 'done', url: resultUrl.current, size: result.blob.size, attached: false, filename, tooLarge, extras: extras(), canAttach: true, mime: result.mime, timing: result.timing, posterUrl: posterUrl.current })
+      // r51 — record the finished video for each ad client it carries (their insight page estimates its social views)
+      {
+        const runTitle = (cfg.frame.title.trim() || postTitle).slice(0, 280)
+        const ids = new Set<number>()
+        if (cfg.cornerAd.on && cfg.cornerAd.client) ids.add(cfg.cornerAd.client)
+        if ((cfg.frame.footer === 'ad-image' || cfg.frame.footer === 'ad-text') && cfg.frame.adClient) ids.add(cfg.frame.adClient)
+        ids.forEach((id) => void AdsApi.logRun(id, 'video', runTitle, loaded?.video.id ?? 0).catch(() => undefined))
+      }
     } catch (err) {
       if (signal.aborted && pendingRef.current) {
         setJob({ stage: 'error', message: 'আপলোড থামানো হয়েছে। রেন্ডার করা ভিডিও রাখা আছে — আবার চালু করলে যেখানে থেমেছিল সেখান থেকে চলবে।', resume: true })
