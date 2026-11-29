@@ -571,6 +571,8 @@ export interface EditConfig {
   intro: { id: IntroId; text: string; clip: MediaRef | null; cover: boolean }
   outro: { id: OutroId; clip: MediaRef | null }
   ads: AdBreak[]
+  /** r51 (Hafiz): a "৫ সেকেন্ডে খবরে ফিরছি" countdown while a mid-video ad plays — top corner, top middle, or off. */
+  adTimer: 'corner' | 'center' | 'off'
   captions: Caption[]
   /** Round 29: subtitles (typed, pasted or from an .srt file). */
   subtitles: { on: boolean; style: SubStyle; size: number; shift: number; items: SubLine[] }
@@ -607,6 +609,7 @@ export const DEFAULT_CONFIG: EditConfig = {
   intro: { id: 'none', text: '', clip: null, cover: true },
   outro: { id: 'none', clip: null },
   ads: [],
+  adTimer: 'corner',
   captions: [],
   subtitles: { on: true, style: 'box', size: 1, shift: 0, items: [] },
   progress: { on: false, color: 'red' },
@@ -1110,6 +1113,7 @@ export function normalizeConfig(raw: unknown): EditConfig {
       })
       .filter(Boolean)
       .slice(0, LIMITS.ads) as AdBreak[],
+    adTimer: oneOf(o.adTimer, ['corner', 'center', 'off'] as const, d.adTimer),
     subtitles: {
       on: bool(o.subtitles?.on, d.subtitles.on),
       style: oneOf(o.subtitles?.style, SUB_STYLES.map((x) => x.id), d.subtitles.style),

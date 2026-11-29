@@ -5235,6 +5235,49 @@ function drawAdTag(ctx: Ctx, env: DrawEnv) {
   ctx.restore()
 }
 
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯'
+const bnDig = (n: number) => String(n).replace(/[0-9]/g, (d) => BN_DIGITS[Number(d)])
+
+/**
+ * r51 (Hafiz) — how long the mid-video ad still runs: "৫ সেকেন্ডে খবরে ফিরছি" with a ring that empties, in the top
+ * corner (opposite the ad tag) or at the top middle, so the viewer knows the ad is 5 s and not 7 s.
+ */
+function drawAdTimer(ctx: Ctx, env: DrawEnv, local: number, dur: number) {
+  const where = env.cfg.adTimer ?? 'corner'
+  if (where === 'off' || dur <= 0) return
+  const s = env.L.s
+  const left = Math.max(0, Math.ceil(dur - local - 0.001))
+  const p = clamp(local / dur, 0, 1)
+  const label = left > 0 ? `${bnDig(left)} সেকেন্ডে খবরে ফিরছি` : 'খবরে ফিরছি'
+  ctx.save()
+  ctx.globalAlpha = 1 - win(local, dur - 0.15, dur) // leaves with the ad
+  ctx.font = bodyFont(700, 36 * s)
+  const h = 68 * s
+  const rr = 19 * s
+  const tw = ctx.measureText(label).width
+  const w = tw + rr * 2 + 50 * s
+  const x = where === 'center' ? (env.L.W - w) / 2 : env.L.W - w - 28 * s
+  const y = 28 * s
+  fillRoundRect(ctx, x, y, w, h, h / 2, 'rgba(11,15,25,0.78)')
+  const cx = x + 18 * s + rr
+  const cy = y + h / 2
+  ctx.lineWidth = 5 * s
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)'
+  ctx.beginPath()
+  ctx.arc(cx, cy, rr, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.strokeStyle = '#FACC15'
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - p))
+  ctx.stroke()
+  ctx.fillStyle = '#FFFFFF'
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
+  ctx.fillText(label, cx + rr + 14 * s, cy + 1 * s)
+  ctx.restore()
+}
+
 /** Paints output time T. `pic` is the current picture of the segment's clip (if any). */
 export function drawOutputFrame(ctx: Ctx, env: DrawEnv, seg: Segment, T: number, pic: Picture | null, pip: Picture | null = null) {
   const local = clamp(T - seg.t0, 0, seg.dur)
@@ -5258,6 +5301,7 @@ export function drawOutputFrame(ctx: Ctx, env: DrawEnv, seg: Segment, T: number,
         drawClipFull(ctx, env, pic, local, seg.dur, true)
         drawAdTag(ctx, env)
       }
+      drawAdTimer(ctx, env, local, seg.dur)
       break
     case 'card':
       if (seg.scene) drawScene(ctx, env, seg.scene, local, seg.dur)

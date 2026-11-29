@@ -698,6 +698,22 @@ export function AdsPanel({
           এখানে বিজ্ঞাপন যোগ করুন (গ্যালারি থেকে)
         </button>
       </Section>
+      <div className="mb-4 rounded-xl border border-neutral-200 px-3 py-2.5" data-testid="ad-timer">
+        <p className="text-[12.5px] font-semibold text-neutral-800">বিজ্ঞাপনের কাউন্টডাউন ও “ফিরছি” লেবেল</p>
+        <p className="text-[11.5px] text-neutral-500 mb-2">বিজ্ঞাপন চলার সময় ভিডিওর ওপর “৫ সেকেন্ডে খবরে ফিরছি” লেখা থাকে, প্রতি সেকেন্ডে সংখ্যা কমে। দর্শক বোঝেন বিজ্ঞাপন কত সেকেন্ডের।</p>
+        <div className="flex gap-1.5">
+          {([['corner', 'ওপরের কোণে'], ['center', 'ওপরে মাঝে'], ['off', 'দেখাবেন না']] as const).map(([v, l]) => (
+            <button
+              key={v}
+              type="button"
+              onClick={() => set((c) => ({ ...c, adTimer: v }))}
+              className={`flex-1 rounded-lg border px-2 py-1.5 text-[12.5px] font-semibold ${cfg.adTimer === v ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-neutral-200 text-neutral-600 hover:border-neutral-300'}`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="mb-5">
         <Group
           title="মিহা নিউজের নিজস্ব ভিডিও বিজ্ঞাপন"
