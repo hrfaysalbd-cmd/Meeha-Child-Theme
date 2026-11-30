@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Waveform } from '../../lib/videoEdit/analyse'
 import type { EditConfig } from '../../lib/videoEdit/config'
 import { bnClock, bnDigits } from '../../lib/videoEdit/motion'
-import { segSource, segSourceEnd, sourceToOutput, type Segment, type Timeline } from '../../lib/videoEdit/timeline'
+import { bleepSpans, segSource, segSourceEnd, sourceToOutput, type Segment, type Timeline } from '../../lib/videoEdit/timeline'
 
 const STYLE: Record<Segment['kind'], { bg: string; label: string }> = {
   intro: { bg: 'bg-violet-500', label: 'ইন্ট্রো' },
@@ -88,8 +88,10 @@ export default function StudioTimeline({
   // where a cut joins two parts of the video
   const joins = tl.segments.filter((s, i) => {
     const prev = tl.segments[i - 1]
-    return s.kind === 'main' && prev?.kind === 'main' && Math.abs(segSourceEnd(prev) - s.clipStart) > 0.05
+    return s.kind === 'main' && prev?.kind === 'main' && !s.teaser && !prev.teaser && Math.abs(segSourceEnd(prev) - s.clipStart) > 0.05
   })
+  // r52: covered bad words
+  const bleeps = bleepSpans(tl, cfg)
   const marks = cfg.captions
     .map((c) => sourceToOutput(tl, c.at))
     .filter((t): t is number => t !== null)
@@ -116,11 +118,12 @@ export default function StudioTimeline({
           {tl.segments.map((s, i) => (
             <div
               key={i}
-              className={`${STYLE[s.kind].bg} h-full border-r border-white/60 last:border-r-0 flex items-center justify-center overflow-hidden`}
+              className={`${s.teaser ? 'bg-orange-500' : STYLE[s.kind].bg} h-full border-r border-white/60 last:border-r-0 flex items-center justify-center overflow-hidden`}
               style={{ width: `${(s.dur / total) * 100}%` }}
-              title={`${STYLE[s.kind].label || 'কার্ড'} · ${bnClock(s.dur)}`}
+              title={`${s.teaser ? `হাইলাইট ${bnDigits(s.teaser)}` : STYLE[s.kind].label || 'কার্ড'} · ${bnClock(s.dur)}`}
+              data-testid={s.teaser ? 'tl-teaser' : undefined}
             >
-              {(s.dur / total) * 100 > 9 && !(wave && s.kind === 'main') && <span className="text-[11px] font-semibold text-white/95 whitespace-nowrap px-1">{STYLE[s.kind].label}</span>}
+              {(s.dur / total) * 100 > 9 && !(wave && s.kind === 'main') && <span className="text-[11px] font-semibold text-white/95 whitespace-nowrap px-1">{s.teaser ? 'হাইলাইট' : STYLE[s.kind].label}</span>}
             </div>
           ))}
         </div>
@@ -137,6 +140,15 @@ export default function StudioTimeline({
             </span>
           ) : null,
         )}
+        {bleeps.map((b, i) => (
+          <span
+            key={`b${i}`}
+            className="absolute bottom-0 h-2 bg-fuchsia-500 rounded-t"
+            style={{ left: `${(b.a / total) * 100}%`, width: `max(3px, ${((b.b - b.a) / total) * 100}%)` }}
+            title="গালি ঢাকা (বিপ)"
+            data-testid="tl-bleep"
+          />
+        ))}
         {joins.map((s, i) => (
           <span key={`j${i}`} className="absolute top-0 bottom-0 w-[3px] -ml-[1.5px] bg-red-500" style={{ left: `${(s.t0 / total) * 100}%` }} title="এখানে কাটা অংশ বাদ গেছে" />
         ))}

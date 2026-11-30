@@ -83,6 +83,7 @@ import ToolsPanel from '../components/videoStudio/StudioTools'
 import BlurOverlay from '../components/videoStudio/BlurOverlay'
 import SoundPanel, { type AuditionState } from '../components/videoStudio/StudioSound'
 import VoicePanel from '../components/videoStudio/StudioVoice'
+import { BleepSection, TeaserSection } from '../components/videoStudio/StudioHighlights'
 import EffectsPanel from '../components/videoStudio/StudioEffects'
 import ThumbPanel from '../components/videoStudio/StudioThumb'
 import SubtitlesSection from '../components/videoStudio/StudioSubtitles'
@@ -94,12 +95,12 @@ type Tab = 'frame' | 'logo' | 'intro' | 'ads' | 'captions' | 'tools' | 'fx' | 's
 const TABS: { id: Tab; name: string; icon: (p: { className?: string }) => ReactNode }[] = [
   { id: 'frame', name: 'ফ্রেম', icon: IconLayoutRows },
   { id: 'logo', name: 'লোগো', icon: IconBadgeLogo },
-  { id: 'intro', name: 'ইন্ট্রো/আউট্রো', icon: IconMovie },
+  { id: 'intro', name: 'হাইলাইট/ইন্ট্রো', icon: IconMovie },
   { id: 'captions', name: 'ক্যাপশন', icon: IconTextCaption },
   { id: 'ads', name: 'বিজ্ঞাপন', icon: IconAd },
   { id: 'tools', name: 'সম্পাদনা', icon: IconAdjustments },
   { id: 'fx', name: 'ইফেক্ট', icon: IconBolt },
-  { id: 'sound', name: 'শব্দ ও মিউজিক', icon: IconMusic },
+  { id: 'sound', name: 'শব্দ/গালি ঢাকা', icon: IconMusic },
   { id: 'layout', name: 'আকার', icon: IconAspectRatio },
 ]
 
@@ -273,6 +274,8 @@ export default function VideoStudio() {
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const playerRef = useRef<PreviewPlayer | null>(null)
+  /** r52: the first press of H (highlight) or B (bleep), waiting for the second. */
+  const markRef = useRef<{ kind: string; at: number } | null>(null)
   const scratch = useMemo(() => makeScratch(), [])
   const thumbScratch = useMemo(() => makeScratch(), [])
   const stillRef = useRef<HTMLVideoElement | null>(null)
@@ -760,6 +763,37 @@ export default function VideoStudio() {
             : { ...c, trim: { ...c.trim, end: Math.max(src, c.trim.start + 0.5) >= dur - 0.05 ? null : Math.max(src, c.trim.start + 0.5) } },
         )
         say(k === 'i' ? `শুরু কাটা: ${bnClock(src)}` : `শেষ কাটা: ${bnClock(src)}`)
+      } else if ((k === 'h' || k === 'b') && tl && loaded) {
+        // r52: press once at the start, once at the end
+        const src = outputToSource(tl, p.time)
+        if (src === null) {
+          say('এই জায়গাটি মূল ভিডিওর ভেতরে নয় (ইন্ট্রো/বিজ্ঞাপন)')
+          return
+        }
+        e.preventDefault()
+        const mark = markRef.current
+        if (!mark || mark.kind !== k) {
+          markRef.current = { kind: k, at: src }
+          say(k === 'h' ? `হাইলাইটের শুরু ${bnClock(src)} — শেষে আবার H চাপুন` : `গালির শুরু ${bnClock(src)} — শেষে আবার B চাপুন`)
+          return
+        }
+        markRef.current = null
+        const a = Math.min(mark.at, src)
+        let b = Math.max(mark.at, src)
+        if (k === 'h') {
+          if (b - a < 0.5) b = Math.min(loaded.main.duration, a + 3)
+          b = Math.min(b, a + 15)
+          set((c) => (c.teaser.items.length >= LIMITS.teasers ? c : { ...c, teaser: { ...c.teaser, items: [...c.teaser.items, { from: Math.round(a * 10) / 10, to: Math.round(b * 10) / 10 }] } }))
+          say(`হাইলাইট সামনে যোগ হলো: ${bnClock(a)}–${bnClock(b)}`)
+        } else {
+          if (b - a < 0.15) b = a + 0.7
+          set((c) =>
+            c.bleeps.length >= LIMITS.bleeps
+              ? c
+              : { ...c, bleeps: [...c.bleeps, { from: Math.round(a * 100) / 100, to: Math.round(Math.min(b, a + 30) * 100) / 100, sound: c.bleeps[c.bleeps.length - 1]?.sound ?? 'beep', vol: c.bleeps[c.bleeps.length - 1]?.vol ?? 0.6 }].sort((x, y) => x.from - y.from) },
+          )
+          say(`গালি ঢাকা হলো: ${bnClock(a)}–${bnClock(b)}`)
+        }
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === ',' || e.key === '.') {
         // ← → one second (Shift: five), , . one frame
         e.preventDefault()
@@ -1878,7 +1912,7 @@ export default function VideoStudio() {
           )}
           {ui.tips && (
           <p className="mt-2 text-[11.5px] text-neutral-400">
-            স্পেসবার/K = চালান/থামান · J L পাঁচ সেকেন্ড · ← → এক সেকেন্ড · , . এক ফ্রেম · I O = এখান থেকে শুরু/শেষ কাটা · Ctrl+Enter = রেন্ডার ·{' '}
+            স্পেসবার/K = চালান/থামান · J L পাঁচ সেকেন্ড · ← → এক সেকেন্ড · , . এক ফ্রেম · I O = এখান থেকে শুরু/শেষ কাটা · H H = হাইলাইট সামনে · B B = গালি ঢাকুন · Ctrl+Enter = রেন্ডার ·{' '}
             <button type="button" className="underline" onClick={() => setKeysOpen(true)} data-testid="keys-open">
               ? সব শর্টকাট
             </button>
@@ -1910,6 +1944,23 @@ export default function VideoStudio() {
               <FramePanel cfg={cfg} set={set} postTitle={postTitle} thumb={thumb} thumbRatio={thumbRatio} thumbKey={thumbKey} onPickAdImage={() => setImagePicker('ad')} />
             )}
             {tab === 'logo' && <LogoPanel cfg={cfg} set={set} customLogo={!!kit?.logo} onPickCornerAd={() => setImagePicker('corner')} onPickCornerClip={() => setPicker({ kind: 'corner' })} cornerInfo={{ busy: cornerBusy, moving: !!cornerClip, seconds: cornerClip?.duration ?? 0 }} />}
+            {tab === 'intro' && (
+              <div className="mb-5 pb-4 border-b border-neutral-100">
+                <TeaserSection
+                  cfg={cfg}
+                  set={set}
+                  range={range}
+                  playhead={playheadSrc}
+                  onPreview={(i) => {
+                    const seg = tl.segments.find((x) => x.teaser === i + 1)
+                    const p = playerRef.current
+                    if (!seg || !p) return
+                    p.seek(Math.max(0, seg.t0 - 0.3))
+                    p.play()
+                  }}
+                />
+              </div>
+            )}
             {tab === 'intro' && (
               <IntroOutroPanel cfg={cfg} set={set} postTitle={postTitle} thumb={thumb} thumbRatio={thumbRatio} thumbKey={thumbKey} kit={kit} onPick={(w) => setPicker({ kind: w })} />
             )}
@@ -1958,6 +2009,11 @@ export default function VideoStudio() {
                 onReframe={runReframe}
                 onCancelReframe={() => analysisRef.current.reframe?.abort()}
               />
+            )}
+            {tab === 'sound' && (
+              <div className="mb-5 pb-4 border-b border-neutral-100">
+                <BleepSection cfg={cfg} set={set} range={range} playhead={playheadSrc} audioContext={() => playerRef.current?.audioContext() ?? null} />
+              </div>
             )}
             {tab === 'sound' && (
               <SoundPanel
@@ -2153,6 +2209,8 @@ function ShortcutsDialog({ tabs, onClose }: { tabs: string[]; onClose: () => voi
     [', / .', 'এক ফ্রেম পিছনে / সামনে'],
     ['Home / End', 'একদম শুরুতে / শেষে'],
     ['I / O', 'প্লে-হেড যেখানে, সেখান থেকে ভিডিওর শুরু / শেষ কাটা'],
+    ['H … H', 'হাইলাইটের শুরু, তারপর শেষ: অংশটি ভিডিওর একেবারে শুরুতে যোগ হয়'],
+    ['B … B', 'গালির শুরু, তারপর শেষ: সেখানে বিপ বাজে, কণ্ঠ নেমে যায়'],
     ['Ctrl + Z / Ctrl + Y', 'আগের অবস্থায় / আবার করুন'],
     ['Ctrl + Enter', 'রেন্ডারের ঘর খুলুন'],
     ['Ctrl + S', 'এডিট নিজে থেকেই সেভ হয় — চাপলে শুধু জানিয়ে দেয়'],

@@ -32,6 +32,8 @@ import Inbox from './pages/Inbox'
 
 // Round 21 — the video editor pulls in the encoder (mediabunny): its own chunk.
 const VideoStudio = lazy(() => import('./pages/VideoStudio'))
+// r52 (Hafiz): build a video from pictures, newspaper cuttings and footage under a voice
+const CreateVideo = lazy(() => import('./pages/CreateVideo'))
 // Round 24 — ফটোকার্ড স্টুডিও (its renderer loads only when it opens).
 const PhotocardStudio = lazy(() => import('./pages/PhotocardStudio'))
 // r43 — স্টেশনারি (designs + PDF writer in its own chunk).
@@ -120,6 +122,14 @@ export default function App() {
         <Route path="posts" element={<Posts />} />
         <Route path="videos" element={<Videos />} />
         <Route path="videos/new" element={<VideoEditor />} />
+        <Route
+          path="videos/create"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <CreateVideo />
+            </Suspense>
+          }
+        />
         <Route path="videos/:id" element={<VideoEditor />} />
         <Route
           path="videos/:id/edit-video"

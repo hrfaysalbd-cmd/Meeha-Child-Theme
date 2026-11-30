@@ -15,7 +15,8 @@
 import type { EditConfig } from './config'
 import type { SfxKind } from './draw'
 import { sfxLength, synthLib } from './sfxlib'
-import { outputAtOrAfter, pipClipTime, segSourceEnd, sourceToOutput, type ClipKey, type Segment, type Timeline } from './timeline'
+import { bleepLevel, bleepSpans, outputAtOrAfter, pipClipTime, segSourceEnd, sourceToOutput, type ClipKey, type Segment, type Timeline } from './timeline'
+import { scheduleBleep } from './bleep'
 import { Denoiser, type DenoiseLevel } from './denoise'
 import { removeMusic, type MusicRemoveLevel } from './musicremove'
 
@@ -224,6 +225,11 @@ export async function mixWindow(
   bed.connect(ctx.destination)
   duckBed(bed.gain, voices, r0, span)
   const voiceIn = cfg.audio.voice !== 'off' ? voiceChain(ctx, cfg.audio.voice, bed) : null
+  // r52: the main video's sound passes one more gain that drops to ~5% under a covered bad word
+  const bleeps = bleepSpans(tl, cfg)
+  const mainBus = ctx.createGain()
+  mainBus.connect(voiceIn ?? bed)
+  if (bleeps.length) bleepAutomation(mainBus.gain, bleeps, cfg.bleepKeep, r0, span)
 
   for (const seg of tl.segments) {
     if (!seg.clip) continue
@@ -240,7 +246,7 @@ export async function mixWindow(
     const rate = seg.rate
 
     const g = ctx.createGain()
-    g.connect(seg.kind === 'main' && voiceIn ? voiceIn : bed)
+    g.connect(seg.kind === 'main' ? mainBus : bed)
     // fades at the segment's own edges (relative to this window)
     const sIn = seg.t0 - r0
     const sOut = segEnd - r0
@@ -329,6 +335,12 @@ export async function mixWindow(
     src.connect(g).connect(ctx.destination)
     const when = c.t - r0
     src.start(Math.max(0, when), Math.max(0, -when))
+  }
+
+  // r52: the covering sounds themselves (not dipped by a voice-over, never cut by the bleep gain)
+  for (const x of bleeps) {
+    if (x.b <= r0 || x.a >= t1) continue
+    scheduleBleep(ctx, ctx.destination, x.sound, x.a - r0, x.b - x.a, x.vol, Math.max(0, r0 - x.a))
   }
 
   // round 27: voice-overs, on top of the dipped bed
@@ -582,4 +594,20 @@ function duckBed(gain: AudioParam, voices: VoiceTrack[], r0: number, span: numbe
   const first = Math.ceil(r0 / 0.05) * 0.05 - r0
   gain.setValueAtTime(level(0), 0)
   for (let t = first; t <= span + 0.001; t += 0.05) gain.linearRampToValueAtTime(level(t), t)
+}
+
+/** r52 — the bleep dips on `gain` (times relative to the window start r0). */
+function bleepAutomation(gain: AudioParam, spans: { a: number; b: number }[], keep: number, r0: number, span: number) {
+  const E = 0.015
+  const merged: { a: number; b: number }[] = []
+  for (const x of spans) {
+    const last = merged[merged.length - 1]
+    if (last && x.a <= last.b + 2 * E + 0.005) last.b = Math.max(last.b, x.b)
+    else merged.push({ a: x.a, b: x.b })
+  }
+  gain.setValueAtTime(bleepLevel(merged, keep, r0), 0)
+  for (const m of merged) {
+    const pts = [m.a - E, m.a, m.b, m.b + E].map((t) => t - r0).filter((t) => t > 0 && t <= span)
+    for (const t of pts) gain.linearRampToValueAtTime(bleepLevel(merged, keep, t + r0), t)
+  }
 }
