@@ -90,6 +90,20 @@
 .m-poll__bar i { display: block; height: 100%; border-radius: inherit; background: var(--m-blue); }
 .m-poll__opt--no .m-poll__bar i { background: var(--m-faint); }
 .m-poll__note { color: var(--m-muted); font-size: var(--m-fs-xs); }
+/* r51 — vote countdown: a pill on cards, four boxes on the quote page */
+.m-vcd__dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #ff4d4f; box-shadow: 0 0 0 0 rgba(255,77,79,.6); animation: m-vcd-pulse 1.6s infinite; flex: none; }
+@keyframes m-vcd-pulse { 70% { box-shadow: 0 0 0 7px rgba(255,77,79,0); } 100% { box-shadow: 0 0 0 0 rgba(255,77,79,0); } }
+.m-vcd--card { position: absolute; top: 12px; right: 12px; z-index: 3; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: var(--m-r-pill); background: rgba(17,24,39,.82); color: #fff; font-size: 11.5px; line-height: 1.5; font-variant-numeric: tabular-nums; pointer-events: none; }
+.m-vcd--card.is-over .m-vcd__dot { animation: none; background: #9ca3af; }
+.m-quote:has(.m-vcd--card) .m-quote__brand { display: none; }
+.m-vcd--big { display: grid; gap: 8px; padding: 12px; border-radius: var(--m-r-md); background: linear-gradient(135deg, #0b2746, #025ab2); color: #fff; }
+.m-vcd__label { display: inline-flex; align-items: center; gap: 8px; font-size: var(--m-fs-sm); font-weight: 600; }
+.m-vcd__row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.m-vcd__u { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 10px; background: rgba(255,255,255,.12); }
+.m-vcd__u b { font: 700 1.5rem/1.1 var(--m-font-head); font-variant-numeric: tabular-nums; }
+.m-vcd__u small { font-size: 11px; opacity: .85; }
+.m-vcd--big.is-over .m-vcd__dot { animation: none; background: #9ca3af; }
+@media (prefers-reduced-motion: reduce) { .m-vcd__dot { animation: none; } }
 .m-qarchive { padding-bottom: var(--m-s7); }
 .m-qsingle__crumbs { padding-top: var(--m-s4); }
 .m-quote__h1 { margin: 0; font: inherit; }

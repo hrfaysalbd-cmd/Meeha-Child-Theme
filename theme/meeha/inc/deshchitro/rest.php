@@ -20,21 +20,13 @@ defined( 'ABSPATH' ) || exit;
  * @return array indicator key => regex alternatives (Bangla)
  */
 function meeha_dc_keywords() {
-	return apply_filters(
-		'meeha_dc_keywords',
-		array(
-			'khun'         => 'খুন|হত্যা|কুপিয়ে|গলা কেটে|লাশ উদ্ধার|গুলিতে নিহত|পিটিয়ে',
-			'sorok_nihoto' => 'সড়ক দুর্ঘটনা|বাসচাপা|ট্রাকচাপা|মোটরসাইকেল দুর্ঘটনা|সংঘর্ষে নিহত|ট্রেনে কাটা',
-			'sorok_ahoto'  => 'দুর্ঘটনায় আহত|সংঘর্ষে আহত',
-			'dhorshon'     => 'ধর্ষণ|নির্যাতন|যৌন হয়রানি|শ্লীলতাহানি',
-			'chhintai'     => 'চুরি|ছিনতাই|ডাকাতি|চোর',
-			'attohotya'    => 'আত্মহত্যা|ঝুলন্ত মরদেহ|ঝুলন্ত লাশ',
-			'dube'         => 'পানিতে ডুবে|ডুবে মৃত্যু|নৌকাডুবি|ট্রলারডুবি',
-			'agun'         => 'আগুন|অগ্নিকাণ্ড|অগ্নিদগ্ধ',
-			'greftar'      => 'গ্রেপ্তার|গ্রেফতার|আটক',
-			'safolyo'      => 'উদ্ধার|জব্দ|সাফল্য|অর্জন|পুরস্কার',
-		)
-	);
+	$out = array();
+	foreach ( meeha_dc_config()['indicators'] as $r ) {
+		if ( ! empty( $r['kw'] ) ) {
+			$out[ $r['key'] ] = (string) $r['kw']; // r51: the desk's own words per type (already regex-safe).
+		}
+	}
+	return apply_filters( 'meeha_dc_keywords', $out );
 }
 
 /**

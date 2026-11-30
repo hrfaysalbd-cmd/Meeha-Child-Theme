@@ -57,6 +57,7 @@ if ( function_exists( 'meeha_studio_url' ) && current_user_can( 'meeha_make_card
 			<?php
 			// Opinion: no lead image by default; an illustration (featured image) shows below the title when set.
 			meeha_single_lead_figure( $meeha_p, array( 'class' => 'm-figure--illustration' ) );
+			echo function_exists( 'meeha_ad' ) ? meeha_ad( 'article_photo' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad(). r51: right under the picture's caption.
 			?>
 
 			<div class="m-prose" data-prose>
@@ -89,6 +90,7 @@ if ( function_exists( 'meeha_studio_url' ) && current_user_can( 'meeha_make_card
 				);
 				meeha_single_author_box( $meeha_p, 'opinion' );
 				meeha_single_correction( $meeha_p );
+				echo function_exists( 'meeha_ad' ) ? meeha_ad( 'article_after' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad(). r51: after the author box and correction note.
 				meeha_single_comments_card( $meeha_p, 'opinion' );
 				?>
 			</footer>

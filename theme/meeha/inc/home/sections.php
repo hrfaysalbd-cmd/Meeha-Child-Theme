@@ -234,6 +234,7 @@ function meeha_home_render_s1( $plan, $title ) {
 			foreach ( $s['side'] as $id ) {
 				meeha_card( $id, array( 'variant' => 'sm rowm' ) );
 			}
+			echo function_exists( 'meeha_ad' ) ? meeha_ad( 'home_lead_side' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad(). r51: the empty space under the two small stories.
 			?>
 		</div>
 		<?php endif; ?>
@@ -266,6 +267,7 @@ function meeha_home_render_s1( $plan, $title ) {
 					<?php endif; ?>
 				<?php endforeach; ?>
 			</ol>
+			<?php echo function_exists( 'meeha_ad' ) ? meeha_ad( 'home_latest' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad(). r51 ?>
 		</aside>
 		<?php endif; ?>
 	</div>
@@ -370,6 +372,12 @@ function meeha_home_render_s3( $plan, $title ) {
 				?>
 				<li class="m-digest__item<?php echo $i >= 6 ? ' m-hide-m' : ''; ?>"><time datetime="<?php echo esc_attr( get_post_time( 'c', true, $p ) ); ?>"><?php echo esc_html( meeha_post_clock( $p ) ); ?></time><p class="m-digest__text"><a href="<?php echo esc_url( get_permalink( $p ) ); ?>"><?php echo esc_html( $text ); ?></a><?php if ( $cat ) : ?><span class="m-digest__cat"><?php echo esc_html( $cat->name ); ?></span><?php endif; ?></p></li>
 			<?php endforeach; ?>
+			<?php
+			$meeha_gad = function_exists( 'meeha_ad' ) ? meeha_ad( 'home_glance' ) : ''; // r51: fills the empty cell after the lines.
+			if ( '' !== $meeha_gad ) {
+				echo '<li class="m-digest__ad">' . $meeha_gad . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad().
+			}
+			?>
 		</ol>
 	</div>
 </section>
@@ -418,11 +426,13 @@ function meeha_home_render_s4( $plan, $title ) {
 					'viewfinder' => true,
 				)
 			);
-			if ( count( $ids ) > 1 ) {
+			$meeha_iad = function_exists( 'meeha_ad' ) ? meeha_ad( 'home_inv_side' ) : ''; // r51: under the side stories, where the band was empty.
+			if ( count( $ids ) > 1 || '' !== $meeha_iad ) {
 				echo '<div class="m-night__side">';
 				foreach ( array_slice( $ids, 1, 3 ) as $id ) {
 					meeha_card( $id, array( 'variant' => 'side' ) );
 				}
+				echo $meeha_iad; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad().
 				echo '</div>';
 			}
 			?>
@@ -877,6 +887,7 @@ function meeha_home_render_s9( $plan, $title ) {
 	</div>
 </section>
 	<?php
+	meeha_home_ad( 'home_mid' ); // r51: between the three columns and জনপ্রিয়.
 }
 
 /* ======================================================================
@@ -990,6 +1001,7 @@ function meeha_home_render_s12( $plan, $title ) {
 			'echo'         => false,
 		)
 	);
+	meeha_home_ad( 'home_lower' ); // r51: after উক্তি, before শিক্ষা ও ক্যাম্পাস.
 }
 
 /* ======================================================================

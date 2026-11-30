@@ -42,6 +42,11 @@ function meeha_render_quote_card( $q, $args = array() ) {
 	$out  = '<article class="' . esc_attr( $cls ) . '">';
 	$out .= '<div class="m-quote__frame" aria-hidden="true"' . ( '' !== $year ? ' data-year="' . esc_attr( meeha_bn_digits( $year ) ) . '"' : '' ) . '></div>';
 	$out .= '<span class="m-quote__type">' . meeha_icon( $d['icon'] ) . esc_html( $d['type_label'] ) . '</span>';
+	// r51 — a running poll shows its live countdown on the card (home rail, quotes page, every list).
+	$vend = function_exists( 'meeha_poll_running_end' ) ? meeha_poll_running_end( $q->ID ) : 0;
+	if ( $vend ) {
+		$out .= meeha_vote_countdown( $vend, 'card' );
+	}
 	$out .= '<blockquote class="m-quote__text"><' . $tag . ( 'p' !== $tag ? ' class="m-quote__h1"' : '' ) . '>' . esc_html( $d['text'] ) . '</' . $tag . '></blockquote>';
 	$out .= '<footer class="m-quote__by">';
 	if ( $args['photo'] && $d['photo'] ) {
@@ -316,8 +321,13 @@ function meeha_quote_archive_grid( $q = null ) {
 	echo '<div class="m-container m-qarchive">';
 	if ( $q->have_posts() ) {
 		echo '<ul class="m-qgrid" role="list" data-qgrid>';
-		foreach ( $q->posts as $p ) {
+		// r50 — one banner across the grid after the 6th quote, on the first page only (never in "আরও উক্তি").
+		$ad = ( 1 === max( 1, (int) get_query_var( 'paged' ) ) && count( $q->posts ) > 6 && function_exists( 'meeha_ad' ) ) ? meeha_ad( 'quotes_infeed' ) : '';
+		foreach ( $q->posts as $i => $p ) {
 			echo '<li>' . meeha_render_quote_card( $p ) . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput
+			if ( 5 === $i && '' !== $ad ) {
+				echo '<li class="m-qgrid__ad" data-qgrid-skip>' . $ad . '</li>'; // phpcs:ignore WordPress.Security.EscapeOutput -- built in meeha_ad().
+			}
 		}
 		echo '</ul>';
 		$paged = max( 1, (int) get_query_var( 'paged' ) );

@@ -157,7 +157,11 @@ function meeha_dc_default_indicators() {
 		array( 'agun', 'অগ্নিকাণ্ড', 'অগ্নিকাণ্ড', 'fire', 'warn' ),
 		array( 'greftar', 'গ্রেপ্তার (অভিযান)', 'গ্রেপ্তার', 'cuffs', 'info' ),
 		array( 'safolyo', 'সাফল্য: উদ্ধার, জব্দ ও ইতিবাচক অর্জন', 'সাফল্য', 'star', 'good' ),
+		// r51 presets (the desk adds its own the same way).
+		array( 'durniti', 'দুর্নীতি ও অনিয়ম', 'দুর্নীতি', 'alert', 'bad' ),
+		array( 'sohingsota', 'সংঘর্ষ ও সহিংসতা', 'সহিংসতা', 'people', 'bad' ),
 	);
+	$kw  = meeha_dc_default_keywords();
 	$out = array();
 	foreach ( $rows as $r ) {
 		$out[] = array(
@@ -166,10 +170,34 @@ function meeha_dc_default_indicators() {
 			'short' => $r[2],
 			'icon'  => $r[3],
 			'tone'  => $r[4],
+			'kw'    => isset( $kw[ $r[0] ] ) ? $kw[ $r[0] ] : '',
 			'on'    => 1,
 		);
 	}
 	return $out;
+}
+
+/**
+ * r51 — words that put a Meeha news post under an indicator (title and summary are read). One line per word or
+ * phrase, separated by "|" (or commas). The desk edits them per type; a new type brings its own words.
+ *
+ * @return array key => "word|word|…"
+ */
+function meeha_dc_default_keywords() {
+	return array(
+		'khun'         => 'খুন|হত্যা|কুপিয়ে|গলা কেটে|লাশ উদ্ধার|মরদেহ উদ্ধার|গুলিতে নিহত|পিটিয়ে হত্যা',
+		'sorok_nihoto' => 'সড়ক দুর্ঘটনা|বাসচাপা|ট্রাকচাপা|মোটরসাইকেল দুর্ঘটনা|দুর্ঘটনায় নিহত|ট্রেনে কাটা',
+		'sorok_ahoto'  => 'দুর্ঘটনায় আহত|সংঘর্ষে আহত',
+		'dhorshon'     => 'ধর্ষণ|নারী নির্যাতন|শিশু নির্যাতন|যৌন হয়রানি|শ্লীলতাহানি',
+		'chhintai'     => 'চুরি|ছিনতাই|ডাকাতি|চোর',
+		'attohotya'    => 'আত্মহত্যা|ঝুলন্ত মরদেহ|ঝুলন্ত লাশ',
+		'dube'         => 'পানিতে ডুবে|ডুবে মৃত্যু|নৌকাডুবি|ট্রলারডুবি',
+		'agun'         => 'আগুন|অগ্নিকাণ্ড|অগ্নিদগ্ধ',
+		'greftar'      => 'গ্রেপ্তার|গ্রেফতার|আটক',
+		'safolyo'      => 'জব্দ|উদ্ধার করেছে|সাফল্য|অর্জন|পুরস্কার',
+		'durniti'      => 'দুর্নীতি|ঘুষ|অনিয়ম|আত্মসাৎ|দুদক|জালিয়াতি',
+		'sohingsota'   => 'সংঘর্ষ|সহিংসতা|হামলা|ভাঙচুর|সংঘাত',
+	);
 }
 
 /**
@@ -193,7 +221,7 @@ function meeha_dc_default_economy() {
 		array( 'soyabean', 'সয়াবিন তেল (বোতল, প্রতি লিটার)', 'market', '৳', 0, 'down', '' ),
 		array( 'onion', 'দেশি পেঁয়াজ (প্রতি কেজি)', 'market', '৳', 0, 'down', '' ),
 		array( 'egg', 'ফার্মের ডিম (প্রতি ডজন)', 'market', '৳', 0, 'down', '' ),
-		array( 'dsex', 'ডিএসইএক্স সূচক', 'economy', '', 2, 'up', '' ),
+		array( 'dsex', 'ডিএসইএক্স সূচক', 'stock', '', 2, 'up', '' ),
 		array( 'reserve', 'বৈদেশিক মুদ্রার রিজার্ভ', 'economy', 'বিলিয়ন $', 2, 'up', '' ),
 		array( 'inflation', 'মূল্যস্ফীতি (সর্বশেষ মাস)', 'economy', '%', 2, 'down', '' ),
 	);
@@ -207,6 +235,8 @@ function meeha_dc_default_economy() {
 			'dec'   => $r[4],
 			'good'  => $r[5],
 			'code'  => $r[6],
+			'feed'  => '',
+			'pick'  => '',
 			'on'    => 1,
 		);
 	}
@@ -221,7 +251,8 @@ function meeha_dc_default_economy() {
 function meeha_dc_economy_groups() {
 	return array(
 		'currency' => 'মুদ্রার বিনিময় হার',
-		'market'   => 'বাজারদর',
+		'market'   => 'বাজারদর ও সোনা',
+		'stock'    => 'শেয়ার বাজার',
 		'economy'  => 'অর্থনীতির সূচক',
 	);
 }
@@ -233,21 +264,25 @@ function meeha_dc_economy_groups() {
  */
 function meeha_dc_text_defaults() {
 	return array(
-		'title'      => 'দৈনিক দেশচিত্র',
+		'title'      => 'মিহার চোখে দেশচিত্র',
 		'kicker'     => 'মিহা নিউজ ডেটা ডেস্ক',
-		'subtitle'   => 'গতকাল সারা দেশে কী ঘটেছে — অপরাধ, দুর্ঘটনা, সাফল্য আর অর্থনীতির হিসাব, জেলা ধরে এক নজরে।',
-		'disclaimer' => 'এই প্রতিবেদন সংবাদমাধ্যম, প্রশাসন ও গোয়েন্দা সংস্থার প্রতিবেদনের ভিত্তিতে তৈরি।',
-		'method'     => 'প্রতিদিন রাত ১২টার পর আগের দিনের (রাত ১২টা থেকে রাত ১২টা) হিসাব হালনাগাদ হয়। চলতি দিনের হিসাব দেখানো হয় না। সংখ্যাগুলো প্রকাশিত ও নিশ্চিত হওয়া ঘটনার; পরে নতুন তথ্য এলে সংশোধন হতে পারে।',
+		'subtitle'   => 'গতকাল মিহা নিউজে সারা দেশের যে খবর এসেছে — অপরাধ, দুর্ঘটনা, দুর্নীতি, সাফল্য আর দর-দাম — জেলা ধরে এক নজরে।',
+		'disclaimer' => 'এই হিসাব শুধু মিহা নিউজে প্রকাশিত খবর থেকে নিজে থেকে তৈরি; দেশের সব ঘটনার পূর্ণ সরকারি হিসাব নয়।',
+		'method'     => 'প্রতিদিন রাত ১২টার পর আগের দিনের (রাত ১২টা থেকে রাত ১২টা) মিহা নিউজের সব খবর পড়ে হিসাব নিজে থেকে তৈরি হয়। খবরের শিরোনাম ও সারাংশের শব্দ দেখে ধরন ঠিক হয়; শিরোনামে সংখ্যা থাকলে (যেমন "দুইজন নিহত") সেটি, নইলে প্রতিটি খবর একটি ঘটনা ধরা হয়; একই ঘটনার ফলোআপ আবার গোনা হয় না। ডেস্ক খবরের নিচে সংখ্যা দিলে সেটিই নেওয়া হয়। জেলা আসে খবরের এলাকা থেকে। দর-দাম আসে নির্ধারিত ফিড থেকে।',
 	);
 }
 
 /**
  * Saved configuration merged with defaults.
  *
+ * @param bool $reset Re-read the option (after a save in the same request).
  * @return array{indicators: array, economy: array, text: array, page_id: int, live: int}
  */
-function meeha_dc_config() {
+function meeha_dc_config( $reset = false ) {
 	static $cache = null;
+	if ( $reset ) {
+		$cache = null;
+	}
 	if ( null !== $cache ) {
 		return $cache;
 	}
@@ -259,7 +294,18 @@ function meeha_dc_config() {
 		'text'       => array_merge( meeha_dc_text_defaults(), isset( $saved['text'] ) && is_array( $saved['text'] ) ? array_filter( $saved['text'], 'strlen' ) : array() ),
 		'page_id'    => isset( $saved['page_id'] ) ? (int) $saved['page_id'] : 0,
 		'live'       => isset( $saved['live'] ) ? (int) $saved['live'] : 1,
+		'auto'       => isset( $saved['auto'] ) ? (int) $saved['auto'] : 1, // r51: built from Meeha's posts every night
 	);
+	// r51 — a type saved before keywords existed gets the default words for its key.
+	$kw = meeha_dc_default_keywords();
+	foreach ( $cache['indicators'] as $i => $r ) {
+		if ( ! isset( $r['kw'] ) ) {
+			$cache['indicators'][ $i ]['kw'] = isset( $kw[ $r['key'] ] ) ? $kw[ $r['key'] ] : '';
+		}
+	}
+	foreach ( $cache['economy'] as $i => $r ) {
+		$cache['economy'][ $i ] += array( 'feed' => '', 'pick' => '' );
+	}
 	return $cache;
 }
 
@@ -296,12 +342,20 @@ function meeha_dc_sanitize_config( $in ) {
 		'text'       => array(),
 		'page_id'    => isset( $in['page_id'] ) ? absint( $in['page_id'] ) : 0,
 		'live'       => empty( $in['live'] ) ? 0 : 1,
+		'auto'       => isset( $in['auto'] ) ? ( empty( $in['auto'] ) ? 0 : 1 ) : (int) meeha_dc_config()['auto'],
 	);
+	// r51 — fields a form did not send (keywords, feeds) keep their saved values
+	$was = array( 'indicators' => array(), 'economy' => array() );
+	foreach ( array( 'indicators', 'economy' ) as $w ) {
+		foreach ( meeha_dc_config()[ $w ] as $r ) {
+			$was[ $w ][ $r['key'] ] = $r;
+		}
+	}
 	$seen  = array();
 	foreach ( (array) ( isset( $in['indicators'] ) ? $in['indicators'] : array() ) as $r ) {
 		$key = isset( $r['key'] ) ? substr( sanitize_key( $r['key'] ), 0, 24 ) : '';
 		$lab = isset( $r['label'] ) ? trim( sanitize_text_field( $r['label'] ) ) : '';
-		if ( '' === $key || '' === $lab || isset( $seen[ $key ] ) || count( $out['indicators'] ) >= 16 ) {
+		if ( '' === $key || '' === $lab || isset( $seen[ $key ] ) || count( $out['indicators'] ) >= 40 ) {
 			continue;
 		}
 		$seen[ $key ]          = 1;
@@ -311,6 +365,7 @@ function meeha_dc_sanitize_config( $in ) {
 			'short' => mb_substr( trim( sanitize_text_field( isset( $r['short'] ) && '' !== trim( $r['short'] ) ? $r['short'] : $lab ) ), 0, 18 ),
 			'icon'  => isset( $r['icon'], $icons[ $r['icon'] ] ) ? $r['icon'] : 'alert',
 			'tone'  => isset( $r['tone'], $tones[ $r['tone'] ] ) ? $r['tone'] : 'bad',
+			'kw'    => meeha_dc_clean_kw( isset( $r['kw'] ) ? $r['kw'] : ( isset( $was['indicators'][ $key ]['kw'] ) ? $was['indicators'][ $key ]['kw'] : '' ) ),
 			'on'    => empty( $r['on'] ) ? 0 : 1,
 		);
 	}
@@ -331,11 +386,13 @@ function meeha_dc_sanitize_config( $in ) {
 			'dec'   => isset( $r['dec'] ) ? max( 0, min( 4, (int) $r['dec'] ) ) : 2,
 			'good'  => isset( $r['good'] ) && in_array( $r['good'], array( 'up', 'down' ), true ) ? $r['good'] : '',
 			'code'  => strtoupper( substr( preg_replace( '/[^A-Za-z]/', '', isset( $r['code'] ) ? $r['code'] : '' ), 0, 4 ) ),
+			'feed'  => esc_url_raw( trim( (string) ( isset( $r['feed'] ) ? $r['feed'] : ( isset( $was['economy'][ $key ]['feed'] ) ? $was['economy'][ $key ]['feed'] : '' ) ) ) ),
+			'pick'  => mb_substr( trim( sanitize_text_field( (string) ( isset( $r['pick'] ) ? $r['pick'] : ( isset( $was['economy'][ $key ]['pick'] ) ? $was['economy'][ $key ]['pick'] : '' ) ) ) ), 0, 120 ),
 			'on'    => empty( $r['on'] ) ? 0 : 1,
 		);
 	}
 	foreach ( meeha_dc_text_defaults() as $k => $v ) {
-		$out['text'][ $k ] = isset( $in['text'][ $k ] ) ? mb_substr( sanitize_textarea_field( $in['text'][ $k ] ), 0, 600 ) : '';
+		$out['text'][ $k ] = isset( $in['text'][ $k ] ) ? mb_substr( sanitize_textarea_field( $in['text'][ $k ] ), 0, 600 ) : ( isset( meeha_dc_config()['text'][ $k ] ) && meeha_dc_config()['text'][ $k ] !== $v ? meeha_dc_config()['text'][ $k ] : '' );
 	}
 	if ( ! $out['indicators'] ) {
 		$out['indicators'] = meeha_dc_default_indicators();
@@ -344,6 +401,24 @@ function meeha_dc_sanitize_config( $in ) {
 		$out['economy'] = meeha_dc_default_economy();
 	}
 	return $out;
+}
+
+/**
+ * r51 — keywords as "a|b|c": commas, new lines and "|" all separate; regex characters are never trusted.
+ *
+ * @param string $raw Raw.
+ * @return string
+ */
+function meeha_dc_clean_kw( $raw ) {
+	$parts = preg_split( '/[|,\n\r]+/u', (string) $raw );
+	$out   = array();
+	foreach ( (array) $parts as $w ) {
+		$w = trim( preg_replace( '/[\\^$.*+?()\[\]{}\/]/u', '', sanitize_text_field( $w ) ) );
+		if ( '' !== $w && mb_strlen( $w ) <= 40 && ! in_array( $w, $out, true ) ) {
+			$out[] = $w;
+		}
+	}
+	return implode( '|', array_slice( $out, 0, 40 ) );
 }
 
 /**

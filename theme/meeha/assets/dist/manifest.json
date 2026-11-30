@@ -1,5 +1,5 @@
 {
-    "generated": "2026-11-16T14:39:17+00:00",
+    "generated": "2026-11-29T09:25:39+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -13,8 +13,8 @@
             "critical": [],
             "deps": [],
             "css_file": "core.min.css",
-            "css_ver": "569fe38fff",
-            "css_bytes": 45573
+            "css_ver": "582cf627c4",
+            "css_bytes": 51394
         },
         "base": {
             "css": [
@@ -43,8 +43,8 @@
             ],
             "deps": [],
             "css_file": "page.min.css",
-            "css_ver": "e13742d1a8",
-            "css_bytes": 3931
+            "css_ver": "d87a641eb1",
+            "css_bytes": 4237
         },
         "404": {
             "css": [
@@ -56,8 +56,8 @@
             ],
             "deps": [],
             "css_file": "404.min.css",
-            "css_ver": "e13742d1a8",
-            "css_bytes": 3931
+            "css_ver": "d87a641eb1",
+            "css_bytes": 4237
         },
         "account": {
             "css": [
@@ -72,8 +72,8 @@
             ],
             "deps": [],
             "css_file": "account.min.css",
-            "css_ver": "c6c4e0766b",
-            "css_bytes": 11678,
+            "css_ver": "2a1f111218",
+            "css_bytes": 11984,
             "js_file": "account.min.js",
             "js_ver": "10dcfd83cc",
             "js_bytes": 11349
@@ -231,8 +231,8 @@
             "css_ver": "bec287df01",
             "css_bytes": 18753,
             "js_file": "single.min.js",
-            "js_ver": "7d11af41c9",
-            "js_bytes": 12913
+            "js_ver": "fe08a29729",
+            "js_bytes": 13062
         },
         "literature": {
             "css": [
@@ -272,11 +272,11 @@
             ],
             "deps": [],
             "css_file": "quotes.min.css",
-            "css_ver": "7448b0ba1e",
-            "css_bytes": 14257,
+            "css_ver": "e5427290b1",
+            "css_bytes": 15886,
             "js_file": "quotes.min.js",
-            "js_ver": "7c4a6e3545",
-            "js_bytes": 7574
+            "js_ver": "a20eaf2b93",
+            "js_bytes": 7723
         },
         "quote-cards": {
             "css": [
@@ -286,8 +286,8 @@
             "critical": [],
             "deps": [],
             "css_file": "quote-cards.min.css",
-            "css_ver": "7448b0ba1e",
-            "css_bytes": 14257
+            "css_ver": "e5427290b1",
+            "css_bytes": 15886
         },
         "comments": {
             "css": [
@@ -313,8 +313,8 @@
             "critical": [],
             "deps": [],
             "js_file": "cards.min.js",
-            "js_ver": "c1aaccc1b5",
-            "js_bytes": 266661
+            "js_ver": "94e5427fbd",
+            "js_bytes": 266846
         },
         "campus": {
             "css": [
@@ -358,11 +358,11 @@
             "critical": [],
             "deps": [],
             "css_file": "deshchitro.min.css",
-            "css_ver": "5b740065b5",
-            "css_bytes": 32298,
+            "css_ver": "7b4515d9b6",
+            "css_bytes": 32510,
             "js_file": "deshchitro.min.js",
-            "js_ver": "417982d33c",
-            "js_bytes": 111814
+            "js_ver": "794fad9597",
+            "js_bytes": 111921
         },
         "liveblog": {
             "css": [
@@ -434,6 +434,17 @@
             "js_ver": "bb754eeb0a",
             "js_bytes": 8213
         },
+        "advertise": {
+            "css": [
+                "assets/css/advertise.css"
+            ],
+            "js": [],
+            "critical": [],
+            "deps": [],
+            "css_file": "advertise.min.css",
+            "css_ver": "0a97742616",
+            "css_bytes": 7937
+        },
         "assistant": {
             "css": [
                 "assets/css/assistant.css"
@@ -447,8 +458,8 @@
             "css_ver": "2d40904c73",
             "css_bytes": 4396,
             "js_file": "assistant.min.js",
-            "js_ver": "07f9ad5cd3",
-            "js_bytes": 7082
+            "js_ver": "c625483c87",
+            "js_bytes": 7184
         },
         "assistant-panel": {
             "css": [
@@ -477,8 +488,8 @@
                 "assets/css/components.css",
                 "assets/css/live-badge.css"
             ],
-            "bytes": 45573,
-            "gzip": 9646
+            "bytes": 51394,
+            "gzip": 11060
         },
         "page": {
             "file": "critical-page.min.css",
@@ -490,8 +501,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/page.css"
             ],
-            "bytes": 49504,
-            "gzip": 10394
+            "bytes": 55631,
+            "gzip": 11854
         },
         "404": {
             "file": "critical-404.min.css",
@@ -503,8 +514,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/page.css"
             ],
-            "bytes": 49504,
-            "gzip": 10394
+            "bytes": 55631,
+            "gzip": 11854
         },
         "account": {
             "file": "critical-account.min.css",
@@ -516,8 +527,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/page.css"
             ],
-            "bytes": 49504,
-            "gzip": 10394
+            "bytes": 55631,
+            "gzip": 11854
         },
         "home": {
             "file": "critical-home.min.css",
@@ -530,8 +541,8 @@
                 "assets/css/home.css",
                 "assets/css/liveband.css"
             ],
-            "bytes": 59928,
-            "gzip": 11904
+            "bytes": 65749,
+            "gzip": 13349
         },
         "archive": {
             "file": "critical-archive.min.css",
@@ -543,8 +554,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/archive.css"
             ],
-            "bytes": 55125,
-            "gzip": 11127
+            "bytes": 60946,
+            "gzip": 12564
         },
         "search": {
             "file": "critical-search.min.css",
@@ -556,8 +567,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/archive.css"
             ],
-            "bytes": 55125,
-            "gzip": 11127
+            "bytes": 60946,
+            "gzip": 12564
         },
         "single": {
             "file": "critical-single.min.css",
@@ -569,8 +580,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/single.css"
             ],
-            "bytes": 64326,
-            "gzip": 13027
+            "bytes": 70147,
+            "gzip": 14462
         },
         "literature": {
             "file": "critical-literature.min.css",
@@ -583,8 +594,8 @@
                 "assets/css/literary-font.css",
                 "assets/css/literature.css"
             ],
-            "bytes": 59741,
-            "gzip": 12125
+            "bytes": 65562,
+            "gzip": 13550
         },
         "quotes": {
             "file": "critical-quotes.min.css",
@@ -596,8 +607,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/quotes.css"
             ],
-            "bytes": 59830,
-            "gzip": 13334
+            "bytes": 67280,
+            "gzip": 15133
         },
         "campus": {
             "file": "critical-campus.min.css",
@@ -609,8 +620,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/campus.css"
             ],
-            "bytes": 90449,
-            "gzip": 17819
+            "bytes": 96270,
+            "gzip": 19181
         }
     }
 }

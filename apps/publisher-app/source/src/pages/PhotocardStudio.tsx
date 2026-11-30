@@ -18,6 +18,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  AdsApi,
   PhotocardApi,
   QuotesApi,
   describeError,
@@ -80,6 +81,7 @@ import MadeCards from '../components/photocard/MadeCards'
 import StylePanel from '../components/photocard/StylePanel'
 import LayerPanel from '../components/photocard/LayerPanel'
 import AdPanel, { AdGallery } from '../components/photocard/AdPanel'
+import AdClientPick from '../components/AdClientPick'
 import { useHouseThumbs } from '../lib/photocard/houseAds'
 
 /** Designs added in theme 2.4.3: offered even when the site still runs 2.4.2. */
@@ -181,6 +183,7 @@ export default function PhotocardStudio() {
   const [sourceBusy, setSourceBusy] = useState(false)
   const [status, setStatus] = useState<Status>(null)
   const [adOn, setAdOn] = useState(false)
+  const [adClient, setAdClient] = useState(0) // r51 — whose ad strip this is
   const [adId, setAdId] = useState('')
   const [ctaOn, setCtaOn] = useState(true)
   const [ctaText, setCtaText] = useState('বিস্তারিত কমেন্টে')
@@ -957,8 +960,14 @@ export default function PhotocardStudio() {
     return card && !renderBusy ? card : renderCard(type, size, designKey)
   }
 
+  // r51 — a card with a client's ad strip is recorded for that client (their insight page estimates its social views)
+  function logCardRun() {
+    if (adOn && adClient) void AdsApi.logRun(adClient, 'card', title.replace(/\*\*/g, '').slice(0, 280)).catch(() => undefined)
+  }
+
   async function download(mime: 'image/png' | 'image/jpeg') {
     if (!MC) return
+    logCardRun()
     setWorking('ডাউনলোড তৈরি হচ্ছে…')
     try {
       const c = await currentCard()
@@ -1026,6 +1035,7 @@ export default function PhotocardStudio() {
 
   async function downloadAllSizes() {
     if (!MC || !cfg) return
+    logCardRun()
     const sizes = Object.keys(cfg.sizes)
     const files: { name: string; blob: Blob }[] = []
     try {
@@ -1624,6 +1634,7 @@ export default function PhotocardStudio() {
                 )}
               </>
             )}
+            {adOn && <AdClientPick value={adClient} onChange={setAdClient} testId="card-ad-client" />}
           </Section>
 
           <Card className="p-4 lg:hidden">

@@ -12,6 +12,7 @@ import { Avatar, LinkChip, OpenAllBar, PLATFORM_LABEL, STATUS_TONE, Stars, catLa
 import EntityForm from '../components/profileDesk/EntityForm'
 import FileBox from '../components/profileDesk/FileBox'
 import VaultGate from '../components/profileDesk/VaultGate'
+import MediaGallery from '../components/MediaGallery'
 import { IconBell, IconCalendarEvent, IconChecklist, IconNews, IconPin, IconPlayerPlay, IconPrinter, IconRelation, IconShieldLock, PLATFORM_COLOR, PlatformIcon } from '../components/profileDesk/icons'
 import { CompletenessBar, Coverage, EventForm, QuickTask, Relations, TaskList, Timeline } from '../components/profileDesk/Work'
 
@@ -27,6 +28,8 @@ export default function ProfileDeskEntity() {
   const [folder, setFolder] = useState(0)
   const photoInput = useRef<HTMLInputElement>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [photoMenu, setPhotoMenu] = useState(false)
+  const [gallery, setGallery] = useState(false)
   const [addEvent, setAddEvent] = useState(false)
   const [showCoverage, setShowCoverage] = useState(false)
 
@@ -60,6 +63,21 @@ export default function ProfileDeskEntity() {
     try {
       const r = await ProfileDeskApi.upload(file, { scope: 'entity', entity_id: e.id, note: 'প্রোফাইল ছবি' })
       await ProfileDeskApi.update(e.id, { photo_file_id: r.file.id })
+      load()
+    } catch (x) {
+      setError(errText(x))
+    } finally {
+      setPhotoBusy(false)
+    }
+  }
+
+  // r51 — the photo can also come from the site's media gallery
+  async function setPhotoFromMedia(attachmentId: number) {
+    if (!e) return
+    setPhotoBusy(true)
+    setError('')
+    try {
+      await ProfileDeskApi.photoFromMedia(e.id, attachmentId)
       load()
     } catch (x) {
       setError(errText(x))
@@ -111,13 +129,49 @@ export default function ProfileDeskEntity() {
             {e.can_edit && (
               <button
                 type="button"
-                onClick={() => photoInput.current?.click()}
+                onClick={() => setPhotoMenu((v) => !v)}
                 className="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-white shadow border border-neutral-200 inline-flex items-center justify-center text-neutral-600 hover:text-neutral-900"
                 title="ছবি বদলান"
+                aria-expanded={photoMenu}
                 disabled={photoBusy}
               >
                 {photoBusy ? <Spinner className="w-4 h-4" /> : <IconUpload className="w-4 h-4" />}
               </button>
+            )}
+            {photoMenu && e.can_edit && (
+              <div className="absolute left-0 top-full mt-2 z-20 w-52 rounded-xl border border-neutral-200 bg-white shadow-lg p-1 text-[13px]">
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100"
+                  onClick={() => {
+                    setPhotoMenu(false)
+                    setGallery(true)
+                  }}
+                >
+                  মিডিয়া গ্যালারি থেকে
+                </button>
+                <button
+                  type="button"
+                  className="w-full text-left px-3 py-2 rounded-lg hover:bg-neutral-100"
+                  onClick={() => {
+                    setPhotoMenu(false)
+                    photoInput.current?.click()
+                  }}
+                >
+                  ফোন বা কম্পিউটার থেকে
+                </button>
+              </div>
+            )}
+            {gallery && (
+              <MediaGallery
+                title="প্রোফাইলের ছবি বেছে নিন"
+                upload
+                onClose={() => setGallery(false)}
+                onSelect={(img) => {
+                  setGallery(false)
+                  void setPhotoFromMedia(img.id)
+                }}
+              />
             )}
             <input
               ref={photoInput}
