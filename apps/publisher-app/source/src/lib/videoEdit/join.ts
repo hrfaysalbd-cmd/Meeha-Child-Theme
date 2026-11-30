@@ -32,6 +32,7 @@ import {
   type WrappedAudioBuffer,
   type WrappedCanvas,
 } from 'mediabunny'
+import { drawStill, resolveMotion, stillSource, type StillMotion, type StillSource, type StillStyle } from './still'
 
 /** Same frame rate as the studio export (render.ts). */
 const FPS = 30
@@ -78,6 +79,10 @@ export interface JoinClip {
   trimStart?: number
   /** Seconds from the clip's own start (default: the clip's end). */
   trimEnd?: number | null
+  /** r52: a picture (photo / newspaper cutting) shown for `duration` seconds with a movement. */
+  image?: { duration: number; motion: StillMotion; style: StillStyle }
+  /** r52: the clip's own sound level (default 1). */
+  volume?: number
 }
 
 export interface JoinProgress {
@@ -95,6 +100,12 @@ export interface JoinJob {
   transition: TransitionKind
   /** Seconds, clamped to 0.3–1.5 (and to half the shorter neighbouring clip). */
   transitionDur: number
+  /** r52: a different join after each clip (length n-1); overrides `transition`. */
+  transitions?: TransitionKind[]
+  /** r52: the finished size (default: the first clip's shape). */
+  size?: { W: number; H: number }
+  /** r52: a voice laid over the whole video (starts at 0). */
+  voice?: { blob: Blob; vol: number }
   /** Keeps the bitrate low enough for the server's upload limit. */
   maxBytes?: number | null
   onProgress?: (p: JoinProgress) => void
@@ -127,10 +138,13 @@ export interface JoinPlan {
 }
 
 /** Where every clip sits in the joined video. Each transition overlaps the two clips by its length. */
-export function planJoin(lengths: number[], kind: TransitionKind, dur: number): JoinPlan {
-  const d0 = kind === 'cut' ? 0 : Math.min(TRANSITION_MAX, Math.max(TRANSITION_MIN, dur))
+export function planJoin(lengths: number[], kind: TransitionKind | TransitionKind[], dur: number): JoinPlan {
+  const d = Math.min(TRANSITION_MAX, Math.max(TRANSITION_MIN, dur))
   const overlaps: number[] = []
-  for (let i = 0; i < lengths.length - 1; i++) overlaps.push(Math.max(0, Math.min(d0, lengths[i] / 2, lengths[i + 1] / 2)))
+  for (let i = 0; i < lengths.length - 1; i++) {
+    const k = Array.isArray(kind) ? (kind[i] ?? 'crossfade') : kind
+    overlaps.push(k === 'cut' ? 0 : Math.max(0, Math.min(d, lengths[i] / 2, lengths[i + 1] / 2)))
+  }
   const starts: number[] = []
   let t = 0
   for (let i = 0; i < lengths.length; i++) {
@@ -352,7 +366,9 @@ class ClipAudioStream {
 // ---------------------------------------------------------------------------
 
 interface OpenClip {
-  input: Input
+  input: Input | null
+  /** r52: a picture instead of a video. */
+  still: StillSource | null
   video: InputVideoTrack | null
   sink: CanvasSink | null
   audioSink: AudioBufferSink | null
@@ -364,7 +380,16 @@ interface OpenClip {
   height: number
 }
 
-async function openClip(blob: Blob, index: number): Promise<OpenClip> {
+async function openClip(blob: Blob, index: number, image?: JoinClip['image']): Promise<OpenClip> {
+  if (image) {
+    let bmp: ImageBitmap
+    try {
+      bmp = await createImageBitmap(blob)
+    } catch {
+      throw new Error(`ছবি ${index + 1} পড়া গেল না — JPG, PNG বা WebP দিন।`)
+    }
+    return { input: null, still: stillSource(bmp, bmp.width, bmp.height), video: null, sink: null, audioSink: null, base: 0, length: Math.max(0.5, image.duration), width: bmp.width, height: bmp.height }
+  }
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS })
   try {
     const video = await input.getPrimaryVideoTrack()
@@ -376,7 +401,7 @@ async function openClip(blob: Blob, index: number): Promise<OpenClip> {
     const audioSink = at && (await at.canDecode()) ? new AudioBufferSink(at) : null
     const base = Math.max(0, await input.getFirstTimestamp().catch(() => 0))
     const end = await input.computeDuration()
-    return { input, video, sink: null, audioSink, base, length: Math.max(0, end - base), width: video.displayWidth, height: video.displayHeight }
+    return { input, still: null, video, sink: null, audioSink, base, length: Math.max(0, end - base), width: video.displayWidth, height: video.displayHeight }
   } catch (err) {
     input.dispose()
     throw err
@@ -396,7 +421,7 @@ export async function joinClips(job: JoinJob): Promise<JoinResult> {
   let outputRef: Output | null = null
   try {
     for (let i = 0; i < job.clips.length; i++) {
-      open.push(await openClip(job.clips[i].blob, i))
+      open.push(await openClip(job.clips[i].blob, i, job.clips[i].image))
       check()
     }
     // used part of every clip
@@ -407,16 +432,27 @@ export async function joinClips(job: JoinJob): Promise<JoinResult> {
       return { from: c.base + s, len: e - s }
     })
     if (ranges.some((r) => r.len < 0.2)) throw new Error('একটি ফুটেজ খুব ছোট (ট্রিমের পর ০.২ সেকেন্ডেরও কম) — ট্রিম ঠিক করুন।')
+    const kinds = open.slice(1).map((_, i) => job.transitions?.[i] ?? job.transition)
     const plan = planJoin(
       ranges.map((r) => r.len),
-      job.transition,
+      kinds,
       job.transitionDur,
     )
     const total = plan.total
-    const { W, H } = joinSize(open)
+    const { W, H } = job.size ?? joinSize(open)
+    // r52: the voice laid over everything
+    let voiceBuf: AudioBuffer | null = null
+    if (job.voice) {
+      try {
+        voiceBuf = await new OfflineAudioContext(2, 1, SAMPLE_RATE).decodeAudioData(await job.voice.blob.arrayBuffer())
+      } catch {
+        throw new Error('ভয়েসের ফাইলটি পড়া গেল না — MP3, M4A, WAV বা WebM দিন।')
+      }
+    }
 
     // decode every clip at the size it is drawn at (fitted inside W×H)
     for (const c of open) {
+      if (!c.video) continue
       const k = Math.min(1, Math.min(W / c.width, H / c.height))
       c.sink = new CanvasSink(c.video!, { width: Math.max(2, Math.round(c.width * k)), height: Math.max(2, Math.round(c.height * k)), fit: 'fill', poolSize: 3 })
     }
@@ -511,14 +547,27 @@ export async function joinClips(job: JoinJob): Promise<JoinResult> {
           }
           const fin = i > 0 ? plan.overlaps[i - 1] || MICRO : 0
           const fout = i < n - 1 ? plan.overlaps[i] || MICRO : 0
+          const cv = job.clips[i].volume ?? 1
+          if (cv <= 0 || !open[i].audioSink) continue
           await streams[i]!.mixInto(L, R, ka, kb - ka, (k) => {
             const t = (s0 + ka + k) / SAMPLE_RATE - cs
-            let g = 1
+            let g = cv
             if (fin > 0 && t < fin) g *= Math.sin((Math.max(0, t) / fin) * (Math.PI / 2))
             const left = plan.lengths[i] - t
             if (fout > 0 && left < fout) g *= Math.sin((Math.max(0, left) / fout) * (Math.PI / 2))
             return g
           })
+        }
+        if (voiceBuf && job.voice) {
+          const v0 = voiceBuf.getChannelData(0)
+          const v1 = voiceBuf.numberOfChannels > 1 ? voiceBuf.getChannelData(1) : v0
+          const vg = job.voice.vol
+          for (let k = 0; k < len; k++) {
+            const j = s0 + k
+            if (j >= v0.length) break
+            L[k] += v0[j] * vg
+            R[k] += v1[j] * vg
+          }
         }
         for (let k = 0; k < len; k++) {
           L[k] = Math.max(-1, Math.min(1, L[k]))
@@ -534,8 +583,25 @@ export async function joinClips(job: JoinJob): Promise<JoinResult> {
 
     // --- video, frame by frame; at most two clips decode at once ---
     type Live = { it: AsyncGenerator<WrappedCanvas | null, void, unknown>; last: WrappedCanvas | null }
+    type Pic = { canvas: HTMLCanvasElement | OffscreenCanvas }
     const live: (Live | null)[] = open.map(() => null)
-    const frameOf = async (i: number): Promise<WrappedCanvas | null> => {
+    // r52: a picture is painted with its movement onto its own canvas, frame by frame
+    const stills: (HTMLCanvasElement | null)[] = open.map(() => null)
+    const motions = open.map((c, i) => (c.still && job.clips[i].image ? resolveMotion(job.clips[i].image!.motion, i, c.width, c.height, W, H, job.clips[i].image!.style) : 'still'))
+    const frameOf = async (i: number, T: number): Promise<Pic | null> => {
+      const st = open[i].still
+      if (st) {
+        let c = stills[i]
+        if (!c) {
+          c = document.createElement('canvas')
+          c.width = W
+          c.height = H
+          stills[i] = c
+        }
+        const g = c.getContext('2d', { alpha: false })!
+        drawStill(g, st, W, H, (T - plan.starts[i]) / Math.max(0.01, plan.lengths[i]), motions[i] as Exclude<StillMotion, 'auto'>, job.clips[i].image!.style)
+        return { canvas: c }
+      }
       if (!live[i]) {
         const { fa, fb } = fr[i]
         const from = ranges[i].from
@@ -551,7 +617,7 @@ export async function joinClips(job: JoinJob): Promise<JoinResult> {
       if (!r.done && r.value) l.last = r.value
       return l.last
     }
-    const paint = (g: CanvasRenderingContext2D, pic: WrappedCanvas | null) => {
+    const paint = (g: CanvasRenderingContext2D, pic: Pic | null) => {
       if (pic) drawFitted(g, pic.canvas as CanvasImageSource, pic.canvas.width, pic.canvas.height, W, H)
       else {
         g.fillStyle = '#000'
@@ -575,18 +641,19 @@ export async function joinClips(job: JoinJob): Promise<JoinResult> {
             await live[i]!.it.return(undefined)
             live[i] = null
           }
+          if (stills[i] && f >= fr[i].fb) stills[i] = null
         }
         if (act.length >= 2) {
           const [ia, ib] = act
-          const pa = await frameOf(ia)
+          const pa = await frameOf(ia, T)
           paint(layers[0].ctx, pa)
-          const pb = await frameOf(ib)
+          const pb = await frameOf(ib, T)
           paint(layers[1].ctx, pb)
           const d = plan.overlaps[ia] || 1 / FPS
           const p = (T - plan.starts[ib]) / d
-          drawTransition(ctx, job.transition, layers[0].c, layers[1].c, p, W, H)
+          drawTransition(ctx, kinds[ia] ?? job.transition, layers[0].c, layers[1].c, p, W, H)
         } else if (act.length === 1) {
-          paint(ctx, await frameOf(act[0]))
+          paint(ctx, await frameOf(act[0], T))
         } else {
           ctx.fillStyle = '#000'
           ctx.fillRect(0, 0, W, H)
@@ -630,6 +697,9 @@ export async function joinClips(job: JoinJob): Promise<JoinResult> {
     if (outputRef && outputRef.state !== 'finalized' && outputRef.state !== 'canceled') await outputRef.cancel().catch(() => undefined)
     throw err
   } finally {
-    for (const c of open) c.input.dispose()
+    for (const c of open) {
+      c.input?.dispose()
+      if (c.still && 'close' in c.still.img) (c.still.img as ImageBitmap).close()
+    }
   }
 }

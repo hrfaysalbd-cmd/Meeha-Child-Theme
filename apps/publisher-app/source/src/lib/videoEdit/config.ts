@@ -345,6 +345,37 @@ export interface Freeze {
   text: string
 }
 
+/**
+ * r52 (Hafiz) — a bad word in the main video, covered by a sound effect: while it plays the
+ * speaker's own voice drops to `keep` (about 5%), so only the effect is heard (source seconds).
+ */
+export type BleepSound = 'beep' | 'beep-low' | 'buzz' | 'horn' | 'whistle' | 'cuckoo' | 'mute'
+export const BLEEP_SOUNDS: { id: BleepSound; name: string; hint: string }[] = [
+  { id: 'beep', name: 'টিভি বিপ', hint: 'চেনা ১০০০ হার্জের টুউউ শব্দ' },
+  { id: 'beep-low', name: 'নরম বিপ', hint: 'একটু নিচু ও কম কড়া' },
+  { id: 'buzz', name: 'বাজার', hint: 'কুইজ শোর ভুল উত্তরের মতো' },
+  { id: 'horn', name: 'হর্ন', hint: 'গাড়ির হর্নের মতো, একটু মজার' },
+  { id: 'whistle', name: 'বাঁশি', hint: 'রেফারির বাঁশির মতো তীক্ষ্ণ' },
+  { id: 'cuckoo', name: 'কু-কু', hint: 'হালকা মজার, বিনোদন ভিডিওতে' },
+  { id: 'mute', name: 'শুধু চুপ', hint: 'কোনো শব্দ নেই, কণ্ঠ নেমে যায়' },
+]
+export interface Bleep {
+  from: number
+  to: number
+  sound: BleepSound
+  /** Loudness of the effect, 0..1.5. */
+  vol: number
+}
+
+/**
+ * r52 (Hafiz) — a highlight brought to the front: a few seconds of the main video (source
+ * seconds) copied to the very start, before the news begins, with a quick animated join.
+ */
+export interface Teaser {
+  from: number
+  to: number
+}
+
 /** Round 46: branded stingers between segments (pack.ts). */
 export type StingerId = 'st-tri' | 'st-logo' | 'st-nil' | 'st-breaking' | 'st-glitch' | 'st-ink' | 'st-shutter'
 export type TransitionId = 'none' | 'fade' | 'slide' | 'zoom' | 'wipe' | 'flash' | 'dip' | StingerId
@@ -591,6 +622,14 @@ export interface EditConfig {
   thumb: ThumbDesign
   sounds: PlacedSound[]
   voices: VoiceOver[]
+  /** r52: bad words covered by a sound; `keep` = how much of the voice is still heard (0..0.3). */
+  bleeps: Bleep[]
+  bleepKeep: number
+  /**
+   * r52: highlights at the very start (instead of an intro): each part plays once, joined to the
+   * next with `join`, with a small "tag" in the corner; `zoom` pushes the picture in slowly.
+   */
+  teaser: { items: Teaser[]; join: TransitionId; tag: string; zoom: boolean }
 }
 
 export const DEFAULT_LOOK: Look = { filter: 'none', brightness: 1, contrast: 1, saturation: 1, zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false }
@@ -626,6 +665,9 @@ export const DEFAULT_CONFIG: EditConfig = {
   thumb: { on: true, at: null, template: 'nil-bar', title: '', badge: '', face: null, size: '16:9', sub: '', palette: 'auto', scale: 1, logo: 'auto', grade: 'none', layers: [] },
   sounds: [],
   voices: [],
+  bleeps: [],
+  bleepKeep: 0.05,
+  teaser: { items: [], join: 'zoom', tag: 'হাইলাইট', zoom: true },
 }
 
 // ---- catalogue ----
@@ -888,6 +930,9 @@ export const LIMITS = {
   thumbLayerText: 40,
   sounds: 40,
   voices: 10,
+  bleeps: 60,
+  teasers: 5,
+  teaserTag: 24,
   /** Reframe samples (2 per second → about 40 minutes). */
   reframe: 5000,
 }
@@ -1241,6 +1286,34 @@ export function normalizeConfig(raw: unknown): EditConfig {
       })
       .filter((x: VoiceOver | null): x is VoiceOver => !!x)
       .slice(0, LIMITS.voices),
+    bleeps: (Array.isArray(o.bleeps) ? o.bleeps : [])
+      .map((x: any): Bleep | null => {
+        const a = num(x?.from, 0, 0, 86400)
+        const b = num(x?.to, a + 0.6, 0, 86400)
+        const from = Math.min(a, b)
+        const to = Math.max(a, b)
+        if (to - from < 0.05) return null
+        return { from, to: Math.min(to, from + 30), sound: oneOf(x?.sound, BLEEP_SOUNDS.map((v) => v.id), 'beep'), vol: num(x?.vol, 0.6, 0, 1.5) }
+      })
+      .filter((x: Bleep | null): x is Bleep => !!x)
+      .sort((a: Bleep, b: Bleep) => a.from - b.from)
+      .slice(0, LIMITS.bleeps),
+    bleepKeep: num(o.bleepKeep, d.bleepKeep, 0, 0.3),
+    teaser: {
+      items: (Array.isArray(o.teaser?.items) ? o.teaser.items : [])
+        .map((x: any): Teaser | null => {
+          const a = num(x?.from, 0, 0, 86400)
+          const b = num(x?.to, a + 3, 0, 86400)
+          const from = Math.min(a, b)
+          const to = Math.min(Math.max(a, b), from + 15)
+          return to - from >= 0.5 ? { from, to } : null
+        })
+        .filter((x: Teaser | null): x is Teaser => !!x)
+        .slice(0, LIMITS.teasers),
+      join: oneOf(o.teaser?.join, TRANSITIONS.map((x) => x.id), d.teaser.join),
+      tag: str(o.teaser?.tag, LIMITS.teaserTag, d.teaser.tag),
+      zoom: bool(o.teaser?.zoom, d.teaser.zoom),
+    },
     blurs: (Array.isArray(o.blurs) ? o.blurs : [])
       .map((b: any) => {
         const w = num(b?.w, 0.3, 0.02, 1)
@@ -1360,6 +1433,8 @@ export function styleOnly(cfg: EditConfig): EditConfig {
     stickers: [],
     sounds: [],
     voices: [],
+    bleeps: [],
+    teaser: { ...cfg.teaser, items: [] },
     pip: null,
     reframe: { on: false, step: 0.5, xs: [], ys: [] },
     thumb: { ...cfg.thumb, at: null, title: '', sub: '', face: null, layers: [] },
@@ -1395,6 +1470,8 @@ export function hasEdits(cfg: EditConfig, srcDuration: number | null): boolean {
     cfg.stickers.length > 0 ||
     cfg.sounds.length > 0 ||
     cfg.voices.length > 0 ||
+    cfg.bleeps.length > 0 ||
+    cfg.teaser.items.length > 0 ||
     cfg.pip !== null ||
     cfg.reframe.on ||
     lookFilter(cfg.look) !== '' ||

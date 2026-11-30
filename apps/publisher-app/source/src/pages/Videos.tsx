@@ -184,10 +184,16 @@ export default function Videos() {
         title="ভিডিও নিউজ"
         subtitle="সংবাদদাতা ও স্টাফের সব ভিডিও — রিভিউ, প্রকাশ ও পরিসংখ্যান"
         actions={
-          <Button onClick={() => navigate('/app/videos/new')}>
-            <IconPlus className="w-4 h-4" />
-            নতুন ভিডিও
-          </Button>
+          <div className="flex gap-2 flex-wrap">
+            <Button variant="secondary" onClick={() => navigate('/app/videos/create')} data-testid="create-new-video">
+              <IconWand className="w-4 h-4" />
+              নতুন ভিডিও বানান
+            </Button>
+            <Button onClick={() => navigate('/app/videos/new')}>
+              <IconPlus className="w-4 h-4" />
+              নতুন ভিডিও
+            </Button>
+          </div>
         }
       />
       {error && <Banner kind="error">{error}</Banner>}

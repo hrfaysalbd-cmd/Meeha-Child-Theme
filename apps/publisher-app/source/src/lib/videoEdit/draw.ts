@@ -12,7 +12,7 @@
  * All sizes are in units of `s` (1 at a 1080-pixel shorter side), so every
  * design scales to 720p/1080p and to any aspect ratio.
  */
-import { FRAMES, lookFilter, reframeAt, type BlurBox, type Caption, type EditConfig, type FrameId } from './config'
+import { FRAMES, lookFilter, reframeAt, type BlurBox, type Caption, type EditConfig, type FrameId, type TransitionId } from './config'
 import { drawFreezeOverlay, drawSticker, drawTransition, transitionAt, transitionTimes } from './overlays'
 import { BRAND, FONT_BODY, FONT_DISPLAY, type LogoAsset } from './assets'
 import type { SfxId } from './sfxlib'
@@ -4983,7 +4983,8 @@ function drawMainArea(ctx: Ctx, env: DrawEnv, seg: Segment, local: number, src: 
   const s = L.s / L.k
   const accent = themeOf(cfg.frame.id)?.accent ?? BRAND.red
   const on = pipActive(cfg, src)
-  const freezeZoom = seg.rate === 0 ? 1 + 0.06 * ease.outCubic(win(local, 0, Math.max(0.5, seg.dur))) : 1
+  // r52: a highlight at the front pushes in slowly, so the copied moment feels lively
+  const freezeZoom = seg.rate === 0 ? 1 + 0.06 * ease.outCubic(win(local, 0, Math.max(0.5, seg.dur))) : seg.teaser && cfg.teaser.zoom ? 1 + 0.08 * ease.inOutCubic(win(local, 0, Math.max(0.5, seg.dur))) : 1
   const picture = (r: Rect, e: DrawEnv) => {
     if (freezeZoom === 1) return drawMainPicture(ctx, e, pic, r, src)
     ctx.save()
@@ -5063,6 +5064,7 @@ function drawMain(ctx: Ctx, env: DrawEnv, seg: Segment, local: number, pic: Pict
   drawMainArea(ctx, env, seg, local, src, pic, pip)
   if (seg.rate === 0) drawFreezeOverlay(ctx, L, seg.freezeText ?? '', local, seg.dur)
   if (seg.replay) drawReplayTag(ctx, env, local, seg.dur)
+  if (seg.teaser) drawTeaserTag(ctx, env, local, seg.dur, seg.teaser)
   // the glass frame's bands are a frosted copy of the picture
   if (cfg.frame.id === 'glass' && pic) {
     if (L.header) drawBlurFill(ctx, env, pic, L.header, cfg.look.rotate, cfg.look.flip)
@@ -5089,7 +5091,8 @@ function drawMain(ctx: Ctx, env: DrawEnv, seg: Segment, local: number, pic: Pict
   drawWatermark(ctx, env, mainT)
   const srcEnd = env.tl.segments.reduce((m, x) => (x.kind === 'main' ? Math.max(m, segSourceEnd(x)) : m), 0)
   const stacks: Record<string, number> = {}
-  for (const c of cfg.captions) {
+  // a highlight shows the moment itself: no name plates over it (subtitles stay)
+  for (const c of seg.teaser ? [] : cfg.captions) {
     const dur = c.dur ?? Math.max(1, srcEnd - c.at)
     if (src < c.at || src >= c.at + dur) continue
     const used = drawCaption(ctx, env, c, src - c.at, c.dur === null ? dur + 1 : dur, theme?.accent ?? BRAND.red, stacks[c.pos] ?? 0)
@@ -5216,6 +5219,46 @@ function drawReplayTag(ctx: Ctx, env: DrawEnv, local: number, dur: number) {
   ctx.restore()
 }
 
+/** r52 — the small tag over a highlight at the front ("হাইলাইট"), with dots for how many there are. */
+function drawTeaserTag(ctx: Ctx, env: DrawEnv, local: number, dur: number, n: number) {
+  const text = env.cfg.teaser.tag.trim()
+  const count = env.cfg.teaser.items.length
+  if (!text && count < 2) return
+  const { L } = env
+  const s = L.s / L.k
+  const v = L.video
+  const appear = ease.outBack(win(local, 0.12, 0.5)) * (1 - win(local, dur - 0.3, dur))
+  if (appear <= 0.01) return
+  const h = 56 * s
+  const x = v.x + 28 * s
+  const y = v.y + 28 * s
+  ctx.save()
+  ctx.font = dispFont(800, h * 0.5)
+  const tw = text ? ctx.measureText(text).width : 0
+  const dots = count > 1 ? count * 16 * s + 8 * s : 0
+  const w = h * 0.95 + tw + dots + h * 0.45
+  ctx.translate(x, y + h / 2)
+  ctx.scale(appear, appear)
+  fillRoundRect(ctx, 0, -h / 2, w, h, h / 2, 'rgba(227,6,19,0.94)')
+  // a small "play" triangle
+  ctx.fillStyle = '#FFFFFF'
+  ctx.beginPath()
+  ctx.moveTo(h * 0.38, -h * 0.18)
+  ctx.lineTo(h * 0.38, h * 0.18)
+  ctx.lineTo(h * 0.68, 0)
+  ctx.closePath()
+  ctx.fill()
+  ctx.textBaseline = 'middle'
+  if (text) ctx.fillText(text, h * 0.92, h * 0.04)
+  for (let i = 0; i < count && count > 1; i++) {
+    ctx.globalAlpha = i + 1 === n ? 1 : 0.45
+    ctx.beginPath()
+    ctx.arc(h * 0.92 + tw + 16 * s + i * 16 * s, 0, (i + 1 === n ? 5 : 4) * s, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
 function drawClipFull(ctx: Ctx, env: DrawEnv, pic: Picture | null, local: number, dur: number, fadeIn: boolean) {
   const { W, H } = env.L
   drawPicture(ctx, env, pic, { x: 0, y: 0, w: W, h: H }, 'blur')
@@ -5308,7 +5351,7 @@ export function drawOutputFrame(ctx: Ctx, env: DrawEnv, seg: Segment, T: number,
       break
   }
   const tr = transitionAt(env.tl, env.cfg, T)
-  if (tr) drawTransition(ctx, env.cfg.transition.id, tr.p, tr.region === 'video' ? env.L.video : { x: 0, y: 0, w: env.L.W, h: env.L.H }, env.L.s / env.L.k, env.scratch.box, env.logo)
+  if (tr) drawTransition(ctx, tr.id, tr.p, tr.region === 'video' ? env.L.video : { x: 0, y: 0, w: env.L.W, h: env.L.H }, env.L.s / env.L.k, env.scratch.box, env.logo)
   ctx.restore()
 }
 
@@ -5353,7 +5396,7 @@ export function sfxCues(tl: Timeline, cfg: EditConfig): { t: number; kind: SfxKi
   // round 26: sounds placed from the library play wherever their moment of the news is shown
   for (const p of cfg.sounds) {
     for (const s of tl.segments) {
-      if (s.kind !== 'main' || s.rate <= 0) continue
+      if (s.kind !== 'main' || s.rate <= 0 || s.teaser) continue
       const end = segSourceEnd(s)
       if (p.at >= s.clipStart - 1e-3 && p.at < end) {
         cues.push({ t: s.t0 + (p.at - s.clipStart) / s.rate, kind: p.id, gain: p.vol })
@@ -5392,7 +5435,7 @@ export function sfxCues(tl: Timeline, cfg: EditConfig): { t: number; kind: SfxKi
   if (cfg.frame.id !== 'none') cues.push({ t: tl.mainStart, kind: 'whoosh', gain: 0.35 })
   for (const s of tl.segments) if (s.rate === 0) cues.push({ t: s.t0, kind: 'hit', gain: 0.35 })
   for (const s of tl.segments) if (s.replay) cues.push({ t: s.t0, kind: 'whoosh', gain: 0.4 })
-  const trKind: SfxKind = cfg.transition.id === 'fade' ? 'soft' : cfg.transition.id === 'st-glitch' ? 'glitch' : cfg.transition.id === 'st-breaking' ? 'whoosh-fast' : cfg.transition.id === 'st-ink' || cfg.transition.id === 'st-nil' ? 'whoosh-air' : 'whoosh'
-  for (const t of transitionTimes(tl, cfg)) cues.push({ t: t - cfg.transition.dur * 0.4, kind: trKind, gain: 0.45 })
+  const trKind = (id: TransitionId): SfxKind => (id === 'fade' ? 'soft' : id === 'st-glitch' ? 'glitch' : id === 'st-breaking' ? 'whoosh-fast' : id === 'st-ink' || id === 'st-nil' ? 'whoosh-air' : 'whoosh')
+  for (const x of transitionTimes(tl, cfg)) cues.push({ t: x.t - x.dur * 0.4, kind: trKind(x.id), gain: 0.45 })
   return cues
 }
