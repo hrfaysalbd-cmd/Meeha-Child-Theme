@@ -32,6 +32,8 @@ import Inbox from './pages/Inbox'
 
 // Round 21 — the video editor pulls in the encoder (mediabunny): its own chunk.
 const VideoStudio = lazy(() => import('./pages/VideoStudio'))
+const QuotePolls = lazy(() => import('./pages/QuotePolls'))
+const QuoteWeekly = lazy(() => import('./pages/QuoteWeekly'))
 // r52 (Hafiz): build a video from pictures, newspaper cuttings and footage under a voice
 const CreateVideo = lazy(() => import('./pages/CreateVideo'))
 // Round 24 — ফটোকার্ড স্টুডিও (its renderer loads only when it opens).
@@ -140,6 +142,22 @@ export default function App() {
           }
         />
         <Route path="quotes" element={<Quotes />} />
+        <Route
+          path="quotes/polls"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <QuotePolls />
+            </Suspense>
+          }
+        />
+        <Route
+          path="quotes/weekly"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <QuoteWeekly />
+            </Suspense>
+          }
+        />
         <Route path="live" element={<Live />} />
         <Route path="live/:id" element={<LiveConsole />} />
         <Route path="deshchitro" element={<Deshchitro />} />

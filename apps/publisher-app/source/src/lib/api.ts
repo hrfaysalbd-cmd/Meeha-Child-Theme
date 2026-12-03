@@ -1550,6 +1550,77 @@ export const QuotesApi = {
   types: () => request<{ types: QuoteType[]; frames: QuoteFrameInfo[] }>('/admin/quote-types'),
   createType: (name: string, frame: QuoteFrame) =>
     request<QuoteType>('/admin/quote-types', { method: 'POST', body: { name, frame } }),
+  /** r54 — the vote dashboard (counts only; no voter's details ever leave the server) */
+  polls: (params: { days?: number; status?: '' | 'open' | 'closed'; type?: number; sort?: QuotePollSort; page?: number }) => {
+    const q = new URLSearchParams()
+    if (params.days) q.set('days', String(params.days))
+    if (params.status) q.set('status', params.status)
+    if (params.type) q.set('type', String(params.type))
+    if (params.sort) q.set('sort', params.sort)
+    if (params.page && params.page > 1) q.set('page', String(params.page))
+    return request<QuotePollStats>(`/admin/quote-polls?${q.toString()}`)
+  },
+  /** r54 — the week's quotes for the round-up (published in the window or voted on in it) */
+  weekly: (params: { end?: string; days?: number; sort?: 'votes' | 'views' | 'recent' }) => {
+    const q = new URLSearchParams()
+    if (params.end) q.set('end', params.end)
+    if (params.days) q.set('days', String(params.days))
+    if (params.sort) q.set('sort', params.sort)
+    return request<QuoteWeekly>(`/admin/quotes/weekly?${q.toString()}`)
+  },
+}
+
+export type QuotePollSort = 'votes' | 'recent' | 'range' | 'closing'
+
+export interface QuoteStatItem {
+  id: number
+  text: string
+  speaker: string
+  role: string
+  type_id: number
+  type_name: string
+  frame: QuoteFrame
+  swatch: string
+  photo_id: number
+  photo_url: string
+  status: string
+  date: string
+  url: string
+  poll: {
+    a: string
+    b: string
+    ca: number
+    cb: number
+    total: number
+    /** votes inside the asked window */
+    window: number
+    ends_at: string
+    closed: boolean
+  } | null
+  reach: { views: number; downloads: number; shares: number }
+  /** weekly only */
+  week_votes?: number
+  in_week?: boolean
+}
+
+export interface QuotePollStats {
+  days: number
+  since: string
+  totals: { polls: number; open: number; closed: number; votes: number; votes_window: number; no_votes: number; voters: number }
+  daily: { date: string; votes: number }[]
+  hourly: number[]
+  by_type: { type_id: number; name: string; swatch: string; polls: number; votes: number; window: number }[]
+  items: QuoteStatItem[]
+  total: number
+  pages: number
+}
+
+export interface QuoteWeekly {
+  from: string
+  to: string
+  days: number
+  items: QuoteStatItem[]
+  total: number
 }
 
 // ---- Media (image upload + alt/caption) ----

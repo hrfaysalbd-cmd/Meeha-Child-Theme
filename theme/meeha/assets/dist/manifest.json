@@ -1,5 +1,5 @@
 {
-    "generated": "2026-12-03T08:37:51+00:00",
+    "generated": "2026-12-03T09:43:41+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -313,8 +313,8 @@
             "critical": [],
             "deps": [],
             "js_file": "cards.min.js",
-            "js_ver": "7a003dac9a",
-            "js_bytes": 298903
+            "js_ver": "335898bfb0",
+            "js_bytes": 310461
         },
         "campus": {
             "css": [

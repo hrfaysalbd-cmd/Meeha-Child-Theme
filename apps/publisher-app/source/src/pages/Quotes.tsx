@@ -22,6 +22,7 @@ import {
 } from '../lib/api'
 import { useAuth } from '../lib/AuthContext'
 import MediaGallery from '../components/MediaGallery'
+import QuoteTabs from '../components/QuoteTabs'
 import { AddToCrm, SpeakerSearch } from '../components/SpeakerPicker'
 import { Badge, Banner, Button, Card, EmptyState, Field, Modal, PageHeader, Spinner, bnDate, bnNumber, inputClass } from '../components/ui'
 import { IconExternalLink, IconLibraryPhoto, IconPhoto, IconPhotoPlus, IconPlus, IconQuote, IconSearch, IconX } from '../components/Icon'
@@ -205,6 +206,7 @@ export default function Quotes() {
           </Button>
         }
       />
+      <QuoteTabs />
       {error && <Banner kind="error">{error}</Banner>}
       {notice && (
         <div onClick={() => setNotice('')}>

@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { bnNumber } from '../ui'
+import CutoutButton from './CutoutButton'
 import { IconDownload, IconFileZip, IconLibraryPhoto, IconPhotoPlus, IconSparkles, IconX } from '../Icon'
 
 export interface AutoCard {
@@ -39,6 +40,7 @@ export default function QuoteKit({
   onSave,
   onSaveAll,
   second,
+  cut,
 }: {
   photo: string
   focus: { x: number; y: number }
@@ -70,7 +72,13 @@ export default function QuoteKit({
     onFocus: (f: { x: number; y: number }) => void
     onZoom: (z: number) => void
     onUseTwo: () => void
+    /** r54 — background removal (the photo before cutting, '' when not cut) */
+    original?: string
+    onCut?: (url: string) => void
+    onRestore?: () => void
   }
+  /** r54 — background removal for the speaker photo */
+  cut?: { original: string; onCut: (url: string) => void; onRestore: () => void }
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const file2Ref = useRef<HTMLInputElement>(null)
@@ -79,10 +87,11 @@ export default function QuoteKit({
     if (cards.length) setOpen(true)
   }, [cards])
   const btn = 'inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 hover:bg-neutral-50 text-neutral-700 text-[12.5px] px-2.5 py-1.5'
+  const checker = { backgroundImage: 'repeating-conic-gradient(#e5e5e5 0% 25%, #fff 0% 50%)', backgroundSize: '12px 12px' }
   return (
     <div className="space-y-3">
       <div className="flex gap-3 items-start">
-        <div className="w-20 h-20 shrink-0 rounded-full overflow-hidden bg-neutral-100 border border-neutral-200 relative">
+        <div className="w-20 h-20 shrink-0 rounded-full overflow-hidden bg-neutral-100 border border-neutral-200 relative" style={cut?.original ? checker : undefined}>
           {photo ? (
             <img src={photo} alt="বক্তার ছবি" className="w-full h-full object-cover" style={{ objectPosition: `${focus.x}% ${focus.y}%`, transform: `scale(${zoom})` }} />
           ) : (
@@ -115,6 +124,7 @@ export default function QuoteKit({
               e.target.value = ''
             }}
           />
+          {cut && <CutoutButton photo={photo} original={cut.original} onCut={cut.onCut} onRestore={cut.onRestore} testid="cutout-speaker" />}
           {note && <p className="text-[11.5px] text-emerald-700 mt-1.5">{note}</p>}
         </div>
       </div>
@@ -139,7 +149,7 @@ export default function QuoteKit({
       {second && (
         <div className="rounded-xl border border-dashed border-neutral-200 p-2.5" data-testid="second-photo">
           <div className="flex gap-3 items-start">
-            <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-neutral-100 border border-neutral-200 relative">
+            <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-neutral-100 border border-neutral-200 relative" style={second.original ? checker : undefined}>
               {second.photo ? (
                 <img src={second.photo} alt="দ্বিতীয় ছবি" className="w-full h-full object-cover" style={{ objectPosition: `${second.focus.x}% ${second.focus.y}%`, transform: `scale(${second.zoom})` }} />
               ) : (
@@ -149,7 +159,7 @@ export default function QuoteKit({
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] font-medium text-neutral-700">দ্বিতীয় ছবি — যাঁকে বা যা নিয়ে বলা</p>
               <p className="text-[11px] text-neutral-500 mb-1.5 leading-snug">
-                “দুই ছবি ও রঙিন পাটা” আর “মুখোমুখি দুজন” নকশায় বক্তার পাশে বসে। ব্যাকগ্রাউন্ড মোছা স্বচ্ছ PNG দিলে মানুষটি কার্ডের ওপর দাঁড়িয়ে থাকে; সাধারণ ছবির কিনারা নরম হয়ে মিশে যায়।
+                “দুই ছবি ও রঙিন পাটা” আর “মুখোমুখি দুজন” নকশায় বক্তার পাশে বসে। “ব্যাকগ্রাউন্ড মুছুন” চাপলে (বা স্বচ্ছ PNG দিলে) মানুষটি কার্ডের ওপর দাঁড়িয়ে থাকে; না মুছলে ছবির কিনারা নরম হয়ে মিশে যায়।
               </p>
               <div className="flex flex-wrap gap-1.5">
                 <button type="button" className={btn} onClick={second.onLibrary} data-testid="second-photo-library">
@@ -181,6 +191,9 @@ export default function QuoteKit({
                   e.target.value = ''
                 }}
               />
+              {second.onCut && second.onRestore && (
+                <CutoutButton photo={second.photo} original={second.original || ''} onCut={second.onCut} onRestore={second.onRestore} testid="cutout-second" showOptions={!cut || !photo} />
+              )}
             </div>
           </div>
           {second.photo && (

@@ -51,7 +51,7 @@ import { imageById, imageByUrl, imageFromFile, imageSharp, loadImageElement } fr
 import { applyLook, NO_LOOK } from '../lib/photocard/look'
 import { smartFocus } from '../lib/photocard/smartFocus'
 import { photoAccent, pickQuoteDesigns } from '../lib/photocard/quoteAuto'
-import { logo as brandLogoSvg, logoH as brandLogoH } from '../brand/logo'
+import { brandLogoShape } from '../lib/photocard/boot'
 import {
   CTA_TYPES,
   FIELDS,
@@ -102,16 +102,6 @@ type Look = { style: CardStyle; layers: Layer[] }
 type Snap = { looks: Partial<Record<CardType, Look>>; design: Partial<Record<CardType, string>> }
 const EMPTY_LOOK: Look = { style: DEFAULT_STYLE, layers: [] }
 type Status = { kind: 'ok' | 'err' | 'info'; text: string } | null
-
-/** Round 46: the real Meeha wordmark (src/brand/logo.ts) as path data for the renderer's উক্তি কার্ড. */
-function brandLogoShape(): { d: string; w: number; h: number } | null {
-  const svg = brandLogoSvg(0, 0, 1000, '#000')
-  const d = /\sd="([^"]+)"/.exec(svg)?.[1]
-  const k = Number(/scale\(([^)]+)\)/.exec(svg)?.[1])
-  if (!d || !k) return null
-  const w = 1000 / k
-  return { d, w, h: brandLogoH(w) }
-}
 
 /** A config built from the renderer alone (another theme, or an older plugin). */
 function fallbackConfig(MC: MeehaCardsApi): StudioConfig {
@@ -194,6 +184,9 @@ export default function PhotocardStudio() {
   const [speakerPhoto, setSpeakerPhoto] = useState('')
   // r53 — the second person on the two-photo quote designs
   const [secondPhoto, setSecondPhoto] = useState('')
+  // r54 — the photos before ব্যাকগ্রাউন্ড মুছুন ('' when the current one is not a cut-out)
+  const [speakerOrig, setSpeakerOrig] = useState('')
+  const [secondOrig, setSecondOrig] = useState('')
   const [secondFocus, setSecondFocus] = useState({ x: 50, y: 38 })
   const [secondZoom, setSecondZoom] = useState(1)
   // round 46: the speaker's crop, the photo's own accent and the automatic set
@@ -359,8 +352,9 @@ export default function PhotocardStudio() {
   }
 
   /** A new speaker photo: smart focus finds the face, its shape guides the automatic designs. */
-  async function applySpeakerPhoto(u: string) {
+  async function applySpeakerPhoto(u: string, orig = '') {
     setSpeakerPhoto(u)
+    setSpeakerOrig(orig)
     setSpeakerZoom(1)
     setSpeakerFocus({ x: 50, y: 38 })
     setSpeakerNote('')
@@ -382,8 +376,9 @@ export default function PhotocardStudio() {
     photoAccent(u).then(setAccent).catch(() => setAccent(null))
   }
 
-  async function applySecondPhoto(u: string) {
+  async function applySecondPhoto(u: string, orig = '') {
     setSecondPhoto(u)
+    setSecondOrig(orig)
     setSecondFocus({ x: 50, y: 38 })
     setSecondZoom(1)
     if (!u) return
@@ -1378,6 +1373,14 @@ export default function PhotocardStudio() {
                     snapshot()
                     setDesign((d) => ({ ...d, quote: 'b:ukduet' }))
                   },
+                  original: secondOrig,
+                  onCut: (url) => applySecondPhoto(url, secondOrig || secondPhoto),
+                  onRestore: () => applySecondPhoto(secondOrig),
+                }}
+                cut={{
+                  original: speakerOrig,
+                  onCut: (url) => applySpeakerPhoto(url, speakerOrig || speakerPhoto),
+                  onRestore: () => applySpeakerPhoto(speakerOrig),
                 }}
               />
             </Section>

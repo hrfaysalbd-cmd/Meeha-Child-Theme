@@ -9,7 +9,7 @@
  *                     and area (division/upazila) lookups. Reuses the active theme's
  *                     existing data (engagement meta, area helpers, edit-request CPT,
  *                     submission safety-net) wherever possible instead of duplicating it.
- * Version:           1.33.0
+ * Version:           1.34.0
  * Author:             Meeha News
  * Text Domain:        newsroom-os
  *
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Core constants
 // ---------------------------------------------------------------------------
 
-define( 'NROS_VERSION', '1.33.0' );
+define( 'NROS_VERSION', '1.34.0' );
 // Bumped whenever create_tables()/register_roles() need to re-run on an
 // already-active install (see NROS_Core::maybe_upgrade()) — bump this any
 // time a future change adds/changes a table or role.
@@ -65,6 +65,7 @@ require_once NROS_DIR . 'includes/class-nros-editorial.php';
 require_once NROS_DIR . 'includes/class-nros-guest-authors.php';
 require_once NROS_DIR . 'includes/class-nros-notifications.php';
 require_once NROS_DIR . 'includes/class-nros-quotes.php';
+require_once NROS_DIR . 'includes/class-nros-quote-insights.php';
 require_once NROS_DIR . 'includes/class-nros-quote-people.php'; // r49 উক্তির ব্যক্তি (টিম / CRM / আগের উক্তি)
 require_once NROS_DIR . 'includes/class-nros-insights.php';
 require_once NROS_DIR . 'includes/class-nros-video-kit.php';
@@ -137,6 +138,7 @@ add_action(
 		NROS_Guest_Authors::init();
 		NROS_Notifications::init();
 		NROS_Quotes::init();
+		NROS_Quote_Insights::init();
 		NROS_Quote_People::init();
 		NROS_Insights::init();
 		NROS_Video_Kit::init();
