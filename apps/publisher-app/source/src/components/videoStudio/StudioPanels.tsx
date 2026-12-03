@@ -59,6 +59,23 @@ export type ThumbPainter = (kind: 'frame' | 'intro' | 'outro' | 'house', id: str
 
 const TAG_PRESETS = ['বিশেষ', 'অনুসন্ধান', 'ব্রেকিং', 'সর্বশেষ', 'ক্যাম্পাস', 'জাতীয়', 'সরাসরি', 'এক্সক্লুসিভ', 'আন্তর্জাতিক', 'খেলা', 'বিনোদন', 'রাজনীতি']
 
+type FrameSub = 'design' | 'title' | 'footer' | 'size'
+const FRAME_SUBS: { id: FrameSub; name: string }[] = [
+  { id: 'design', name: 'নকশা' },
+  { id: 'title', name: 'শিরোনাম ও ট্যাগ' },
+  { id: 'footer', name: 'ফুটার ও স্ক্রল' },
+  { id: 'size', name: 'আকার ও গতি' },
+]
+const FRAME_SUB_KEY = 'meeha-studio:frame-sub'
+function readFrameSub(): FrameSub {
+  try {
+    const v = localStorage.getItem(FRAME_SUB_KEY)
+    return FRAME_SUBS.some((t) => t.id === v) ? (v as FrameSub) : 'design'
+  } catch {
+    return 'design'
+  }
+}
+
 export function FramePanel({
   cfg,
   set,
@@ -79,37 +96,86 @@ export function FramePanel({
   const f = cfg.frame
   const setF = (patch: Partial<EditConfig['frame']>) => set((c) => ({ ...c, frame: { ...c.frame, ...patch } }))
   const frameTagName = frameOwnTag(f.id)
+  const [sub, setSub] = useState<FrameSub>(readFrameSub)
+  const pick = (v: FrameSub) => {
+    setSub(v)
+    try {
+      localStorage.setItem(FRAME_SUB_KEY, v)
+    } catch {
+      // private mode: the sub-tab is not remembered
+    }
+  }
+  const curName = f.id === 'none' ? 'ফ্রেম নেই' : FRAMES.find((x) => x.id === f.id)?.name || ''
+  const needFrame = f.id === 'none' && sub !== 'design' && sub !== 'footer'
   return (
     <div>
-      <Section title="এক ক্লিকে সাজান" hint="ফ্রেম, ইন্ট্রো, আউট্রো ও মাপ একসাথে বসে। আপনার লেখা, কাটা অংশ ও ক্যাপশন যেমন আছে থাকবে; পরে যেকোনোটা বদলানো যায়।">
-        <div className="grid grid-cols-2 gap-2" data-testid="quick-looks">
-          {QUICK_LOOKS.map((q) => (
+      {/* r53: the frame's settings in four small tabs that stay on top, so nothing needs a long scroll */}
+      <div className="sticky top-0 lg:-top-4 z-10 -mx-4 px-4 pt-1 pb-2 mb-3 bg-white/95 backdrop-blur border-b border-neutral-100" data-testid="frame-subtabs">
+        <div className="flex items-center gap-2 mb-1.5 text-[11.5px] text-neutral-500">
+          <span>চালু ফ্রেম:</span>
+          <b className="text-neutral-800 truncate" data-testid="frame-current">{curName}</b>
+        </div>
+        <div className="grid grid-cols-4 gap-1" role="tablist">
+          {FRAME_SUBS.map((t) => (
             <button
-              key={q.id}
+              key={t.id}
               type="button"
-              onClick={() => set((c) => q.apply(c))}
-              className="text-left rounded-xl border border-neutral-200 px-3 py-2 hover:border-brand-400 hover:bg-brand-50/40"
-              data-testid={`look-${q.id}`}
+              role="tab"
+              aria-selected={sub === t.id}
+              onClick={() => pick(t.id)}
+              data-testid={`frame-sub-${t.id}`}
+              className={`rounded-lg px-1 py-1.5 text-[11.5px] font-semibold leading-tight ${sub === t.id ? 'bg-brand-600 text-white' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'}`}
             >
-              <span className="block text-[13px] font-semibold text-neutral-800">{q.name}</span>
-              <span className="block text-[11px] text-neutral-500 leading-snug">{q.hint}</span>
+              {t.name}
             </button>
           ))}
         </div>
-      </Section>
-      <Section title="এনিমেটেড ফ্রেম" hint="ক্লিক করলে পুরো ভিডিওর উপরে ও নিচে ফ্রেমের অংশ যোগ হবে। নকশাগুলো ভাগ করে সাজানো — শিরোনামে চাপ দিলে খোলে।">
-        <AssetBrowser
-          kind="frame"
-          items={FRAMES}
-          groups={DESIGN_GROUPS}
-          current={f.id}
-          onPick={(id) => setF({ id })}
-          none={{ label: 'ফ্রেম নেই', hint: 'শুধু ভিডিও' }}
-          preview={(o) => <Thumb paint={thumb('frame', o.id) ?? (() => {})} ratio={thumbRatio} deps={[thumbKey, o.id]} />}
-        />
-      </Section>
+      </div>
 
-      {f.id !== 'none' && (
+      {needFrame && (
+        <div className="rounded-xl border border-dashed border-neutral-300 p-4 text-center text-[12.5px] text-neutral-600">
+          এই সেটিংস ফ্রেমের জন্য। আগে{' '}
+          <button type="button" className="text-brand-700 font-semibold underline" onClick={() => pick('design')}>
+            “নকশা”
+          </button>{' '}
+          থেকে একটি ফ্রেম বাছুন।
+        </div>
+      )}
+
+      {sub === 'design' && (
+        <>
+          <Section title="এক ক্লিকে সাজান" hint="ফ্রেম, ইন্ট্রো, আউট্রো ও মাপ একসাথে বসে। আপনার লেখা, কাটা অংশ ও ক্যাপশন যেমন আছে থাকবে।">
+            <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-0.5 px-0.5" data-testid="quick-looks">
+              {QUICK_LOOKS.map((q) => (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => set((c) => q.apply(c))}
+                  title={q.hint}
+                  className="shrink-0 rounded-full border border-neutral-200 px-3 py-1.5 text-[12px] font-semibold text-neutral-700 hover:border-brand-400 hover:bg-brand-50/40"
+                  data-testid={`look-${q.id}`}
+                >
+                  {q.name}
+                </button>
+              ))}
+            </div>
+          </Section>
+          <Section title="এনিমেটেড ফ্রেম" hint="বিষয় বেছে নিন, তারপর সারিটি পাশে সরিয়ে নকশা দেখুন। সব নকশা একসাথে দেখতে “সব একসাথে” চাপুন।">
+            <AssetBrowser
+              kind="frame"
+              items={FRAMES}
+              groups={DESIGN_GROUPS}
+              current={f.id}
+              onPick={(id) => setF({ id })}
+              none={{ label: 'ফ্রেম নেই', hint: 'শুধু ভিডিও' }}
+              strip
+              preview={(o) => <Thumb paint={thumb('frame', o.id) ?? (() => {})} ratio={thumbRatio} deps={[thumbKey, o.id]} />}
+            />
+          </Section>
+        </>
+      )}
+
+      {sub === 'title' && f.id !== 'none' && (
         <>
           <Section title="শিরোনাম কোথায় থাকবে" hint="নিচে দিলে শিরোনামের পট্টি ছবির নিচে, স্ক্রলের ঠিক উপরে বসে — টিভির লোয়ার-থার্ডের মতো।">
             <Segmented
@@ -121,27 +187,6 @@ export function FramePanel({
               onChange={(v) => setF({ titlePos: v })}
               size="sm"
             />
-          </Section>
-          <Section title="ফ্রেমের আকার" hint="স্বয়ংক্রিয়: রিল (৯:১৬) ভিডিওতে ফ্রেম ও লেখা বড় হয়, কারণ ফোনে পুরো স্ক্রিনে দেখা হয়।">
-            <Segmented value={f.size} options={FRAME_SIZES} onChange={(v) => setF({ size: v })} size="sm" />
-            <div className="mt-2">
-              <Slider label={f.titlePos === 'bottom' ? 'শিরোনাম পট্টির উচ্চতা' : 'উপরের অংশের উচ্চতা'} value={Math.round(f.top * 100)} min={100} max={200} step={10} onChange={(v) => setF({ top: v / 100 })} format={(v) => (v === 100 ? 'স্বাভাবিক' : `${bnNumber(v)}%`)} />
-              {f.footer !== 'none' && (
-                <Slider label="নিচের অংশের উচ্চতা" value={Math.round(f.bottom * 100)} min={100} max={200} step={10} onChange={(v) => setF({ bottom: v / 100 })} format={(v) => (v === 100 ? 'স্বাভাবিক' : `${bnNumber(v)}%`)} />
-              )}
-              <p className="text-[11px] text-neutral-400">বড় করলে শিরোনাম ও স্ক্রলের লেখাও বড় হয়। ১৬:৯ / ৯:১৬ মাপে ছবির জায়গা একটু কমে।</p>
-            </div>
-            <p className="text-[11.5px] text-neutral-500 mt-3 mb-1">অ্যানিমেশন</p>
-            <Segmented
-              value={f.motion}
-              options={[
-                { id: 'lively', name: 'প্রাণবন্ত (নতুন)' },
-                { id: 'calm', name: 'শান্ত' },
-              ]}
-              onChange={(v) => setF({ motion: v })}
-              size="sm"
-            />
-            <p className="text-[11px] text-neutral-400 mt-1">প্রথম ফ্রেম থেকেই পুরো ফ্রেম দেখা যায় (কালো দিয়ে শুরু হয় না)। প্রাণবন্ত: শুরুতে শিরোনামের উপর দিয়ে রঙের বার যায়, মাঝে মাঝে আলোর ঝলক।</p>
           </Section>
           <Section title="ফ্রেমের ট্যাগ" hint="ফ্রেমের ওপরের ছোট ট্যাগ — বিশেষ, অনুসন্ধান, ব্রেকিং, সর্বশেষ, ক্যাম্পাস… যেকোনো ফ্রেমে যেকোনো লেখা। ইন্ট্রোর বড় শব্দও এটাই নেয়।">
             <div data-testid="frame-tag">
@@ -213,66 +258,101 @@ export function FramePanel({
             <TextInput label="ক্যাটেগরি / লেবেল (ঐচ্ছিক)" value={f.kicker} onChange={(v) => setF({ kicker: v })} max={LIMITS.kicker} placeholder="যেমন: জাতীয়, খেলা, ক্যাম্পাস" />
             <SwitchRow label="তারিখ দেখান" checked={f.date} onChange={(v) => setF({ date: v })} />
           </Section>
-          <Section title="নিচের অংশ (ফুটার)" hint="স্ক্রল, বিজ্ঞাপন বা ব্র্যান্ডিং — ফুটার না চাইলে “ফুটার নেই”।">
-            <Segmented value={f.footer} options={FOOTERS} onChange={(v) => setF({ footer: v })} size="sm" />
-            <div className="mt-3">
-              {f.footer === 'ticker' && (
-                <TextInput label="চলমান স্ক্রলের লেখা" value={f.ticker} onChange={(v) => setF({ ticker: v })} max={LIMITS.ticker} placeholder="খালি রাখলে শিরোনামটিই চলবে" multiline />
-              )}
-              {f.footer === 'ad-text' && (
-                <TextInput label="বিজ্ঞাপনের লেখা" value={f.adText} onChange={(v) => setF({ adText: v })} max={LIMITS.adText} placeholder="যেমন: রহমান ইলেকট্রনিক্স — ঈদ অফারে ২০% ছাড়, ফোন ০১৭…" multiline testId="ad-text" />
-              )}
-              {f.footer === 'ad-image' && (
-                <div className="flex items-center gap-2">
-                  {f.adImage ? (
-                    <>
-                      <img src={f.adImage.url} alt="" className="h-12 max-w-[200px] object-cover rounded-lg border border-neutral-200" />
-                      <button type="button" onClick={onPickAdImage} className="text-[12px] px-2.5 py-1.5 rounded-lg bg-neutral-100">
-                        বদলান
-                      </button>
-                      <button type="button" onClick={() => setF({ adImage: null })} className="text-[12px] px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600">
-                        সরান
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" onClick={onPickAdImage} className="text-[12.5px] px-3 py-2 rounded-lg border border-dashed border-neutral-300 text-neutral-600 w-full" data-testid="footer-ad-pick">
-                      ব্যানার ছবি বেছে নিন বা আপলোড করুন
-                    </button>
+        </>
+      )}
+
+      {sub === 'footer' && (
+        <>
+          {f.id !== 'none' && (
+            <>
+              <Section title="নিচের অংশ (ফুটার)" hint="স্ক্রল, বিজ্ঞাপন বা ব্র্যান্ডিং — ফুটার না চাইলে “ফুটার নেই”।">
+                <Segmented value={f.footer} options={FOOTERS} onChange={(v) => setF({ footer: v })} size="sm" />
+                <div className="mt-3">
+                  {f.footer === 'ticker' && (
+                    <TextInput label="চলমান স্ক্রলের লেখা" value={f.ticker} onChange={(v) => setF({ ticker: v })} max={LIMITS.ticker} placeholder="খালি রাখলে শিরোনামটিই চলবে" multiline />
+                  )}
+                  {f.footer === 'ad-text' && (
+                    <TextInput label="বিজ্ঞাপনের লেখা" value={f.adText} onChange={(v) => setF({ adText: v })} max={LIMITS.adText} placeholder="যেমন: রহমান ইলেকট্রনিক্স — ঈদ অফারে ২০% ছাড়, ফোন ০১৭…" multiline testId="ad-text" />
+                  )}
+                  {f.footer === 'ad-image' && (
+                    <div className="flex items-center gap-2">
+                      {f.adImage ? (
+                        <>
+                          <img src={f.adImage.url} alt="" className="h-12 max-w-[200px] object-cover rounded-lg border border-neutral-200" />
+                          <button type="button" onClick={onPickAdImage} className="text-[12px] px-2.5 py-1.5 rounded-lg bg-neutral-100">
+                            বদলান
+                          </button>
+                          <button type="button" onClick={() => setF({ adImage: null })} className="text-[12px] px-2.5 py-1.5 rounded-lg bg-red-50 text-red-600">
+                            সরান
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" onClick={onPickAdImage} className="text-[12.5px] px-3 py-2 rounded-lg border border-dashed border-neutral-300 text-neutral-600 w-full" data-testid="footer-ad-pick">
+                          ব্যানার ছবি বেছে নিন বা আপলোড করুন
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {(f.footer === 'ad-image' || f.footer === 'ad-text') && <AdClientPick value={f.adClient} onChange={(v) => setF({ adClient: v })} testId="footer-ad-client" />}
+                  {f.footer === 'ad-image' && (
+                    <p className="text-[11px] text-neutral-400 mt-1.5">
+                      মাপ: ১৬:৯ ভিডিওতে ১৯২০×১২০ px, রিলে (৯:১৬) ১০৮০×১৭০ px। PNG/JPG/WebP। পুরো ব্যানার দেখা যায়, কাটা পড়ে না; মাপ না মিললে দুপাশে ঝাপসা পটভূমি বসে।
+                    </p>
+                  )}
+                  {f.footer === 'ad-text' && (
+                    <p className="text-[11px] text-neutral-500 mt-1.5">
+                      ছবির ব্যানার দিতে চাইলে ওপরে “বিজ্ঞাপন (ব্যানার ছবি)” বেছে নিন। লোগোর পাশে ছোট বিজ্ঞাপন বসাতে “লোগো” প্যানেলে “কোণার বিজ্ঞাপন” দেখুন।
+                    </p>
                   )}
                 </div>
-              )}
-              {(f.footer === 'ad-image' || f.footer === 'ad-text') && <AdClientPick value={f.adClient} onChange={(v) => setF({ adClient: v })} testId="footer-ad-client" />}
-              {f.footer === 'ad-image' && (
-                <p className="text-[11px] text-neutral-400 mt-1.5">
-                  মাপ: ১৬:৯ ভিডিওতে ১৯২০×১২০ px, রিলে (৯:১৬) ১০৮০×১৭০ px। PNG/JPG/WebP। পুরো ব্যানার দেখা যায়, কাটা পড়ে না; মাপ না মিললে দুপাশে ঝাপসা পটভূমি বসে।
-                </p>
-              )}
-              {f.footer === 'ad-text' && (
-                <p className="text-[11px] text-neutral-500 mt-1.5">
-                  ছবির ব্যানার দিতে চাইলে ওপরে “বিজ্ঞাপন (ব্যানার ছবি)” বেছে নিন। লোগোর পাশে ছোট বিজ্ঞাপন বসাতে “লোগো” প্যানেলে “কোণার বিজ্ঞাপন” দেখুন।
-                </p>
-              )}
-            </div>
+              </Section>
+            </>
+          )}
+          <Section title="প্রগ্রেস বার" hint="ছবির নিচে সরু দাগ — খবরের কতটা বাকি দেখায়, রিলে দর্শক শেষ পর্যন্ত থাকে।">
+            <SwitchRow label="প্রগ্রেস বার দেখান" checked={cfg.progress.on} onChange={(v) => set((c) => ({ ...c, progress: { ...c.progress, on: v } }))} testId="progress-on" />
+            {cfg.progress.on && (
+              <Segmented
+                value={cfg.progress.color}
+                options={[
+                  { id: 'red', name: 'লাল' },
+                  { id: 'yellow', name: 'হলুদ' },
+                  { id: 'blue', name: 'নীল' },
+                  { id: 'white', name: 'সাদা' },
+                  { id: 'tri', name: 'লাল-হলুদ-সবুজ' },
+                ]}
+                onChange={(v) => set((c) => ({ ...c, progress: { ...c.progress, color: v } }))}
+                size="sm"
+              />
+            )}
           </Section>
         </>
       )}
-      <Section title="প্রগ্রেস বার" hint="ছবির নিচে সরু দাগ — খবরের কতটা বাকি দেখায়, রিলে দর্শক শেষ পর্যন্ত থাকে।">
-        <SwitchRow label="প্রগ্রেস বার দেখান" checked={cfg.progress.on} onChange={(v) => set((c) => ({ ...c, progress: { ...c.progress, on: v } }))} testId="progress-on" />
-        {cfg.progress.on && (
-          <Segmented
-            value={cfg.progress.color}
-            options={[
-              { id: 'red', name: 'লাল' },
-              { id: 'yellow', name: 'হলুদ' },
-              { id: 'blue', name: 'নীল' },
-              { id: 'white', name: 'সাদা' },
-              { id: 'tri', name: 'লাল-হলুদ-সবুজ' },
-            ]}
-            onChange={(v) => set((c) => ({ ...c, progress: { ...c.progress, color: v } }))}
-            size="sm"
-          />
-        )}
-      </Section>
+
+      {sub === 'size' && f.id !== 'none' && (
+        <>
+          <Section title="ফ্রেমের আকার" hint="স্বয়ংক্রিয়: রিল (৯:১৬) ভিডিওতে ফ্রেম ও লেখা বড় হয়, কারণ ফোনে পুরো স্ক্রিনে দেখা হয়।">
+            <Segmented value={f.size} options={FRAME_SIZES} onChange={(v) => setF({ size: v })} size="sm" />
+            <div className="mt-2">
+              <Slider label={f.titlePos === 'bottom' ? 'শিরোনাম পট্টির উচ্চতা' : 'উপরের অংশের উচ্চতা'} value={Math.round(f.top * 100)} min={100} max={200} step={10} onChange={(v) => setF({ top: v / 100 })} format={(v) => (v === 100 ? 'স্বাভাবিক' : `${bnNumber(v)}%`)} />
+              {f.footer !== 'none' && (
+                <Slider label="নিচের অংশের উচ্চতা" value={Math.round(f.bottom * 100)} min={100} max={200} step={10} onChange={(v) => setF({ bottom: v / 100 })} format={(v) => (v === 100 ? 'স্বাভাবিক' : `${bnNumber(v)}%`)} />
+              )}
+              <p className="text-[11px] text-neutral-400">বড় করলে শিরোনাম ও স্ক্রলের লেখাও বড় হয়। ১৬:৯ / ৯:১৬ মাপে ছবির জায়গা একটু কমে।</p>
+            </div>
+            <p className="text-[11.5px] text-neutral-500 mt-3 mb-1">অ্যানিমেশন</p>
+            <Segmented
+              value={f.motion}
+              options={[
+                { id: 'lively', name: 'প্রাণবন্ত (নতুন)' },
+                { id: 'calm', name: 'শান্ত' },
+              ]}
+              onChange={(v) => setF({ motion: v })}
+              size="sm"
+            />
+            <p className="text-[11px] text-neutral-400 mt-1">প্রথম ফ্রেম থেকেই পুরো ফ্রেম দেখা যায় (কালো দিয়ে শুরু হয় না)। প্রাণবন্ত: শুরুতে শিরোনামের উপর দিয়ে রঙের বার যায়, মাঝে মাঝে আলোর ঝলক।</p>
+          </Section>
+        </>
+      )}
     </div>
   )
 }

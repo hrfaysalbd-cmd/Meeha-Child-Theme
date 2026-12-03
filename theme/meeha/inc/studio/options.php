@@ -22,7 +22,8 @@ function meeha_studio_types() {
 		),
 		'morning'    => array(
 			'label'   => 'শুভ সকাল',
-			'presets' => array( 'bhor' => 'মিহা ভোর', 'nilpar' => 'নীল পাড়', 'side' => 'পার্শ্ব-ফিতা' ),
+			// 2.8.4: six fuller designs first (Hafiz found the older ones empty); the older three stay after them.
+			'presets' => array( 'surjo' => 'সূর্যোদয় (নতুন)', 'calendar' => 'ক্যালেন্ডার পাতা (নতুন)', 'cha' => 'চায়ের কাপ (নতুন)', 'akash' => 'ভোরের আকাশ (নতুন)', 'phul' => 'ফুলের খিলান (নতুন)', 'dinponji' => 'নীল দিনপঞ্জি (নতুন)', 'bhor' => 'মিহা ভোর', 'nilpar' => 'নীল পাড়', 'side' => 'পার্শ্ব-ফিতা' ),
 			'photo'   => true,
 			'ad'      => true,
 		),

@@ -88,6 +88,7 @@ import EffectsPanel from '../components/videoStudio/StudioEffects'
 import ThumbPanel from '../components/videoStudio/StudioThumb'
 import SubtitlesSection from '../components/videoStudio/StudioSubtitles'
 import StudioViewBar, { readUi, writeUi, type StudioUi } from '../components/videoStudio/StudioViewBar'
+import StudioJump, { type JumpTarget } from '../components/videoStudio/StudioJump'
 import { announce, askNotify, notifyPermission } from '../lib/videoEdit/notify'
 
 type Tab = 'frame' | 'logo' | 'intro' | 'ads' | 'captions' | 'tools' | 'fx' | 'sound' | 'thumb' | 'layout'
@@ -211,6 +212,21 @@ export default function VideoStudio() {
   const [cfg, setCfg] = useState<EditConfig>(DEFAULT_CONFIG)
   // round 30: open on the first tab the tick bar keeps
   const [tab, setTab] = useState<Tab>(() => TABS.find((t) => !readUi().hiddenTabs.includes(t.id))?.id ?? 'frame')
+  // r53: the "কোন সেটিং খুঁজছেন?" box opens a tab (and the frame's own small tab) by name
+  const [frameKey, setFrameKey] = useState(0)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const jumpTo = (j: JumpTarget) => {
+    if (j.sub) {
+      try {
+        localStorage.setItem('meeha-studio:frame-sub', j.sub)
+      } catch {
+        // private mode
+      }
+      setFrameKey((k) => k + 1)
+    }
+    setTab(j.tab as Tab)
+    panelRef.current?.scrollTo({ top: 0 })
+  }
   const [pstate, setPstate] = useState<PreviewState>({ time: 0, playing: false, waiting: false })
   const [durations, setDurations] = useState<Record<string, number>>({})
   const [adPic, setAdPic] = useState<Picture | null>(null)
@@ -1921,7 +1937,8 @@ export default function VideoStudio() {
         </Card>
 
         {/* panels */}
-        <Card className="overflow-hidden lg:sticky lg:top-3">
+        <Card className="overflow-visible lg:sticky lg:top-3">
+          <StudioJump tabs={TABS.map((t) => t.id)} onJump={jumpTo} />
           <div className={`grid ${TAB_COLS[Math.min(5, shownTabs.length)]} border-b border-neutral-100 px-1`} role="tablist">
             {shownTabs.map((t) => (
               <button
@@ -1939,9 +1956,9 @@ export default function VideoStudio() {
               </button>
             ))}
           </div>
-          <div className="p-4 max-h-none lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
+          <div ref={panelRef} className="p-4 max-h-none lg:max-h-[calc(100vh-150px)] lg:overflow-y-auto">
             {tab === 'frame' && (
-              <FramePanel cfg={cfg} set={set} postTitle={postTitle} thumb={thumb} thumbRatio={thumbRatio} thumbKey={thumbKey} onPickAdImage={() => setImagePicker('ad')} />
+              <FramePanel key={frameKey} cfg={cfg} set={set} postTitle={postTitle} thumb={thumb} thumbRatio={thumbRatio} thumbKey={thumbKey} onPickAdImage={() => setImagePicker('ad')} />
             )}
             {tab === 'logo' && <LogoPanel cfg={cfg} set={set} customLogo={!!kit?.logo} onPickCornerAd={() => setImagePicker('corner')} onPickCornerClip={() => setPicker({ kind: 'corner' })} cornerInfo={{ busy: cornerBusy, moving: !!cornerClip, seconds: cornerClip?.duration ?? 0 }} />}
             {tab === 'intro' && (
