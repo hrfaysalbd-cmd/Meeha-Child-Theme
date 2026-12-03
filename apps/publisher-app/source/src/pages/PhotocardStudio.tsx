@@ -47,7 +47,7 @@ import {
   type MyPreset,
   type StylePreset,
 } from '../lib/photocard/style'
-import { imageById, imageByUrl, imageFromFile, loadImageElement } from '../lib/photocard/images'
+import { imageById, imageByUrl, imageFromFile, imageSharp, loadImageElement } from '../lib/photocard/images'
 import { applyLook, NO_LOOK } from '../lib/photocard/look'
 import { smartFocus } from '../lib/photocard/smartFocus'
 import { photoAccent, pickQuoteDesigns } from '../lib/photocard/quoteAuto'
@@ -192,6 +192,10 @@ export default function PhotocardStudio() {
   const [quoteId, setQuoteId] = useState<number | null>(null)
   const [authorPhoto, setAuthorPhoto] = useState('')
   const [speakerPhoto, setSpeakerPhoto] = useState('')
+  // r53 — the second person on the two-photo quote designs
+  const [secondPhoto, setSecondPhoto] = useState('')
+  const [secondFocus, setSecondFocus] = useState({ x: 50, y: 38 })
+  const [secondZoom, setSecondZoom] = useState(1)
   // round 46: the speaker's crop, the photo's own accent and the automatic set
   const [speakerFocus, setSpeakerFocus] = useState<{ x: number; y: number }>({ x: 50, y: 38 })
   const [speakerZoom, setSpeakerZoom] = useState(1)
@@ -211,7 +215,7 @@ export default function PhotocardStudio() {
   const [renderBusy, setRenderBusy] = useState(false)
   const [renderErr, setRenderErr] = useState('')
   const [madeRefresh, setMadeRefresh] = useState(0)
-  const [library, setLibrary] = useState<null | 'photo' | 'author' | 'speaker'>(null)
+  const [library, setLibrary] = useState<null | 'photo' | 'author' | 'speaker' | 'second'>(null)
   const [smartBusy, setSmartBusy] = useState(false)
   const [smartNote, setSmartNote] = useState('')
   const [working, setWorking] = useState('')
@@ -301,7 +305,7 @@ export default function PhotocardStudio() {
           return next
         })
         setGalleryKeys(imgs.slice(1, 4).map((i) => i.key))
-        if (r.author_photo) imageByUrl(r.author_photo).then((u) => setAuthorPhoto(u || ''))
+        if (r.author_photo) imageSharp(r.author_photo).then((u) => setAuthorPhoto(u || ''))
         else setAuthorPhoto('')
         if (r.quote) {
           pickQuote(r.quote)
@@ -344,12 +348,13 @@ export default function PhotocardStudio() {
     if (p) pickPost(p)
   }, [cfg, params, pickPost])
 
-  function pickQuote(q: CardQuote) {
+  function pickQuote(q: CardQuote, photoId = 0) {
     setQuoteId(q.id)
     setFields((prev) => ({ ...prev, quote: { ...prev.quote, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_label, year: q.year } }))
     setQuoteFrame(q.frame || 'opinion')
     setDesign((d) => ({ ...d, quote: `b:${q.frame || 'opinion'}` }))
-    if (q.photo) imageByUrl(q.photo).then((u) => applySpeakerPhoto(u || ''))
+    // r53: the original picture, never the small resized copy the site lists (that one came out blurry)
+    if (q.photo || photoId) imageSharp(q.photo, photoId).then((u) => applySpeakerPhoto(u || ''))
     else applySpeakerPhoto('')
   }
 
@@ -377,6 +382,15 @@ export default function PhotocardStudio() {
     photoAccent(u).then(setAccent).catch(() => setAccent(null))
   }
 
+  async function applySecondPhoto(u: string) {
+    setSecondPhoto(u)
+    setSecondFocus({ x: 50, y: 38 })
+    setSecondZoom(1)
+    if (!u) return
+    const g = await smartFocus(u).catch(() => null)
+    if (g) setSecondFocus({ x: g.x, y: g.how === 'face' ? g.y : Math.min(g.y, 45) })
+  }
+
   // Deep link from উক্তি: /app/photocard?type=quote&quote=123
   const bootQuote = useRef(false)
   useEffect(() => {
@@ -387,7 +401,7 @@ export default function PhotocardStudio() {
     QuotesApi.get(id)
       .then((q) => {
         setType('quote')
-        pickQuote({ id: q.id, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_name, frame: q.frame, photo: q.photo_url, year: q.year })
+        pickQuote({ id: q.id, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_name, frame: q.frame, photo: q.photo_url, year: q.year }, q.photo_id)
         const src = [q.source, q.source_year].filter(Boolean).join(', ')
         if (src) setFields((prev) => ({ ...prev, quote: { ...prev.quote, source: src } }))
       })
@@ -556,12 +570,15 @@ export default function PhotocardStudio() {
         speakerPhoto,
         speakerFocus,
         speakerZoom,
+        secondPhoto,
+        secondFocus,
+        secondZoom,
         cta: CTA_TYPES.includes(t) ? (ctaOn ? ctaText : '') : null,
         storyCta: sz === '1080x1920' ? storyCta : null,
       })
       return { data, opts: o }
     },
-    [cfg, MC, photos, photoSel, galleryKeys, framePreset, frameText, adOn, adId, adPos, adBottom, adTop, looks, fields, dates, dayTheme, quoteFrame, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, accentOn, accent, ctaOn, ctaText, storyCta, resolvePhoto],
+    [cfg, MC, photos, photoSel, galleryKeys, framePreset, frameText, adOn, adId, adPos, adBottom, adTop, looks, fields, dates, dayTheme, quoteFrame, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText, storyCta, resolvePhoto],
   )
 
   const renderCard = useCallback(
@@ -600,8 +617,8 @@ export default function PhotocardStudio() {
     const f = fields[type]
     const lk = looks[type] || EMPTY_LOOK
     const lay = lk.layers.map((l) => [l.t, l.s, l.text, l.hidden, Math.round(l.x / 5), Math.round(l.y / 5), Math.round((l.size || 0) / 10)])
-    return JSON.stringify([size, photo?.key, photo?.look, Math.round((photo?.focus.x || 0) / 5), Math.round((photo?.focus.y || 0) / 5), photo?.zoom, f, galleryKeys, adOn, adPos, adBottom, adTop, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, accentOn && accent, ctaOn && ctaText, lk.style, lay])
-  }, [fields, type, size, photo, galleryKeys, adOn, adPos, adBottom, adTop, looks, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, accentOn, accent, ctaOn, ctaText])
+    return JSON.stringify([size, photo?.key, photo?.look, Math.round((photo?.focus.x || 0) / 5), Math.round((photo?.focus.y || 0) / 5), photo?.zoom, f, galleryKeys, adOn, adPos, adBottom, adTop, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn && accent, ctaOn && ctaText, lk.style, lay])
+  }, [fields, type, size, photo, galleryKeys, adOn, adPos, adBottom, adTop, looks, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText])
   const drawThumb = useCallback((key: string) => renderCard(type, size, key), [renderCard, type, size])
 
   // ---------------------------------------------------------------- photo edits
@@ -993,7 +1010,7 @@ export default function PhotocardStudio() {
     setAutoBusy(true)
     try {
       const hasPhoto = !!speakerPhoto && !!fq.show_speaker
-      const ids = pickQuoteDesigns(MC.quoteDesigns, { len: text.length, hasPhoto, aspect: hasPhoto ? speakerAspect : 0, faceX: speakerFocus.x }, 6)
+      const ids = pickQuoteDesigns(MC.quoteDesigns, { len: text.length, hasPhoto, aspect: hasPhoto ? speakerAspect : 0, faceX: speakerFocus.x, two: !!secondPhoto }, 6)
       const out: AutoCard[] = []
       for (const [i, id] of ids.entries()) {
         setWorking(`স্বয়ংক্রিয় কার্ড… ${bnNumber(i + 1)}/${bnNumber(ids.length)}`)
@@ -1348,6 +1365,20 @@ export default function PhotocardStudio() {
                 }}
                 onSave={saveAutoCard}
                 onSaveAll={saveAllAutoCards}
+                second={{
+                  photo: secondPhoto,
+                  focus: secondFocus,
+                  zoom: secondZoom,
+                  onLibrary: () => setLibrary('second'),
+                  onUpload: (file) => applySecondPhoto(imageFromFile(file)),
+                  onRemove: () => applySecondPhoto(''),
+                  onFocus: setSecondFocus,
+                  onZoom: setSecondZoom,
+                  onUseTwo: () => {
+                    snapshot()
+                    setDesign((d) => ({ ...d, quote: 'b:ukduet' }))
+                  },
+                }}
               />
             </Section>
           )}
@@ -1696,16 +1727,18 @@ export default function PhotocardStudio() {
 
       {library && (
         <MediaGallery
-          title={library === 'author' ? 'লেখকের ছবি বাছুন' : library === 'speaker' ? 'বক্তার ছবি বাছুন' : 'কার্ডের ছবি বাছুন'}
+          title={library === 'author' ? 'লেখকের ছবি বাছুন' : library === 'speaker' ? 'বক্তার ছবি বাছুন' : library === 'second' ? 'দ্বিতীয় ছবি বাছুন' : 'কার্ডের ছবি বাছুন'}
           onClose={() => setLibrary(null)}
           onSelect={(img) => {
-            if (library === 'speaker') {
+            if (library === 'second') {
+              imageById(img.id, 'large').then((u) => applySecondPhoto(u || ''))
+            } else if (library === 'speaker') {
               imageById(img.id, 'large').then((u) => {
                 applySpeakerPhoto(u || '')
                 setFields((prev) => ({ ...prev, quote: { ...prev.quote, show_speaker: true } }))
               })
             } else if (library === 'author') {
-              imageById(img.id, 'medium').then((u) => {
+              imageById(img.id, 'large').then((u) => {
                 setAuthorPhoto(u || '')
                 setFields((prev) => ({ ...prev, opinion: { ...prev.opinion, show_photo: true } }))
               })

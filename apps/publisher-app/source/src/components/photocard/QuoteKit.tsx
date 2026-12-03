@@ -38,6 +38,7 @@ export default function QuoteKit({
   onUse,
   onSave,
   onSaveAll,
+  second,
 }: {
   photo: string
   focus: { x: number; y: number }
@@ -58,8 +59,21 @@ export default function QuoteKit({
   onUse: (id: string) => void
   onSave: (c: AutoCard) => void
   onSaveAll: () => void
+  /** r53 — a second person (who the quote is about): the two-photo designs stand both on the card */
+  second?: {
+    photo: string
+    focus: { x: number; y: number }
+    zoom: number
+    onLibrary: () => void
+    onUpload: (f: File) => void
+    onRemove: () => void
+    onFocus: (f: { x: number; y: number }) => void
+    onZoom: (z: number) => void
+    onUseTwo: () => void
+  }
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
+  const file2Ref = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(true)
   useEffect(() => {
     if (cards.length) setOpen(true)
@@ -119,6 +133,72 @@ export default function QuoteKit({
             জুম
             <input type="range" min={100} max={200} value={Math.round(zoom * 100)} onChange={(e) => onZoom(Number(e.target.value) / 100)} className="w-full" />
           </label>
+        </div>
+      )}
+
+      {second && (
+        <div className="rounded-xl border border-dashed border-neutral-200 p-2.5" data-testid="second-photo">
+          <div className="flex gap-3 items-start">
+            <div className="w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-neutral-100 border border-neutral-200 relative">
+              {second.photo ? (
+                <img src={second.photo} alt="দ্বিতীয় ছবি" className="w-full h-full object-cover" style={{ objectPosition: `${second.focus.x}% ${second.focus.y}%`, transform: `scale(${second.zoom})` }} />
+              ) : (
+                <span className="absolute inset-0 flex items-center justify-center text-[10.5px] text-neutral-400 text-center px-1">ঐচ্ছিক</span>
+              )}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px] font-medium text-neutral-700">দ্বিতীয় ছবি — যাঁকে বা যা নিয়ে বলা</p>
+              <p className="text-[11px] text-neutral-500 mb-1.5 leading-snug">
+                “দুই ছবি ও রঙিন পাটা” আর “মুখোমুখি দুজন” নকশায় বক্তার পাশে বসে। ব্যাকগ্রাউন্ড মোছা স্বচ্ছ PNG দিলে মানুষটি কার্ডের ওপর দাঁড়িয়ে থাকে; সাধারণ ছবির কিনারা নরম হয়ে মিশে যায়।
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" className={btn} onClick={second.onLibrary} data-testid="second-photo-library">
+                  <IconLibraryPhoto className="w-4 h-4" /> গ্যালারি
+                </button>
+                <button type="button" className={btn} onClick={() => file2Ref.current?.click()}>
+                  <IconPhotoPlus className="w-4 h-4" /> ডিভাইস থেকে
+                </button>
+                {second.photo && (
+                  <>
+                    <button type="button" className={`${btn} text-brand-700`} onClick={second.onUseTwo} data-testid="second-photo-use">
+                      দুই ছবির নকশা দেখুন
+                    </button>
+                    <button type="button" className={`${btn} text-red-600`} onClick={second.onRemove}>
+                      <IconX className="w-4 h-4" /> সরান
+                    </button>
+                  </>
+                )}
+              </div>
+              <input
+                ref={file2Ref}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                hidden
+                data-testid="second-photo-file"
+                onChange={(e) => {
+                  const f = e.target.files?.[0]
+                  if (f) second.onUpload(f)
+                  e.target.value = ''
+                }}
+              />
+            </div>
+          </div>
+          {second.photo && (
+            <div className="grid grid-cols-3 gap-2 text-[11.5px] text-neutral-600 mt-2">
+              <label className="block">
+                ডানে-বাঁয়ে
+                <input type="range" min={0} max={100} value={second.focus.x} onChange={(e) => second.onFocus({ ...second.focus, x: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="block">
+                ওপরে-নিচে
+                <input type="range" min={0} max={100} value={second.focus.y} onChange={(e) => second.onFocus({ ...second.focus, y: Number(e.target.value) })} className="w-full" />
+              </label>
+              <label className="block">
+                জুম
+                <input type="range" min={100} max={200} value={Math.round(second.zoom * 100)} onChange={(e) => second.onZoom(Number(e.target.value) / 100)} className="w-full" />
+              </label>
+            </div>
+          )}
         </div>
       )}
 
