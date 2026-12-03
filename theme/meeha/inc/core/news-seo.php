@@ -402,38 +402,147 @@ function meeha_news_sitemap_xml() {
  * 4. robots.txt (only applies when there is no physical robots.txt file)
  * ------------------------------------------------------------------------- */
 
+/**
+ * Rules every crawler must follow: no wp-admin, no search result pages.
+ *
+ * @return string[]
+ */
+function meeha_robots_base_rules() {
+	return array(
+		'Disallow: /wp-admin/',
+		'Allow: /wp-admin/admin-ajax.php',
+		'Disallow: /?s=',
+		'Disallow: /*?s=',
+	);
+}
+
+/**
+ * Rebuild robots.txt so the search/admin rules reach every crawler (2.8.4).
+ *
+ * A crawler obeys ONLY the most specific group that names it. Another plugin (or the
+ * Rank Math robots.txt editor) can add groups such as "User-agent: Googlebot / Allow: /";
+ * Googlebot then ignores the "User-agent: *" group and crawls every ?s= search URL.
+ * So:
+ * - a named group whose only rule is "Allow: /" (or an empty "Disallow:") is dropped,
+ *   because the "*" group already allows that bot — and now also blocks search for it;
+ * - any other named group (for example "GPTBot / Disallow: /") is kept, and the base
+ *   rules are added to it unless it already blocks the whole site;
+ * - the "*" group gets the base rules too;
+ * - Sitemap lines are rebuilt at the end.
+ *
+ * @param string $output Upstream robots.txt.
+ * @return string
+ */
+function meeha_robots_rebuild( $output ) {
+	$lines    = preg_split( '/\r\n|\r|\n/', (string) $output );
+	$preamble = array();
+	$groups   = array(); // Each: [ 'agents' => [], 'rules' => [] ].
+	$cur      = -1;
+	$in_ua    = false; // Previous meaningful line was a User-agent line.
+	foreach ( $lines as $line ) {
+		$t = trim( $line );
+		// Sitemap lines are rebuilt below; stale ones (e-floating-buttons, post-sitemap) disappear.
+		if ( preg_match( '/^sitemap\s*:/i', $t ) ) {
+			continue;
+		}
+		if ( preg_match( '/^user-agent\s*:\s*(.*)$/i', $t, $m ) ) {
+			if ( ! $in_ua ) {
+				$groups[] = array( 'agents' => array(), 'rules' => array() );
+				$cur      = count( $groups ) - 1;
+			}
+			$groups[ $cur ]['agents'][] = trim( $m[1] );
+			$in_ua                      = true;
+			continue;
+		}
+		if ( '' === $t ) {
+			continue;
+		}
+		if ( $cur < 0 ) {
+			$preamble[] = $t;
+			continue;
+		}
+		if ( '#' !== $t[0] ) {
+			$in_ua = false;
+		}
+		$groups[ $cur ]['rules'][] = $t;
+	}
+
+	$base     = meeha_robots_base_rules();
+	$has_rule = function ( $rules, $rule ) {
+		$norm = strtolower( preg_replace( '/\s+/', '', $rule ) );
+		foreach ( $rules as $r ) {
+			if ( strtolower( preg_replace( '/\s+/', '', $r ) ) === $norm ) {
+				return true;
+			}
+		}
+		return false;
+	};
+	$add_base = function ( $rules ) use ( $base, $has_rule ) {
+		foreach ( $base as $rule ) {
+			if ( ! $has_rule( $rules, $rule ) ) {
+				$rules[] = $rule;
+			}
+		}
+		return $rules;
+	};
+
+	$out      = array();
+	$has_star = false;
+	foreach ( $groups as $g ) {
+		$is_star = in_array( '*', $g['agents'], true );
+		$real    = array_values(
+			array_filter(
+				$g['rules'],
+				function ( $r ) {
+					return '#' !== $r[0];
+				}
+			)
+		);
+		if ( $is_star ) {
+			$has_star   = true;
+			$g['rules'] = $add_base( $g['rules'] );
+		} else {
+			$allow_all = true;
+			foreach ( $real as $r ) {
+				$n = strtolower( preg_replace( '/\s+/', '', $r ) );
+				if ( 'allow:/' !== $n && 'disallow:' !== $n ) {
+					$allow_all = false;
+					break;
+				}
+			}
+			if ( $allow_all ) {
+				continue; // Redundant: the "*" group covers this bot.
+			}
+			if ( ! $has_rule( $real, 'Disallow: /' ) ) {
+				$g['rules'] = $add_base( $g['rules'] );
+			}
+		}
+		$block = array();
+		foreach ( $g['agents'] as $a ) {
+			$block[] = 'User-agent: ' . $a;
+		}
+		$out[] = implode( "\n", array_merge( $block, $g['rules'] ) );
+	}
+	if ( ! $has_star ) {
+		array_unshift( $out, "User-agent: *\n" . implode( "\n", $base ) );
+	}
+	if ( $preamble ) {
+		array_unshift( $out, implode( "\n", $preamble ) );
+	}
+
+	$text  = implode( "\n\n", $out );
+	$text .= "\n\nSitemap: " . home_url( '/sitemap_index.xml' );
+	$text .= "\nSitemap: " . home_url( '/news-sitemap.xml' ) . "\n";
+	return $text;
+}
+
 add_filter(
 	'robots_txt',
 	function ( $output, $public ) {
 		if ( ! $public ) {
 			return $output;
 		}
-		$lines = preg_split( '/\r\n|\r|\n/', (string) $output );
-		$keep  = array();
-		foreach ( $lines as $line ) {
-			// Sitemap lines are rebuilt below; stale ones (e-floating-buttons, post-sitemap) disappear.
-			if ( preg_match( '/^\s*sitemap\s*:/i', $line ) ) {
-				continue;
-			}
-			$keep[] = $line;
-		}
-		$text = trim( implode( "\n", $keep ) );
-		if ( '' === $text ) {
-			$text = "User-agent: *\nDisallow: /wp-admin/\nAllow: /wp-admin/admin-ajax.php";
-		}
-		foreach ( array( 'Disallow: /?s=', 'Disallow: /*?s=' ) as $rule ) {
-			if ( false === stripos( $text, $rule ) ) {
-				// Add under the first "User-agent: *" group.
-				if ( preg_match( '/^User-agent:\s*\*\s*$/mi', $text ) ) {
-					$text = preg_replace( '/^(User-agent:\s*\*\s*)$/mi', "$1\n" . $rule, $text, 1 );
-				} else {
-					$text .= "\n\nUser-agent: *\n" . $rule;
-				}
-			}
-		}
-		$text .= "\n\nSitemap: " . home_url( '/sitemap_index.xml' );
-		$text .= "\nSitemap: " . home_url( '/news-sitemap.xml' ) . "\n";
-		return $text;
+		return meeha_robots_rebuild( $output );
 	},
 	999,
 	2
