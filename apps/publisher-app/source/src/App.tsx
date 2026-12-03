@@ -34,6 +34,7 @@ import Inbox from './pages/Inbox'
 const VideoStudio = lazy(() => import('./pages/VideoStudio'))
 const QuotePolls = lazy(() => import('./pages/QuotePolls'))
 const QuoteWeekly = lazy(() => import('./pages/QuoteWeekly'))
+const CarouselStudio = lazy(() => import('./pages/CarouselStudio'))
 // r52 (Hafiz): build a video from pictures, newspaper cuttings and footage under a voice
 const CreateVideo = lazy(() => import('./pages/CreateVideo'))
 // Round 24 — ফটোকার্ড স্টুডিও (its renderer loads only when it opens).
@@ -155,6 +156,14 @@ export default function App() {
           element={
             <Suspense fallback={<Spinner className="mt-10" />}>
               <QuoteWeekly />
+            </Suspense>
+          }
+        />
+        <Route
+          path="carousel"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <CarouselStudio />
             </Suspense>
           }
         />

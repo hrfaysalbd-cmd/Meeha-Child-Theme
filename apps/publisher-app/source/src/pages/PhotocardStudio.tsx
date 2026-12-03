@@ -16,7 +16,7 @@
  * Deep link: /app/photocard?post=123[&type=opinion]
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AdsApi,
   PhotocardApi,
@@ -69,7 +69,8 @@ import {
 } from '../lib/photocard/types'
 import { makeZip, saveBlob } from '../lib/photocard/zip'
 import { Banner, Card, ErrorRetry, Modal, PageHeader, Spinner, bnNumber, inputClass } from '../components/ui'
-import { IconClipboard, IconCopy, IconDeviceFloppy, IconDownload, IconFileZip, IconRedo, IconShare, IconUndo } from '../components/Icon'
+import { IconClipboard, IconCopy, IconDeviceFloppy, IconDeviceMobile, IconDownload, IconFileZip, IconMovie, IconRedo, IconShare, IconUndo } from '../components/Icon'
+import { handStills } from '../lib/videoEdit/handoff'
 import MediaGallery from '../components/MediaGallery'
 import PostPicker from '../components/photocard/PostPicker'
 import PhotoPanel, { type PhotoItem } from '../components/photocard/PhotoPanel'
@@ -157,13 +158,15 @@ function photoFromImage(img: CardSource['images'][number]): PhotoItem {
 
 export default function PhotocardStudio() {
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const [kit, setKit] = useState<PhotocardKit | null>(null)
   const [MC, setMC] = useState<MeehaCardsApi | null>(null)
   const [bootErr, setBootErr] = useState<unknown>(null)
   const [bootTry, setBootTry] = useState(0)
 
   const [type, setType] = useState<CardType>(() => (TYPE_ORDER.includes(params.get('type') as CardType) ? (params.get('type') as CardType) : 'news'))
-  const [size, setSize] = useState('1080x1080')
+  // r55 (Hafiz): portrait is the default; it shows biggest in the feed
+  const [size, setSize] = useState('1080x1350')
   const [fields, setFields] = useState<Record<CardType, FieldValues>>(() => initialFields(null))
   const [design, setDesign] = useState<Partial<Record<CardType, string>>>({})
   const [photos, setPhotos] = useState<PhotoItem[]>([])
@@ -270,7 +273,7 @@ export default function PhotocardStudio() {
         setDateYmd(cfg.today)
         setHijri(cfg.hijriOffset || 0)
         setDayTheme(cfg.days[0]?.theme || 'generic')
-        if (!cfg.sizes['1080x1080']) setSize(Object.keys(cfg.sizes)[0] || '1080x1080')
+        if (!('1080x1350' in cfg.sizes)) setSize('1080x1080' in cfg.sizes ? '1080x1080' : Object.keys(cfg.sizes)[0] || '1080x1080')
       })
       .catch((e) => live && setBootErr(e))
     return () => {
@@ -1045,6 +1048,36 @@ export default function PhotocardStudio() {
     }
   }
 
+  /** r55 (Hafiz): the same card at 9:16 in one tap, without switching the size */
+  async function downloadStory() {
+    if (!MC) return
+    logCardRun()
+    setWorking('স্টোরি ৯:১৬ তৈরি হচ্ছে…')
+    try {
+      const c = size === '1080x1920' ? await currentCard() : await renderCard(type, '1080x1920', designKey)
+      saveBlob(await MC.toBlob(c, 'image/png'), fileName('png', '1080x1920'))
+      setStatus({ kind: 'ok', text: 'স্টোরি ৯:১৬ ডাউনলোড হয়েছে।' })
+    } catch (e) {
+      setStatus({ kind: 'err', text: e instanceof Error ? e.message : 'স্টোরি তৈরি করা যায়নি।' })
+    } finally {
+      setWorking('')
+    }
+  }
+  /** r55: the 9:16 card into "নতুন ভিডিও বানান", to become a reel there */
+  async function storyToReel() {
+    if (!MC) return
+    setWorking('ভিডিও স্টুডিওতে পাঠানো হচ্ছে…')
+    try {
+      const c = size === '1080x1920' ? await currentCard() : await renderCard(type, '1080x1920', designKey)
+      const blob = await MC.toBlob(c, 'image/png')
+      handStills({ title: String(title || 'ফটোকার্ড').slice(0, 90), format: '9:16', images: [{ blob, name: fileName('png', '1080x1920'), dur: 6, motion: 'zoom-in' }] })
+      navigate('/app/videos/create')
+    } catch (e) {
+      setStatus({ kind: 'err', text: e instanceof Error ? e.message : 'রিলস তৈরি শুরু করা যায়নি।' })
+      setWorking('')
+    }
+  }
+
   async function downloadAllSizes() {
     if (!MC || !cfg) return
     logCardRun()
@@ -1274,6 +1307,14 @@ export default function PhotocardStudio() {
               </button>
               <button type="button" disabled={!!working} onClick={downloadAllSizes} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" title="বর্গ, পোর্ট্রেট, লিংক, স্টোরি — একসাথে জিপে">
                 <IconFileZip className="w-4 h-4" /> সব মাপে
+              </button>
+              {size !== '1080x1920' && (
+                <button type="button" disabled={!!working} onClick={downloadStory} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-story" title="এই কার্ডই ১০৮০×১৯২০ মাপে">
+                  <IconDeviceMobile className="w-4 h-4" /> স্টোরি ৯:১৬
+                </button>
+              )}
+              <button type="button" disabled={!!working} onClick={storyToReel} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-reel" title="৯:১৬ কার্ডটি নতুন ভিডিও বানান-এ পাঠায়">
+                <IconMovie className="w-4 h-4" /> রিলস বানান
               </button>
               {hasPhoto && POST_TYPES.includes(type) && postPhotos.length > 1 && (
                 <button type="button" disabled={!!working} onClick={downloadAllPhotos} className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-[13px] font-medium py-2 disabled:opacity-60">

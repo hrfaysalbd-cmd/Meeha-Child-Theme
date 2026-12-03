@@ -4228,6 +4228,151 @@
 		} );
 	}() );
 
+	/* ================================================================== 2.8.7 (r55) · ক্যারোসেল
+	   Slides cut from one article (মতামত, উপসম্পাদকীয়) or a set of quotes. One look runs through every slide;
+	   data.kind = cover | line | end, data.n / data.total number them. data: { kind, n, total, kicker, title,
+	   author, author_role, author_photo, author_focus, image, focus, zoom, text (** marks a highlight), url_text, cta } */
+	var CR = {
+		nil:   { label: 'মিহা নীল', dark: true },
+		kagoj: { label: 'কাগজের পাতা', dark: false },
+		lal:   { label: 'লাল', dark: true },
+		sada:  { label: 'সাদা ও নীল', dark: false },
+		kalo:  { label: 'কালো ও হলুদ', dark: true }
+	};
+	function crTheme( id, o ) {
+		var P = o.palette && NP[ o.palette ] && 'shok' !== o.palette ? NP[ o.palette ] : ( 'lal' === id ? UK_RED : UK_BLUE );
+		var T = {
+			nil:   { bg: [ [ 0, P.deep ], [ 0.65, P.a ], [ 1, P.b ] ], ink: '#FFFFFF', sub: 'rgba(255,255,255,.78)', acc: P.acc, accInk: P.accInk, hi: P.acc, mark: 'rgba(255,255,255,.16)', logo: '#FFFFFF', pill: 'rgba(255,255,255,.16)', line: 'rgba(255,255,255,.22)' },
+			lal:   { bg: [ [ 0, P.deep ], [ 0.6, P.a ], [ 1, P.b ] ], ink: '#FFFFFF', sub: 'rgba(255,255,255,.8)', acc: '#FFC20E', accInk: '#1B1400', hi: '#FFE08A', mark: 'rgba(255,255,255,.16)', logo: '#FFFFFF', pill: 'rgba(255,255,255,.16)', line: 'rgba(255,255,255,.25)' },
+			kalo:  { bg: [ [ 0, '#0E1116' ], [ 1, '#1D232C' ] ], ink: '#FFFFFF', sub: 'rgba(255,255,255,.7)', acc: '#FFC20E', accInk: '#1B1400', hi: '#FFC20E', mark: 'rgba(255,194,14,.22)', logo: '#FFFFFF', pill: 'rgba(255,255,255,.1)', line: 'rgba(255,255,255,.15)' },
+			kagoj: { bg: [ [ 0, '#FBF7EE' ], [ 1, '#F1E9D8' ] ], ink: '#1F2A37', sub: '#5B6676', acc: '#C4161C', accInk: '#FFFFFF', hi: '#C4161C', hiBg: 'rgba(242,163,58,.28)', mark: 'rgba(196,22,28,.16)', logo: C.blue, pill: 'rgba(31,42,55,.07)', line: 'rgba(31,42,55,.14)' },
+			sada:  { bg: [ [ 0, '#FFFFFF' ], [ 1, '#EEF4FB' ] ], ink: C.ink, sub: C.muted, acc: P.b, accInk: '#FFFFFF', hi: P.b, hiBg: 'rgba(255,194,14,.35)', mark: 'rgba(2,90,178,.13)', logo: P.b, pill: 'rgba(2,90,178,.08)', line: C.line, bar: P.b }
+		}[ id ] || null;
+		return T || crTheme( 'nil', o );
+	}
+	var CR_STORY = 0;
+	function crBg( ctx, W, H, T, id ) {
+		if ( CR_STORY ) { return; }
+		ctx.fillStyle = cssLinear( ctx, 160, 0, 0, W, H, T.bg ); ctx.fillRect( 0, 0, W, H );
+		if ( 'kagoj' === id ) { /* faint ruled lines, like a page */
+			ctx.save(); ctx.strokeStyle = 'rgba(31,42,55,.05)'; ctx.lineWidth = 2;
+			for ( var y = 140; y < H; y += 64 ) { ctx.beginPath(); ctx.moveTo( 0, y ); ctx.lineTo( W, y ); ctx.stroke(); }
+			ctx.restore(); rect( ctx, 0, 0, 14, H, T.acc );
+		} else if ( 'sada' === id ) { rect( ctx, 0, 0, W, 12, T.bar ); }
+		else { ctx.save(); ctx.globalAlpha = 0.07; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc( W * 0.95, H * 0.08, W * 0.34, 0, Math.PI * 2 ); ctx.fill(); ctx.restore(); }
+	}
+	/* "২/৭" in the top corner, and a thin progress line along the bottom */
+	function crPage( ctx, W, H, T, d, onPhoto ) {
+		var n = Math.max( 1, +d.n || 1 ), t = Math.max( n, +d.total || 1 );
+		if ( t > 1 ) {
+			var s = bnDigits( n ) + '/' + bnDigits( t );
+			ctx.font = fontStr( 700, 28, 'sans' ); var w = Math.round( width( ctx, s ) ) + 44;
+			rfill( ctx, W - 56 - w, 46, w, 54, 27, onPhoto ? 'rgba(0,0,0,.45)' : T.pill );
+			line( ctx, s, { x: W - 56 - w / 2, top: 46, lh: 54, size: 28, weight: 700, color: onPhoto ? '#FFFFFF' : T.ink, align: 'center' } );
+			rect( ctx, 0, H - 10, W, 10, T.line ); rect( ctx, 0, H - 10, Math.round( W * n / t ), 10, T.acc );
+		}
+	}
+	function crWho( ctx, x, y, maxW, T, d, A, D ) {
+		D = D || 92; var name = str( d.author ), role = str( d.author_role ), img = A.authorPhoto || null;
+		if ( ! name && ! img ) { return 0; }
+		var tx = x;
+		if ( img || name ) { circleImage( ctx, img, x, y, D, { focus: d.author_focus, rings: [ [ 4, T.acc ] ], name: name, monoBg: T.pill, monoInk: T.ink } ); tx = x + D + 24; }
+		if ( name ) { line( ctx, name, { x: tx, top: y + ( role ? D / 2 - 44 : D / 2 - 24 ), lh: 46, size: 32, min: 22, weight: 700, color: T.ink, maxW: maxW - ( tx - x ) } ); }
+		if ( role ) { line( ctx, role, { x: tx, top: y + D / 2 + 4, lh: 36, size: 24, min: 17, color: T.sub, maxW: maxW - ( tx - x ) } ); }
+		return D;
+	}
+	function crSwipe( ctx, W, y, T, d ) {
+		if ( ( +d.n || 1 ) >= ( +d.total || 1 ) ) { return; }
+		var col = T.swipe || T.acc, ax = W - 64, ay = y + 22;
+		/* the arrow is drawn, not typed: Bengali fonts often lack the → glyph */
+		ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+		ctx.beginPath(); ctx.moveTo( ax - 44, ay ); ctx.lineTo( ax, ay ); ctx.moveTo( ax - 16, ay - 14 ); ctx.lineTo( ax, ay ); ctx.lineTo( ax - 16, ay + 14 ); ctx.stroke(); ctx.restore();
+		line( ctx, 'সোয়াইপ করুন', { x: ax - 62, top: y, lh: 44, size: 27, weight: 700, color: col, align: 'right' } );
+	}
+	function crCover( ctx, W, H, d, o, A, id ) {
+		var T = crTheme( id, o ), tall = H > 1150;
+		crBg( ctx, W, H, T, id );
+		var ph = A.image ? Math.round( H * ( tall ? 0.46 : 0.42 ) ) : 0;
+		if ( ph ) {
+			if ( ! CR_STORY ) { cover( ctx, A.image, 0, 0, W, ph, d.focus, d.zoom ); }
+			shade( ctx, 0, -CR_STORY, W, ph + CR_STORY, [ [ 0, 'rgba(0,0,0,.45)' ], [ 0.4, 'rgba(0,0,0,0)' ], [ 1, 'rgba(0,0,0,.15)' ] ] );
+			rect( ctx, 0, ph, W, 8, T.acc );
+		} else { ctx.save(); ctx.globalAlpha = 1; ukMarks66( ctx, W - 330, tall ? 220 : 170, 120, T.mark ); ctx.restore(); }
+		logo( ctx, 64, 54, 180, ph ? '#FFFFFF' : T.logo, 'left', A );
+		crPage( ctx, W, H, T, d, !! ph );
+		var y = ph ? ph + 52 : ( tall ? 300 : 230 );
+		if ( str( d.kicker ) ) { pill( ctx, d.kicker, 64, y, { fill: T.acc, color: T.accInk, size: 30, h: 58, weight: 700 } ); y += 90; }
+		var bh = H - y - ( tall ? 250 : 210 );
+		var r = fit( ctx, str( d.title ) || 'শিরোনাম', { w: W - 128, h: bh, max: ph ? ( tall ? 96 : 84 ) : 104, min: 40, maxLines: ph ? 4 : 5, lh: 1.24, fam: 'serif', weight: 700 } );
+		var b = drawFit( ctx, r, { x: 64, y: y, w: W - 128, h: bh, valign: ph ? 'top' : 'middle', color: T.ink } );
+		var wy = Math.max( b.bottom + 36, H - ( tall ? 220 : 190 ) );
+		crWho( ctx, 64, wy, W - 128 - 260, T, d, A, 96 );
+		crSwipe( ctx, W, H - 92, T, d );
+	}
+	function crLine( ctx, W, H, d, o, A, id ) {
+		var T = crTheme( id, o ), tall = H > 1150;
+		crBg( ctx, W, H, T, id );
+		logo( ctx, 64, 54, 160, T.logo, 'left', A );
+		crPage( ctx, W, H, T, d );
+		var y = 128;
+		var tag = [ str( d.kicker ), str( d.title ) ].filter( Boolean ).join( ' · ' );
+		if ( tag ) { line( ctx, tag, { x: 64, top: y, lh: 40, size: 24, min: 18, weight: 600, color: T.sub, maxW: W - 128 } ); }
+		rect( ctx, 64, y + 52, 90, 6, T.acc );
+		ukMarks66( ctx, 60, y + 96, tall ? 96 : 80, T.mark );
+		var top = y + ( tall ? 200 : 180 ), foot = tall ? 210 : 180, bh = H - top - foot;
+		var len = unmark( str( d.text ) ).length;
+		var mx = len < 70 ? 84 : len < 130 ? 72 : len < 200 ? 62 : 54;
+		var r = ukFit( ctx, strKeepNl( d.text ), { w: W - 144, h: bh, max: mx, min: 30, lh: 1.36 } );
+		drawFit( ctx, r, { x: 72, y: top, w: W - 144, h: bh, valign: 'middle', color: T.ink, hi: T.hi, hiBg: T.hiBg } );
+		rect( ctx, 64, H - foot + 10, W - 128, 2, T.line );
+		crWho( ctx, 64, H - foot + 40, W - 128 - 280, T, d, A, 84 );
+		crSwipe( ctx, W, H - foot + 60, T, d );
+	}
+	function crEnd( ctx, W, H, d, o, A, id ) {
+		var T = crTheme( id, o ), tall = H > 1150;
+		crBg( ctx, W, H, T, id );
+		crPage( ctx, W, H, T, d );
+		/* measure first, then centre the block between the page number and the logo */
+		var cta = str( d.cta ) || 'পুরো লেখাটি পড়ুন', tr = null, D = tall ? 150 : 120, who = str( d.author );
+		if ( str( d.title ) ) { tr = fit( ctx, '“' + str( d.title ) + '”', { w: W - 200, h: tall ? 260 : 200, max: 52, min: 30, maxLines: 4, lh: 1.3, fam: 'serif', weight: 600 } ); }
+		var trH = tr ? tr.lines.length * tr.lineH : 0, hCta = 128, hT = tr ? trH + 50 : 0, hU = 70 + 70, hW = who ? D + 16 + 46 + ( str( d.author_role ) ? 40 : 0 ) : 0;
+		var top = 130, bottom = H - 170, y = top + Math.max( 0, ( bottom - top - ( hCta + hT + hU + hW ) ) / 2 );
+		line( ctx, cta, { x: W / 2, top: y, lh: 100, size: 80, min: 44, weight: 700, fam: 'serif', color: T.ink, align: 'center', maxW: W - 140 } );
+		y += hCta;
+		if ( tr ) { var b = drawFit( ctx, tr, { x: 100, y: y, w: W - 200, h: trH, valign: 'top', align: 'center', color: T.sub } ); y = b.bottom + 50; }
+		var ut = str( d.url_text ) || watermark(), us = 32;
+		ctx.font = fontStr( 700, us, 'sans' );
+		while ( us > 20 && width( ctx, ut ) > W - 260 ) { us -= 2; ctx.font = fontStr( 700, us, 'sans' ); } /* a long link shrinks, then is cut */
+		if ( width( ctx, ut ) > W - 260 ) { ut = ellipsize( ctx, ut, W - 260 ); }
+		pill( ctx, ut, W / 2, y, { align: 'center', fill: T.acc, color: T.accInk, size: us, h: 72, weight: 700 } );
+		y += hU;
+		if ( who ) {
+			circleImage( ctx, A.authorPhoto || null, W / 2 - D / 2, y, D, { focus: d.author_focus, rings: [ [ 5, T.acc ] ], name: who, monoBg: T.pill, monoInk: T.ink } );
+			line( ctx, who, { x: W / 2, top: y + D + 16, lh: 46, size: 34, min: 22, weight: 700, color: T.ink, align: 'center', maxW: W - 160 } );
+			if ( str( d.author_role ) ) { line( ctx, d.author_role, { x: W / 2, top: y + D + 62, lh: 36, size: 25, min: 17, color: T.sub, align: 'center', maxW: W - 160 } ); }
+		}
+		logo( ctx, W / 2, H - 120, 210, T.logo, 'center', A );
+	}
+	templates.carousel = { label: 'ক্যারোসেল', ad: false, photo: true, presets: ( function () { var p = {}; Object.keys( CR ).forEach( function ( k ) { p[ k ] = CR[ k ].label; } ); return p; }() ),
+		fields: [ 'kind(cover|line|end)', 'n', 'total', 'kicker', 'title', 'text', 'author', 'author_role', 'author_photo', 'author_focus{x,y}', 'image', 'focus', 'zoom', 'url_text', 'cta' ],
+		draw: function ( c, W, H, d, o, A ) { crLine( c, W, H, d, o, A, 'nil' ); } };
+	( function () {
+		XDRAW.carousel = {};
+		Object.keys( CR ).forEach( function ( id ) {
+			XDRAW.carousel[ id ] = function ( c, W, H, d, o, A ) {
+				var k = str( d.kind ), f = 'cover' === k ? crCover : ( 'end' === k ? crEnd : crLine );
+				if ( H < 1800 ) { f( c, W, H, d, o, A, id ); return; }
+				/* 9:16 story/reel: the same slide inside the safe zone (Facebook/Instagram bars cover about 250 px on top and
+				   300 px at the bottom); the background runs edge to edge, the cover photo reaches the top edge */
+				var top = 220, ih = H - top - 280, T = crTheme( id, o );
+				crBg( c, W, H, T, id );
+				if ( 'cover' === k && A.image ) { cover( c, A.image, 0, 0, W, top + Math.round( ih * 0.46 ), d.focus, d.zoom ); }
+				c.save(); c.translate( 0, top ); CR_STORY = top;
+				try { f( c, W, ih, d, o, A, id ); } finally { CR_STORY = 0; c.restore(); }
+			};
+		} );
+	}() );
+
 	function frameUrl( key, W, H ) {
 		var c = cfg(), sfx = 1080 === W && 1080 === H ? '' : '-' + W + 'x' + H;
 		if ( c.frames && c.frames[ key + sfx ] ) { return c.frames[ key + sfx ]; }
@@ -4254,7 +4399,7 @@
 			if ( 'day' === type ) { data = Object.assign( {}, data, { theme: dz[ 0 ] } ); }
 		}
 		var sz = SIZES[ opts.size ] || SIZES[ '1080x1080' ], W = sz[ 0 ], H = sz[ 1 ];
-		if ( 1920 === H && ! soloMode( type, opts ) ) { return story( type, data, opts ); }
+		if ( 1920 === H && ! soloMode( type, opts ) && 'carousel' !== type ) { return story( type, data, opts ); } /* carousel has its own 9:16 layout */
 		var land = 1200 === W;
 		var o = { preset: opts.preset, ad: !! opts.ad && t.ad && ! land, cta: opts.cta, type: type, palette: opts.palette, hiStyle: opts.hiStyle, accent: opts.accent };
 		var solo = soloMode( type, opts ); /* own frame on a full-artwork type → the frame is the whole design */
@@ -4305,7 +4450,7 @@
 			REG = []; CUR = cv; MAINS = [ A.image ].concat( A.gallery || [] ).filter( Boolean );
 			TSC = Math.max( 0.6, Math.min( 1.5, +opts.titleScale || 1 ) );
 			LOGO = 'auto' !== pos || 1 !== lsc ? { pos: pos, scale: lsc, seen: null, style: opts.logoStyle } : null;
-			BRANDP = ( 'quote' === type && !! UK[ o.preset ] ) || 'weekly' === type;
+			BRANDP = ( 'quote' === type && !! UK[ o.preset ] ) || 'weekly' === type || 'carousel' === type;
 			try {
 				ctx.save();
 				if ( off ) { ctx.beginPath(); ctx.rect( 0, off, W, H - off - ( botAd ? STRIP_H : 0 ) ); ctx.clip(); ctx.translate( 0, off ); }

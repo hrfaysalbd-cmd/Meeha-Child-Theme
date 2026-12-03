@@ -47,7 +47,7 @@ export default function QuoteWeekly() {
 
   const [MC, setMC] = useState<MeehaCardsApi | null>(null)
   const [bootErr, setBootErr] = useState<unknown>(null)
-  const [size, setSize] = useState<'1080x1350' | '1080x1080'>('1080x1350')
+  const [size, setSize] = useState<'1080x1350' | '1080x1080' | '1080x1920'>('1080x1350')
   const [palette, setPalette] = useState('')
   const [design, setDesign] = useState('auto')
   const [title, setTitle] = useState('সপ্তাহের আলোচিত উক্তি')
@@ -330,6 +330,7 @@ export default function QuoteWeekly() {
                 <select value={size} onChange={(e) => setSize(e.target.value as typeof size)} className={`${inputClass} !w-auto !py-1`} data-testid="week-size">
                   <option value="1080x1350">পোর্ট্রেট ১০৮০×১৩৫০</option>
                   <option value="1080x1080">বর্গ ১০৮০×১০৮০</option>
+                  <option value="1080x1920">স্টোরি/রিলস ৯:১৬</option>
                 </select>
               </label>
               <label className="inline-flex items-center gap-1.5">

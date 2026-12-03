@@ -18,6 +18,7 @@ import { shrinkVideo } from '../lib/videoEdit/compress'
 import { STILL_MOTIONS, stillSource, type StillMotion, type StillSource, type StillStyle } from '../lib/videoEdit/still'
 import { SequencePreview, joinKinds, type SeqItem } from '../lib/videoEdit/sequence'
 import { rememberOriginal, saveToComputer } from '../lib/videoEdit/sessionFiles'
+import { takeStills } from '../lib/videoEdit/handoff'
 import { bnClock } from '../lib/videoEdit/motion'
 import MediaGallery from '../components/MediaGallery'
 import VideoLibraryPicker from '../components/videoStudio/VideoLibraryPicker'
@@ -224,14 +225,26 @@ export default function CreateVideo() {
   }, [job])
   useEffect(() => () => abortRef.current?.abort(), [])
 
-  async function addBlob(blob: Blob, name: string) {
+  // r55: slides sent from the carousel studio (9:16), in their order, each held long enough to read
+  useEffect(() => {
+    const h = takeStills()
+    if (!h) return
+    setTitle(h.title)
+    setFormat(h.format)
+    void (async () => {
+      for (const im of h.images) await addBlob(im.blob, im.name, { dur: im.dur, motion: im.motion })
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function addBlob(blob: Blob, name: string, opt?: { dur?: number; motion?: StillMotion }) {
     const url = URL.createObjectURL(blob)
     try {
       if (blob.type.startsWith('image/')) {
         const bmp = await createImageBitmap(blob)
         // a cutting is usually long and narrow, or a scan with lots of text: guess by shape, the desk can switch
         const tall = bmp.height / bmp.width > 1.9
-        const it: ImageItem = { key: keySeq++, kind: 'image', blob, name, url, still: stillSource(bmp, bmp.width, bmp.height), w: bmp.width, h: bmp.height, style: tall ? 'clipping' : 'photo', motion: 'auto', dur: 4 }
+        const it: ImageItem = { key: keySeq++, kind: 'image', blob, name, url, still: stillSource(bmp, bmp.width, bmp.height), w: bmp.width, h: bmp.height, style: tall ? 'clipping' : 'photo', motion: opt?.motion || 'auto', dur: opt?.dur || 4 }
         setItems((l) => [...l, it])
       } else if (blob.type.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(name)) {
         const v = await probeVideo(url)

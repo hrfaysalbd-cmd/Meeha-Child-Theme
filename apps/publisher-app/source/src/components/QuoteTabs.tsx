@@ -1,10 +1,11 @@
-/** r54 — the উক্তি section's three screens: the quotes, the vote dashboard and the weekly round-up. */
+/** r54 — the উক্তি section's screens: the quotes, the vote dashboard, the weekly round-up (r55: and the carousel studio). */
 import { NavLink } from 'react-router-dom'
 
 const TABS = [
   { to: '/app/quotes', label: 'সব উক্তি', end: true },
   { to: '/app/quotes/polls', label: 'ভোটের ড্যাশবোর্ড', end: false },
   { to: '/app/quotes/weekly', label: 'সাপ্তাহিক সংকলন', end: false },
+  { to: '/app/carousel', label: 'ক্যারোসেল স্টুডিও', end: false },
 ]
 
 export default function QuoteTabs() {

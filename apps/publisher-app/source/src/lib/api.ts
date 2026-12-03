@@ -3274,3 +3274,17 @@ export const StorageApi = {
       deletable: number
     }>(`/admin/storage/for/${post}`),
 }
+
+/* r55 — ক্যারোসেল স্টুডিও: the lines of an article that make good slides, best first */
+export type CarouselWhy = 'highlight' | 'quote' | 'mark' | 'bold' | 'quotemark' | 'sentence'
+export interface CarouselLine {
+  text: string
+  why: CarouselWhy
+  score: number
+}
+export const CarouselApi = {
+  lines: (post: string | number) =>
+    request<{ id: number; title: string; lines: CarouselLine[]; paragraphs: number }>(
+      `/admin/carousel/lines?post=${encodeURIComponent(String(post))}`,
+    ),
+}
