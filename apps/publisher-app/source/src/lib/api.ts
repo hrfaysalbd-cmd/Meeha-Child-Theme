@@ -3288,3 +3288,152 @@ export const CarouselApi = {
       `/admin/carousel/lines?post=${encodeURIComponent(String(post))}`,
     ),
 }
+
+// ---------------------------------------------------------------------------
+// r54 (site r56) — সাক্ষাৎকার: online interview forms + live interviews (newsroom-os NROS_Interviews)
+
+export interface NotificationCounts {
+  /** r56 — interviews sent in and not opened yet */
+  interviews?: number
+}
+
+export type IvKind = 'form' | 'live'
+export interface IvQuestion {
+  k?: string
+  text: string
+  long?: boolean
+  required?: boolean
+  hint?: string
+}
+export interface IvPhotoAsk {
+  k?: string
+  label: string
+  hint?: string
+  max?: number
+  required?: boolean
+}
+export interface IvPerson {
+  name: string
+  role: string
+  photo: string
+}
+export interface IvPhoto {
+  id: number
+  url: string
+  full: string
+}
+export interface Interview {
+  id: number
+  kind: IvKind
+  title: string
+  intro: string
+  questions: IvQuestion[]
+  photo_asks: IvPhotoAsk[]
+  /** 0 = not asked, 1 = optional, 2 = required */
+  ask_phone: number
+  ask_photo: number
+  thanks: string
+  status: 'open' | 'closed'
+  open: boolean
+  closes_at: string
+  host: IvPerson & { id: number }
+  link: string
+  created_at: string
+  sessions?: number
+  done?: number
+  unread?: number
+  session_id?: number
+  live_status?: '' | 'waiting' | 'live' | 'ended'
+  list?: IvSession[]
+}
+export interface IvInput {
+  kind?: IvKind
+  title?: string
+  intro?: string
+  questions?: IvQuestion[]
+  photo_asks?: IvPhotoAsk[]
+  ask_phone?: number
+  ask_photo?: number
+  thanks?: string
+  status?: 'open' | 'closed'
+  closes_at?: string
+  host_name?: string
+  host_role?: string
+}
+export interface IvItem {
+  id: number
+  role: 'host' | 'guest'
+  k: string
+  kind: 'q' | 'a' | 'photos'
+  text: string
+  photos: IvPhoto[]
+  at: string
+  time_bn: string
+  original?: string
+  edited?: boolean
+  hidden?: boolean
+}
+export interface IvSession {
+  id: number
+  iv_id: number
+  iv_title: string
+  kind: IvKind
+  status: 'answering' | 'submitted' | 'waiting' | 'live' | 'ended'
+  review: 'new' | 'approved' | 'rejected'
+  public: boolean
+  unread: boolean
+  post_id: number
+  guest: { name: string; role: string; phone: string; photo: IvPhoto | null }
+  host: IvPerson | null
+  online: boolean
+  answers: number
+  created_at: string
+  started_at: string
+  submitted_at: string
+  ended_at: string
+  when_bn: string
+  link: string
+  shortcode: string
+  items?: IvItem[]
+  last_id?: number
+}
+export interface IvFeed {
+  status: IvSession['status']
+  items: IvItem[]
+  typing: boolean
+  online: boolean
+  guest: { name: string; role: string; photo: IvPhoto | null }
+  claimed: boolean
+  public: boolean
+}
+
+export const InterviewsApi = {
+  list: (kind: '' | IvKind = '') => request<{ items: Interview[] }>(`/admin/iv${kind ? `?kind=${kind}` : ''}`),
+  get: (id: number) => request<Interview>(`/admin/iv/${id}`),
+  create: (body: IvInput) => request<Interview>('/admin/iv', { method: 'POST', body: body as Record<string, unknown> }),
+  update: (id: number, body: IvInput) => request<Interview>(`/admin/iv/${id}`, { method: 'PATCH', body: body as Record<string, unknown> }),
+  remove: (id: number) => request<{ ok: true }>(`/admin/iv/${id}`, { method: 'DELETE' }),
+  relink: (id: number) => request<Interview>(`/admin/iv/${id}/relink`, { method: 'POST' }),
+  sessions: (q: { review?: string; kind?: string; iv?: number; done?: boolean; search?: string } = {}) => {
+    const p = new URLSearchParams()
+    if (q.review) p.set('review', q.review)
+    if (q.kind) p.set('kind', q.kind)
+    if (q.iv) p.set('iv', String(q.iv))
+    if (q.done) p.set('done', '1')
+    if (q.search) p.set('search', q.search)
+    const s = p.toString()
+    return request<{ items: IvSession[]; total: number }>(`/admin/iv-sessions${s ? `?${s}` : ''}`)
+  },
+  session: (id: number) => request<IvSession>(`/admin/iv-sessions/${id}`),
+  updateSession: (id: number, body: { review?: IvSession['review']; public?: boolean; guest_name?: string; guest_role?: string; guest_photo_id?: number }) =>
+    request<IvSession>(`/admin/iv-sessions/${id}`, { method: 'PATCH', body }),
+  removeSession: (id: number) => request<{ ok: true }>(`/admin/iv-sessions/${id}`, { method: 'DELETE' }),
+  feed: (id: number, since = 0) => request<IvFeed>(`/admin/iv-sessions/${id}/feed?since=${since}`),
+  say: (id: number, text: string) => request<{ item: IvItem }>(`/admin/iv-sessions/${id}/say`, { method: 'POST', body: { text } }),
+  typing: (id: number) => request<{ ok: true }>(`/admin/iv-sessions/${id}/typing`, { method: 'POST', retry: true }),
+  end: (id: number) => request<IvSession>(`/admin/iv-sessions/${id}/end`, { method: 'POST' }),
+  draft: (id: number) => request<{ post_id: number; existing: boolean }>(`/admin/iv-sessions/${id}/draft`, { method: 'POST', timeoutMs: 30000 }),
+  updateItem: (id: number, body: { text?: string; hidden?: boolean }) => request<IvItem>(`/admin/iv-items/${id}`, { method: 'PATCH', body }),
+  settings: () => request<{ correspondents: boolean }>('/admin/iv-settings'),
+  saveSettings: (correspondents: boolean) => request<{ correspondents: boolean }>('/admin/iv-settings', { method: 'POST', body: { correspondents } }),
+}

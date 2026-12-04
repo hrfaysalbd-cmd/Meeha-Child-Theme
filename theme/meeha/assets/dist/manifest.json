@@ -1,5 +1,5 @@
 {
-    "generated": "2026-12-03T10:42:08+00:00",
+    "generated": "2026-12-04T08:30:53+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -444,6 +444,22 @@
             "css_file": "advertise.min.css",
             "css_ver": "0a97742616",
             "css_bytes": 7937
+        },
+        "interview": {
+            "css": [
+                "assets/css/interview.css"
+            ],
+            "js": [
+                "assets/js/interview.js"
+            ],
+            "critical": [],
+            "deps": [],
+            "css_file": "interview.min.css",
+            "css_ver": "681c0e475b",
+            "css_bytes": 16013,
+            "js_file": "interview.min.js",
+            "js_ver": "b435ae2c1b",
+            "js_bytes": 31664
         },
         "assistant": {
             "css": [

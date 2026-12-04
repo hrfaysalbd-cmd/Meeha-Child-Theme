@@ -46,6 +46,10 @@ const IdCards = lazy(() => import('./pages/IdCards'))
 const FieldDesk = lazy(() => import('./pages/FieldDesk'))
 // r46 — টিপস: গোপন তথ্য from the website's tipline
 const Tips = lazy(() => import('./pages/Tips'))
+// r54 (site r56) — সাক্ষাৎকার
+const Interviews = lazy(() => import('./pages/Interviews'))
+const InterviewEdit = lazy(() => import('./pages/InterviewEdit'))
+const InterviewSession = lazy(() => import('./pages/InterviewSession'))
 // r47 — বিজ্ঞাপন ব্যবস্থাপনা: the website's ad slots managed here
 const AdsManager = lazy(() => import('./pages/AdsManager'))
 // r47 — নিউজ এলার্ট: visitor web-push settings
@@ -193,6 +197,38 @@ export default function App() {
           element={
             <Suspense fallback={<Spinner className="mt-10" />}>
               <FieldDesk />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <Interviews />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews/new"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <InterviewEdit />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews/session/:id"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <InterviewSession />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews/:id"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <InterviewEdit />
             </Suspense>
           }
         />

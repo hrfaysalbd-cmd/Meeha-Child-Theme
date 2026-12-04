@@ -507,6 +507,13 @@ class NROS_Core {
 			}
 		}
 
+		// DB 22 (r56) — সাক্ষাৎকার (forms/live, sessions, question-answer items).
+		if ( class_exists( 'NROS_Interviews' ) ) {
+			foreach ( NROS_Interviews::schema( $charset_collate ) as $iv_sql ) {
+				dbDelta( $iv_sql );
+			}
+		}
+
 		// DB 19 (r49) — বিজ্ঞাপনের দেখা/ক্লিক, দিন + জায়গা + ক্লায়েন্ট অনুযায়ী।
 		if ( class_exists( 'NROS_Ad_Stats' ) ) {
 			dbDelta( NROS_Ad_Stats::schema( $charset_collate ) );

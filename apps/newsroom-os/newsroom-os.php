@@ -24,11 +24,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Core constants
 // ---------------------------------------------------------------------------
 
-define( 'NROS_VERSION', '1.35.0' );
+define( 'NROS_VERSION', '1.36.0' );
 // Bumped whenever create_tables()/register_roles() need to re-run on an
 // already-active install (see NROS_Core::maybe_upgrade()) — bump this any
 // time a future change adds/changes a table or role.
-define( 'NROS_DB_VERSION', '21' ); // 21 — r51 nros_ad_runs (videos/photocards that carried a client's ad). 20 — r50 nros_ad_stats.srv + nros_ad_dims (ad insight). 19 — r49 nros_ad_stats (ad views/clicks). Was: 18 — r47 মিহা কলম: applications.track/writer_group/institution/designation/pen_name/genres/sample
+define( 'NROS_DB_VERSION', '22' ); // 22 — r56 সাক্ষাৎকার (nros_iv, nros_iv_sessions, nros_iv_items). 21 — r51 nros_ad_runs (videos/photocards that carried a client's ad). 20 — r50 nros_ad_stats.srv + nros_ad_dims (ad insight). 19 — r49 nros_ad_stats (ad views/clicks). Was: 18 — r47 মিহা কলম: applications.track/writer_group/institution/designation/pen_name/genres/sample
 // 17 — r46 গোপন তথ্য (nros_tips, nros_tips_files, nros_tips_notes)
 define( 'NROS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'NROS_URL', plugin_dir_url( __FILE__ ) );
@@ -67,6 +67,7 @@ require_once NROS_DIR . 'includes/class-nros-notifications.php';
 require_once NROS_DIR . 'includes/class-nros-quotes.php';
 require_once NROS_DIR . 'includes/class-nros-quote-insights.php';
 require_once NROS_DIR . 'includes/class-nros-carousel.php';
+require_once NROS_DIR . 'includes/class-nros-interviews.php';
 require_once NROS_DIR . 'includes/class-nros-quote-people.php'; // r49 উক্তির ব্যক্তি (টিম / CRM / আগের উক্তি)
 require_once NROS_DIR . 'includes/class-nros-insights.php';
 require_once NROS_DIR . 'includes/class-nros-video-kit.php';
@@ -141,6 +142,7 @@ add_action(
 		NROS_Quotes::init();
 		NROS_Quote_Insights::init();
 		NROS_Carousel::init();
+		NROS_Interviews::init();
 		NROS_Quote_People::init();
 		NROS_Insights::init();
 		NROS_Video_Kit::init();
