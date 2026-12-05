@@ -52,6 +52,9 @@ export interface QuoteDesignMeta {
   cap: number
   photo: 'need' | 'opt'
   wants: 'tall' | 'wide' | 'any'
+  /** 2.8.4: also places the second photo (who the quote is about) */
+  two?: boolean
+  isNew?: boolean
 }
 
 /** Hit regions the renderer leaves on a card (canvas pixels). */
@@ -74,7 +77,7 @@ declare global {
 
 // Bump together with the theme version whenever cards.js changes, so a
 // browser never keeps an old copy next to new app code.
-export const CARDS_VERSION = '2.5.0'
+export const CARDS_VERSION = '2.8.10'
 
 /** Absolute URL of public/photocard/ (fonts, frames and the script live there). */
 export function cardsBase() {

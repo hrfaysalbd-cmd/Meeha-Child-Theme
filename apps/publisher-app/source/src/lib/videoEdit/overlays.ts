@@ -239,36 +239,57 @@ export interface TransitionHit {
   p: number
   /** Between two parts of the news (keep the frame bands), or anything else. */
   region: 'video' | 'all'
+  /** r52: the join's own design and length (a highlight's join), else the edit's transition. */
+  id: TransitionId
+  dur: number
+}
+
+/** r52: how long the join after a highlight takes (a branded stinger needs longer). */
+export function teaserJoinDur(id: TransitionId) {
+  return isStinger(id) ? 0.9 : 0.5
 }
 
 /** Whether output time T is inside a transition, and how far along. */
 export function transitionAt(tl: Timeline, cfg: EditConfig, T: number): TransitionHit | null {
   const tr = cfg.transition
+  const segs = tl.segments
+  // r52: after every highlight at the front, its own quick join (whatever the edit's transition is)
+  const tj = cfg.teaser.join
+  if (cfg.teaser.items.length && tj !== 'none') {
+    const d = teaserJoinDur(tj)
+    for (let i = 1; i < segs.length; i++) {
+      if (!segs[i - 1].teaser) continue
+      const b = segs[i].t0
+      const half = Math.min(d / 2, segs[i - 1].dur / 2, segs[i].dur / 2)
+      if (T < b - half || T >= b + half) continue
+      return { p: (T - (b - half)) / (half * 2), region: segs[i].kind === 'main' ? 'video' : 'all', id: tj, dur: half * 2 }
+    }
+  }
   if (tr.id === 'none') return null
   const half = tr.dur / 2
-  const segs = tl.segments
   for (let i = 1; i < segs.length; i++) {
     const b = segs[i].t0
     if (T < b - half || T >= b + half) continue
     const prev = segs[i - 1]
     const next = segs[i]
+    if (prev.teaser) continue
     const bothMain = prev.kind === 'main' && next.kind === 'main'
     if (bothMain) {
       // only where a cut joins two parts (not at speed changes or held frames)
       if (!tr.cuts || prev.rate === 0 || next.rate === 0 || Math.abs(segSourceEnd(prev) - next.clipStart) < 0.05) continue
     }
-    return { p: (T - (b - half)) / tr.dur, region: bothMain ? 'video' : 'all' }
+    return { p: (T - (b - half)) / tr.dur, region: bothMain ? 'video' : 'all', id: tr.id, dur: tr.dur }
   }
   return null
 }
 
-/** Output times of the transitions (for their whoosh). */
-export function transitionTimes(tl: Timeline, cfg: EditConfig): number[] {
-  if (cfg.transition.id === 'none') return []
-  const out: number[] = []
+/** Output times of the transitions (for their whoosh), with the design that plays there. */
+export function transitionTimes(tl: Timeline, cfg: EditConfig): { t: number; id: TransitionId; dur: number }[] {
+  const out: { t: number; id: TransitionId; dur: number }[] = []
   for (let i = 1; i < tl.segments.length; i++) {
     const b = tl.segments[i].t0
-    if (transitionAt(tl, cfg, b)) out.push(b)
+    const hit = transitionAt(tl, cfg, b)
+    if (hit) out.push({ t: b, id: hit.id, dur: hit.dur })
   }
   return out
 }

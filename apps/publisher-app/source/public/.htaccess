@@ -19,3 +19,14 @@
     Header set Cache-Control "no-cache, no-store, must-revalidate"
   </FilesMatch>
 </IfModule>
+
+# r54: ব্যাকগ্রাউন্ড মুছুন — the WebAssembly runtime needs its own type; the runtime and the models are
+# big and sit in a folder per version (segment/<version>/), so browsers may keep them for a month
+<IfModule mod_mime.c>
+  AddType application/wasm .wasm
+</IfModule>
+<IfModule mod_headers.c>
+  <FilesMatch "\.(wasm|tflite)$">
+    Header set Cache-Control "public, max-age=2592000"
+  </FilesMatch>
+</IfModule>

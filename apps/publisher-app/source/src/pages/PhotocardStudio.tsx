@@ -16,7 +16,7 @@
  * Deep link: /app/photocard?post=123[&type=opinion]
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AdsApi,
   PhotocardApi,
@@ -47,11 +47,11 @@ import {
   type MyPreset,
   type StylePreset,
 } from '../lib/photocard/style'
-import { imageById, imageByUrl, imageFromFile, loadImageElement } from '../lib/photocard/images'
+import { imageById, imageByUrl, imageFromFile, imageSharp, loadImageElement } from '../lib/photocard/images'
 import { applyLook, NO_LOOK } from '../lib/photocard/look'
 import { smartFocus } from '../lib/photocard/smartFocus'
 import { photoAccent, pickQuoteDesigns } from '../lib/photocard/quoteAuto'
-import { logo as brandLogoSvg, logoH as brandLogoH } from '../brand/logo'
+import { brandLogoShape } from '../lib/photocard/boot'
 import {
   CTA_TYPES,
   FIELDS,
@@ -69,7 +69,8 @@ import {
 } from '../lib/photocard/types'
 import { makeZip, saveBlob } from '../lib/photocard/zip'
 import { Banner, Card, ErrorRetry, Modal, PageHeader, Spinner, bnNumber, inputClass } from '../components/ui'
-import { IconClipboard, IconCopy, IconDeviceFloppy, IconDownload, IconFileZip, IconRedo, IconShare, IconUndo } from '../components/Icon'
+import { IconClipboard, IconCopy, IconDeviceFloppy, IconDeviceMobile, IconDownload, IconFileZip, IconMovie, IconRedo, IconShare, IconUndo } from '../components/Icon'
+import { handStills } from '../lib/videoEdit/handoff'
 import MediaGallery from '../components/MediaGallery'
 import PostPicker from '../components/photocard/PostPicker'
 import PhotoPanel, { type PhotoItem } from '../components/photocard/PhotoPanel'
@@ -85,7 +86,7 @@ import AdClientPick from '../components/AdClientPick'
 import { useHouseThumbs } from '../lib/photocard/houseAds'
 
 /** Designs added in theme 2.4.3: offered even when the site still runs 2.4.2. */
-const NEW_PRESETS: Partial<Record<CardType, string[]>> = { news: ['collage', 'chobi'] }
+const NEW_PRESETS: Partial<Record<CardType, string[]>> = { news: ['collage', 'chobi'], morning: ['surjo', 'calendar', 'cha', 'akash', 'phul', 'dinponji'] }
 const OWN_PHOTO_TYPES: CardType[] = ['morning', 'day', 'birthday', 'condolence']
 const PHOTO_NOTE: Partial<Record<CardType, string>> = {
   day: 'ছবি ঐচ্ছিক — না দিলে দিবসের নিজস্ব নকশা বসবে।',
@@ -102,16 +103,6 @@ type Look = { style: CardStyle; layers: Layer[] }
 type Snap = { looks: Partial<Record<CardType, Look>>; design: Partial<Record<CardType, string>> }
 const EMPTY_LOOK: Look = { style: DEFAULT_STYLE, layers: [] }
 type Status = { kind: 'ok' | 'err' | 'info'; text: string } | null
-
-/** Round 46: the real Meeha wordmark (src/brand/logo.ts) as path data for the renderer's উক্তি কার্ড. */
-function brandLogoShape(): { d: string; w: number; h: number } | null {
-  const svg = brandLogoSvg(0, 0, 1000, '#000')
-  const d = /\sd="([^"]+)"/.exec(svg)?.[1]
-  const k = Number(/scale\(([^)]+)\)/.exec(svg)?.[1])
-  if (!d || !k) return null
-  const w = 1000 / k
-  return { d, w, h: brandLogoH(w) }
-}
 
 /** A config built from the renderer alone (another theme, or an older plugin). */
 function fallbackConfig(MC: MeehaCardsApi): StudioConfig {
@@ -165,15 +156,20 @@ function photoFromImage(img: CardSource['images'][number]): PhotoItem {
   }
 }
 
+/** r55 (site r57): cards not made from a news / উক্তি carry no যাচাই QR */
+const NO_QR_TYPES: CardType[] = ['morning', 'day', 'birthday', 'condolence']
+
 export default function PhotocardStudio() {
   const [params, setParams] = useSearchParams()
+  const navigate = useNavigate()
   const [kit, setKit] = useState<PhotocardKit | null>(null)
   const [MC, setMC] = useState<MeehaCardsApi | null>(null)
   const [bootErr, setBootErr] = useState<unknown>(null)
   const [bootTry, setBootTry] = useState(0)
 
   const [type, setType] = useState<CardType>(() => (TYPE_ORDER.includes(params.get('type') as CardType) ? (params.get('type') as CardType) : 'news'))
-  const [size, setSize] = useState('1080x1080')
+  // r55 (Hafiz): portrait is the default; it shows biggest in the feed
+  const [size, setSize] = useState('1080x1350')
   const [fields, setFields] = useState<Record<CardType, FieldValues>>(() => initialFields(null))
   const [design, setDesign] = useState<Partial<Record<CardType, string>>>({})
   const [photos, setPhotos] = useState<PhotoItem[]>([])
@@ -190,8 +186,24 @@ export default function PhotocardStudio() {
   const [storyCta, setStoryCta] = useState('')
   const [quoteFrame, setQuoteFrame] = useState('opinion')
   const [quoteId, setQuoteId] = useState<number | null>(null)
+  // r55 (site r57): the small যাচাই QR in the card's corner — on by default, remembered on this device
+  const [qrOn, setQrOn] = useState(() => {
+    try {
+      return localStorage.getItem('meeha-pc-qr') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [quoteVerify, setQuoteVerify] = useState('')
   const [authorPhoto, setAuthorPhoto] = useState('')
   const [speakerPhoto, setSpeakerPhoto] = useState('')
+  // r53 — the second person on the two-photo quote designs
+  const [secondPhoto, setSecondPhoto] = useState('')
+  // r54 — the photos before ব্যাকগ্রাউন্ড মুছুন ('' when the current one is not a cut-out)
+  const [speakerOrig, setSpeakerOrig] = useState('')
+  const [secondOrig, setSecondOrig] = useState('')
+  const [secondFocus, setSecondFocus] = useState({ x: 50, y: 38 })
+  const [secondZoom, setSecondZoom] = useState(1)
   // round 46: the speaker's crop, the photo's own accent and the automatic set
   const [speakerFocus, setSpeakerFocus] = useState<{ x: number; y: number }>({ x: 50, y: 38 })
   const [speakerZoom, setSpeakerZoom] = useState(1)
@@ -211,7 +223,7 @@ export default function PhotocardStudio() {
   const [renderBusy, setRenderBusy] = useState(false)
   const [renderErr, setRenderErr] = useState('')
   const [madeRefresh, setMadeRefresh] = useState(0)
-  const [library, setLibrary] = useState<null | 'photo' | 'author' | 'speaker'>(null)
+  const [library, setLibrary] = useState<null | 'photo' | 'author' | 'speaker' | 'second'>(null)
   const [smartBusy, setSmartBusy] = useState(false)
   const [smartNote, setSmartNote] = useState('')
   const [working, setWorking] = useState('')
@@ -251,6 +263,7 @@ export default function PhotocardStudio() {
           ...(bl ? { brandLogo: bl } : {}),
           ...(c?.brand ? { brand: c.brand } : {}),
           ...(c?.watermark !== undefined ? { watermark: c.watermark } : {}),
+          ...(c?.qrSize ? { qrSize: c.qrSize } : {}),
           ...(c?.cta !== undefined ? { cta: c.cta } : {}),
           ...(c?.storyCta !== undefined ? { storyCta: c.storyCta } : {}),
           ...(c?.newsDefault ? { newsDefault: c.newsDefault } : {}),
@@ -273,7 +286,7 @@ export default function PhotocardStudio() {
         setDateYmd(cfg.today)
         setHijri(cfg.hijriOffset || 0)
         setDayTheme(cfg.days[0]?.theme || 'generic')
-        if (!cfg.sizes['1080x1080']) setSize(Object.keys(cfg.sizes)[0] || '1080x1080')
+        if (!('1080x1350' in cfg.sizes)) setSize('1080x1080' in cfg.sizes ? '1080x1080' : Object.keys(cfg.sizes)[0] || '1080x1080')
       })
       .catch((e) => live && setBootErr(e))
     return () => {
@@ -301,7 +314,7 @@ export default function PhotocardStudio() {
           return next
         })
         setGalleryKeys(imgs.slice(1, 4).map((i) => i.key))
-        if (r.author_photo) imageByUrl(r.author_photo).then((u) => setAuthorPhoto(u || ''))
+        if (r.author_photo) imageSharp(r.author_photo).then((u) => setAuthorPhoto(u || ''))
         else setAuthorPhoto('')
         if (r.quote) {
           pickQuote(r.quote)
@@ -344,18 +357,21 @@ export default function PhotocardStudio() {
     if (p) pickPost(p)
   }, [cfg, params, pickPost])
 
-  function pickQuote(q: CardQuote) {
+  function pickQuote(q: CardQuote, photoId = 0) {
     setQuoteId(q.id)
+    setQuoteVerify(q.verify_url || '')
     setFields((prev) => ({ ...prev, quote: { ...prev.quote, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_label, year: q.year } }))
     setQuoteFrame(q.frame || 'opinion')
     setDesign((d) => ({ ...d, quote: `b:${q.frame || 'opinion'}` }))
-    if (q.photo) imageByUrl(q.photo).then((u) => applySpeakerPhoto(u || ''))
+    // r53: the original picture, never the small resized copy the site lists (that one came out blurry)
+    if (q.photo || photoId) imageSharp(q.photo, photoId).then((u) => applySpeakerPhoto(u || ''))
     else applySpeakerPhoto('')
   }
 
   /** A new speaker photo: smart focus finds the face, its shape guides the automatic designs. */
-  async function applySpeakerPhoto(u: string) {
+  async function applySpeakerPhoto(u: string, orig = '') {
     setSpeakerPhoto(u)
+    setSpeakerOrig(orig)
     setSpeakerZoom(1)
     setSpeakerFocus({ x: 50, y: 38 })
     setSpeakerNote('')
@@ -377,6 +393,16 @@ export default function PhotocardStudio() {
     photoAccent(u).then(setAccent).catch(() => setAccent(null))
   }
 
+  async function applySecondPhoto(u: string, orig = '') {
+    setSecondPhoto(u)
+    setSecondOrig(orig)
+    setSecondFocus({ x: 50, y: 38 })
+    setSecondZoom(1)
+    if (!u) return
+    const g = await smartFocus(u).catch(() => null)
+    if (g) setSecondFocus({ x: g.x, y: g.how === 'face' ? g.y : Math.min(g.y, 45) })
+  }
+
   // Deep link from উক্তি: /app/photocard?type=quote&quote=123
   const bootQuote = useRef(false)
   useEffect(() => {
@@ -387,7 +413,7 @@ export default function PhotocardStudio() {
     QuotesApi.get(id)
       .then((q) => {
         setType('quote')
-        pickQuote({ id: q.id, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_name, frame: q.frame, photo: q.photo_url, year: q.year })
+        pickQuote({ id: q.id, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_name, frame: q.frame, photo: q.photo_url, year: q.year, verify_url: q.verify_url || '' }, q.photo_id)
         const src = [q.source, q.source_year].filter(Boolean).join(', ')
         if (src) setFields((prev) => ({ ...prev, quote: { ...prev.quote, source: src } }))
       })
@@ -481,6 +507,12 @@ export default function PhotocardStudio() {
     return { image, focus: p.focus, zoom: p.zoom }
   }, [])
 
+  /** r55 (site r57): the signed link the card's corner QR opens ('' = no QR: off, no post picked, or a card not made from a news) */
+  const qrLink = useCallback(
+    (t: CardType) => (!qrOn || NO_QR_TYPES.includes(t) ? '' : t === 'quote' ? quoteVerify : source?.verify_url || ''),
+    [qrOn, quoteVerify, source],
+  )
+
   const compose = useCallback(
     async (t: CardType, sz: string, key: string, override?: PhotoItem | null) => {
       if (!cfg || !MC) throw new Error('studio not ready')
@@ -556,12 +588,17 @@ export default function PhotocardStudio() {
         speakerPhoto,
         speakerFocus,
         speakerZoom,
+        secondPhoto,
+        secondFocus,
+        secondZoom,
         cta: CTA_TYPES.includes(t) ? (ctaOn ? ctaText : '') : null,
         storyCta: sz === '1080x1920' ? storyCta : null,
       })
+      const qr = qrLink(t)
+      if (qr) data.qr = qr
       return { data, opts: o }
     },
-    [cfg, MC, photos, photoSel, galleryKeys, framePreset, frameText, adOn, adId, adPos, adBottom, adTop, looks, fields, dates, dayTheme, quoteFrame, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, accentOn, accent, ctaOn, ctaText, storyCta, resolvePhoto],
+    [cfg, MC, photos, photoSel, galleryKeys, framePreset, frameText, adOn, adId, adPos, adBottom, adTop, looks, fields, dates, dayTheme, quoteFrame, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText, storyCta, resolvePhoto, qrLink],
   )
 
   const renderCard = useCallback(
@@ -600,8 +637,8 @@ export default function PhotocardStudio() {
     const f = fields[type]
     const lk = looks[type] || EMPTY_LOOK
     const lay = lk.layers.map((l) => [l.t, l.s, l.text, l.hidden, Math.round(l.x / 5), Math.round(l.y / 5), Math.round((l.size || 0) / 10)])
-    return JSON.stringify([size, photo?.key, photo?.look, Math.round((photo?.focus.x || 0) / 5), Math.round((photo?.focus.y || 0) / 5), photo?.zoom, f, galleryKeys, adOn, adPos, adBottom, adTop, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, accentOn && accent, ctaOn && ctaText, lk.style, lay])
-  }, [fields, type, size, photo, galleryKeys, adOn, adPos, adBottom, adTop, looks, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, accentOn, accent, ctaOn, ctaText])
+    return JSON.stringify([size, photo?.key, photo?.look, Math.round((photo?.focus.x || 0) / 5), Math.round((photo?.focus.y || 0) / 5), photo?.zoom, f, galleryKeys, adOn, adPos, adBottom, adTop, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn && accent, ctaOn && ctaText, lk.style, lay, qrLink(type)])
+  }, [fields, type, size, photo, galleryKeys, adOn, adPos, adBottom, adTop, looks, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText, qrLink])
   const drawThumb = useCallback((key: string) => renderCard(type, size, key), [renderCard, type, size])
 
   // ---------------------------------------------------------------- photo edits
@@ -993,7 +1030,7 @@ export default function PhotocardStudio() {
     setAutoBusy(true)
     try {
       const hasPhoto = !!speakerPhoto && !!fq.show_speaker
-      const ids = pickQuoteDesigns(MC.quoteDesigns, { len: text.length, hasPhoto, aspect: hasPhoto ? speakerAspect : 0, faceX: speakerFocus.x }, 6)
+      const ids = pickQuoteDesigns(MC.quoteDesigns, { len: text.length, hasPhoto, aspect: hasPhoto ? speakerAspect : 0, faceX: speakerFocus.x, two: !!secondPhoto }, 6)
       const out: AutoCard[] = []
       for (const [i, id] of ids.entries()) {
         setWorking(`স্বয়ংক্রিয় কার্ড… ${bnNumber(i + 1)}/${bnNumber(ids.length)}`)
@@ -1029,6 +1066,36 @@ export default function PhotocardStudio() {
     } catch (e) {
       setStatus({ kind: 'err', text: e instanceof Error ? e.message : 'জিপ তৈরি করা যায়নি।' })
     } finally {
+      setWorking('')
+    }
+  }
+
+  /** r55 (Hafiz): the same card at 9:16 in one tap, without switching the size */
+  async function downloadStory() {
+    if (!MC) return
+    logCardRun()
+    setWorking('স্টোরি ৯:১৬ তৈরি হচ্ছে…')
+    try {
+      const c = size === '1080x1920' ? await currentCard() : await renderCard(type, '1080x1920', designKey)
+      saveBlob(await MC.toBlob(c, 'image/png'), fileName('png', '1080x1920'))
+      setStatus({ kind: 'ok', text: 'স্টোরি ৯:১৬ ডাউনলোড হয়েছে।' })
+    } catch (e) {
+      setStatus({ kind: 'err', text: e instanceof Error ? e.message : 'স্টোরি তৈরি করা যায়নি।' })
+    } finally {
+      setWorking('')
+    }
+  }
+  /** r55: the 9:16 card into "নতুন ভিডিও বানান", to become a reel there */
+  async function storyToReel() {
+    if (!MC) return
+    setWorking('ভিডিও স্টুডিওতে পাঠানো হচ্ছে…')
+    try {
+      const c = size === '1080x1920' ? await currentCard() : await renderCard(type, '1080x1920', designKey)
+      const blob = await MC.toBlob(c, 'image/png')
+      handStills({ title: String(title || 'ফটোকার্ড').slice(0, 90), format: '9:16', images: [{ blob, name: fileName('png', '1080x1920'), dur: 6, motion: 'zoom-in' }] })
+      navigate('/app/videos/create')
+    } catch (e) {
+      setStatus({ kind: 'err', text: e instanceof Error ? e.message : 'রিলস তৈরি শুরু করা যায়নি।' })
       setWorking('')
     }
   }
@@ -1088,15 +1155,19 @@ export default function PhotocardStudio() {
     }
   }
 
+  // r55 (site r57, Hafiz): on the news card "ক্যাপশন কপি" gives only the title and hashtags from the সারাংশ;
+  // the other cards keep the সারাংশ + link caption
+  const tagCaption = type === 'news' && !!source?.caption
   const caption = useMemo(() => {
+    if (tagCaption && source?.caption) return source.caption
     const base = source?.summary || title
     return source?.permalink ? `${base}\n\n${source.permalink}` : base
-  }, [source, title])
+  }, [source, title, tagCaption])
 
   async function copyCaption() {
     try {
       await navigator.clipboard.writeText(caption)
-      setStatus({ kind: 'ok', text: 'ক্যাপশন কপি হয়েছে (সারাংশ + লিংক)।' })
+      setStatus({ kind: 'ok', text: tagCaption ? 'ক্যাপশন কপি হয়েছে (শিরোনাম + হ্যাশট্যাগ)।' : 'ক্যাপশন কপি হয়েছে (সারাংশ + লিংক)।' })
     } catch {
       setStatus({ kind: 'err', text: 'ক্যাপশন কপি করা যায়নি।' })
     }
@@ -1263,6 +1334,14 @@ export default function PhotocardStudio() {
               <button type="button" disabled={!!working} onClick={downloadAllSizes} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" title="বর্গ, পোর্ট্রেট, লিংক, স্টোরি — একসাথে জিপে">
                 <IconFileZip className="w-4 h-4" /> সব মাপে
               </button>
+              {size !== '1080x1920' && (
+                <button type="button" disabled={!!working} onClick={downloadStory} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-story" title="এই কার্ডই ১০৮০×১৯২০ মাপে">
+                  <IconDeviceMobile className="w-4 h-4" /> স্টোরি ৯:১৬
+                </button>
+              )}
+              <button type="button" disabled={!!working} onClick={storyToReel} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-reel" title="৯:১৬ কার্ডটি নতুন ভিডিও বানান-এ পাঠায়">
+                <IconMovie className="w-4 h-4" /> রিলস বানান
+              </button>
               {hasPhoto && POST_TYPES.includes(type) && postPhotos.length > 1 && (
                 <button type="button" disabled={!!working} onClick={downloadAllPhotos} className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-[13px] font-medium py-2 disabled:opacity-60">
                   <IconFileZip className="w-4 h-4" /> পোস্টের {bnNumber(postPhotos.length)}টি ছবিতেই কার্ড (জিপ)
@@ -1348,6 +1427,28 @@ export default function PhotocardStudio() {
                 }}
                 onSave={saveAutoCard}
                 onSaveAll={saveAllAutoCards}
+                second={{
+                  photo: secondPhoto,
+                  focus: secondFocus,
+                  zoom: secondZoom,
+                  onLibrary: () => setLibrary('second'),
+                  onUpload: (file) => applySecondPhoto(imageFromFile(file)),
+                  onRemove: () => applySecondPhoto(''),
+                  onFocus: setSecondFocus,
+                  onZoom: setSecondZoom,
+                  onUseTwo: () => {
+                    snapshot()
+                    setDesign((d) => ({ ...d, quote: 'b:ukduet' }))
+                  },
+                  original: secondOrig,
+                  onCut: (url) => applySecondPhoto(url, secondOrig || secondPhoto),
+                  onRestore: () => applySecondPhoto(secondOrig),
+                }}
+                cut={{
+                  original: speakerOrig,
+                  onCut: (url) => applySpeakerPhoto(url, speakerOrig || speakerPhoto),
+                  onRestore: () => applySpeakerPhoto(speakerOrig),
+                }}
               />
             </Section>
           )}
@@ -1553,6 +1654,33 @@ export default function PhotocardStudio() {
                 <input className={inputClass} value={ctaText} maxLength={40} onChange={(e) => setCtaText(e.target.value)} disabled={!ctaOn} aria-label="কার্ডের বোতামের লেখা" />
               </div>
             )}
+            {!NO_QR_TYPES.includes(type) && (
+              <div className="pt-1">
+                <label className="flex items-center gap-1.5 text-[12.5px] text-neutral-700">
+                  <input
+                    type="checkbox"
+                    data-testid="pc-qr"
+                    checked={qrOn}
+                    onChange={(e) => {
+                      setQrOn(e.target.checked)
+                      try {
+                        localStorage.setItem('meeha-pc-qr', e.target.checked ? '1' : '0')
+                      } catch {
+                        /* private mode */
+                      }
+                    }}
+                  />{' '}
+                  কোণে যাচাই QR কোড
+                </label>
+                <p className="text-[11.5px] text-neutral-400 mt-0.5">
+                  {qrOn && !qrLink(type)
+                    ? type === 'quote'
+                      ? 'সাইটের উক্তি বাছাই করলে QR বসবে।'
+                      : 'পোস্টের আইডি বা লিংক দিলে QR বসবে।'
+                    : 'স্ক্যান করলে সরাসরি সংবাদটি খোলে, সেখানে "যাচাইকৃত ফটোকার্ড" লেখা দেখায়।'}
+                </p>
+              </div>
+            )}
           </Section>
 
           <Section n={sectionNo()} title="ছবিতে লেখা, তীর ও চিহ্ন" note="ছবির কিছু দেখাতে বা চিহ্নিত করতে — যোগ করে প্রিভিউতে টেনে বসান।">
@@ -1696,16 +1824,18 @@ export default function PhotocardStudio() {
 
       {library && (
         <MediaGallery
-          title={library === 'author' ? 'লেখকের ছবি বাছুন' : library === 'speaker' ? 'বক্তার ছবি বাছুন' : 'কার্ডের ছবি বাছুন'}
+          title={library === 'author' ? 'লেখকের ছবি বাছুন' : library === 'speaker' ? 'বক্তার ছবি বাছুন' : library === 'second' ? 'দ্বিতীয় ছবি বাছুন' : 'কার্ডের ছবি বাছুন'}
           onClose={() => setLibrary(null)}
           onSelect={(img) => {
-            if (library === 'speaker') {
+            if (library === 'second') {
+              imageById(img.id, 'large').then((u) => applySecondPhoto(u || ''))
+            } else if (library === 'speaker') {
               imageById(img.id, 'large').then((u) => {
                 applySpeakerPhoto(u || '')
                 setFields((prev) => ({ ...prev, quote: { ...prev.quote, show_speaker: true } }))
               })
             } else if (library === 'author') {
-              imageById(img.id, 'medium').then((u) => {
+              imageById(img.id, 'large').then((u) => {
                 setAuthorPhoto(u || '')
                 setFields((prev) => ({ ...prev, opinion: { ...prev.opinion, show_photo: true } }))
               })

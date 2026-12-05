@@ -1474,6 +1474,8 @@ export interface Quote {
   modified: string
   author: string
   url: string
+  /** r55 (site r57): the signed যাচাই link the card's corner QR opens */
+  verify_url?: string
   poll: QuotePoll
 }
 
@@ -1550,6 +1552,77 @@ export const QuotesApi = {
   types: () => request<{ types: QuoteType[]; frames: QuoteFrameInfo[] }>('/admin/quote-types'),
   createType: (name: string, frame: QuoteFrame) =>
     request<QuoteType>('/admin/quote-types', { method: 'POST', body: { name, frame } }),
+  /** r54 — the vote dashboard (counts only; no voter's details ever leave the server) */
+  polls: (params: { days?: number; status?: '' | 'open' | 'closed'; type?: number; sort?: QuotePollSort; page?: number }) => {
+    const q = new URLSearchParams()
+    if (params.days) q.set('days', String(params.days))
+    if (params.status) q.set('status', params.status)
+    if (params.type) q.set('type', String(params.type))
+    if (params.sort) q.set('sort', params.sort)
+    if (params.page && params.page > 1) q.set('page', String(params.page))
+    return request<QuotePollStats>(`/admin/quote-polls?${q.toString()}`)
+  },
+  /** r54 — the week's quotes for the round-up (published in the window or voted on in it) */
+  weekly: (params: { end?: string; days?: number; sort?: 'votes' | 'views' | 'recent' }) => {
+    const q = new URLSearchParams()
+    if (params.end) q.set('end', params.end)
+    if (params.days) q.set('days', String(params.days))
+    if (params.sort) q.set('sort', params.sort)
+    return request<QuoteWeekly>(`/admin/quotes/weekly?${q.toString()}`)
+  },
+}
+
+export type QuotePollSort = 'votes' | 'recent' | 'range' | 'closing'
+
+export interface QuoteStatItem {
+  id: number
+  text: string
+  speaker: string
+  role: string
+  type_id: number
+  type_name: string
+  frame: QuoteFrame
+  swatch: string
+  photo_id: number
+  photo_url: string
+  status: string
+  date: string
+  url: string
+  poll: {
+    a: string
+    b: string
+    ca: number
+    cb: number
+    total: number
+    /** votes inside the asked window */
+    window: number
+    ends_at: string
+    closed: boolean
+  } | null
+  reach: { views: number; downloads: number; shares: number }
+  /** weekly only */
+  week_votes?: number
+  in_week?: boolean
+}
+
+export interface QuotePollStats {
+  days: number
+  since: string
+  totals: { polls: number; open: number; closed: number; votes: number; votes_window: number; no_votes: number; voters: number }
+  daily: { date: string; votes: number }[]
+  hourly: number[]
+  by_type: { type_id: number; name: string; swatch: string; polls: number; votes: number; window: number }[]
+  items: QuoteStatItem[]
+  total: number
+  pages: number
+}
+
+export interface QuoteWeekly {
+  from: string
+  to: string
+  days: number
+  items: QuoteStatItem[]
+  total: number
 }
 
 // ---- Media (image upload + alt/caption) ----
@@ -2010,6 +2083,8 @@ export interface PhotocardKit {
     watermark?: string
     cta?: string
     storyCta?: string
+    /** r55.1 (site r57.1): width of the যাচাই QR plate on a 1080 card */
+    qrSize?: number
   }
   studio_config?: StudioConfig
   /** newsroom-os 1.9.0: what the built-in Meeha house ads print. */
@@ -2059,6 +2134,8 @@ export interface CardQuote {
   frame: string
   photo: string
   year: string
+  /** r55 (site r57): the signed যাচাই link drawn as the card's corner QR ('' = none) */
+  verify_url?: string
 }
 
 export interface CardSource {
@@ -2083,6 +2160,10 @@ export interface CardSource {
   date_short: string
   time: string
   is_breaking: boolean
+  /** r55 (site r57): the card's যাচাই QR link, hashtags from the সারাংশ, and "ক্যাপশন কপি" (title + hashtags) */
+  verify_url?: string
+  hashtags?: string[]
+  caption?: string
   quote?: CardQuote
   lit_genre?: string
   lit_label?: string
@@ -2112,8 +2193,19 @@ export interface MadeCard {
   date: string
 }
 
+export interface CardQrSettings {
+  size: number
+  min: number
+  max: number
+  default: number
+  /** false: the site's theme is older than 2.8.10 and cannot store the size */
+  theme: boolean
+}
 export const PhotocardApi = {
   kit: () => request<PhotocardKit>('/admin/photocard/kit'),
+  /** r55.1 (site r57.1): the যাচাই QR's size — read by all, set by the publisher */
+  qrSettings: () => request<CardQrSettings>('/admin/photocard/qr-settings'),
+  saveQrSettings: (size: number) => request<CardQrSettings>('/admin/photocard/qr-settings', { method: 'POST', body: { size } }),
   source: (post: string | number) => request<CardSource>(`/admin/photocard/source?post=${encodeURIComponent(String(post))}`),
   recent: (offset = 0, search = '') =>
     request<{ items: CardRecent[]; per: number; more: boolean }>(
@@ -3202,4 +3294,167 @@ export const StorageApi = {
       size: number
       deletable: number
     }>(`/admin/storage/for/${post}`),
+}
+
+/* r55 — ক্যারোসেল স্টুডিও: the lines of an article that make good slides, best first */
+export type CarouselWhy = 'highlight' | 'quote' | 'mark' | 'bold' | 'quotemark' | 'sentence'
+export interface CarouselLine {
+  text: string
+  why: CarouselWhy
+  score: number
+}
+export const CarouselApi = {
+  lines: (post: string | number) =>
+    request<{ id: number; title: string; lines: CarouselLine[]; paragraphs: number; verify_url?: string }>(
+      `/admin/carousel/lines?post=${encodeURIComponent(String(post))}`,
+    ),
+}
+
+// ---------------------------------------------------------------------------
+// r54 (site r56) — সাক্ষাৎকার: online interview forms + live interviews (newsroom-os NROS_Interviews)
+
+export interface NotificationCounts {
+  /** r56 — interviews sent in and not opened yet */
+  interviews?: number
+}
+
+export type IvKind = 'form' | 'live'
+export interface IvQuestion {
+  k?: string
+  text: string
+  long?: boolean
+  required?: boolean
+  hint?: string
+}
+export interface IvPhotoAsk {
+  k?: string
+  label: string
+  hint?: string
+  max?: number
+  required?: boolean
+}
+export interface IvPerson {
+  name: string
+  role: string
+  photo: string
+}
+export interface IvPhoto {
+  id: number
+  url: string
+  full: string
+}
+export interface Interview {
+  id: number
+  kind: IvKind
+  title: string
+  intro: string
+  questions: IvQuestion[]
+  photo_asks: IvPhotoAsk[]
+  /** 0 = not asked, 1 = optional, 2 = required */
+  ask_phone: number
+  ask_photo: number
+  thanks: string
+  status: 'open' | 'closed'
+  open: boolean
+  closes_at: string
+  host: IvPerson & { id: number }
+  link: string
+  created_at: string
+  sessions?: number
+  done?: number
+  unread?: number
+  session_id?: number
+  live_status?: '' | 'waiting' | 'live' | 'ended'
+  list?: IvSession[]
+}
+export interface IvInput {
+  kind?: IvKind
+  title?: string
+  intro?: string
+  questions?: IvQuestion[]
+  photo_asks?: IvPhotoAsk[]
+  ask_phone?: number
+  ask_photo?: number
+  thanks?: string
+  status?: 'open' | 'closed'
+  closes_at?: string
+  host_name?: string
+  host_role?: string
+}
+export interface IvItem {
+  id: number
+  role: 'host' | 'guest'
+  k: string
+  kind: 'q' | 'a' | 'photos'
+  text: string
+  photos: IvPhoto[]
+  at: string
+  time_bn: string
+  original?: string
+  edited?: boolean
+  hidden?: boolean
+}
+export interface IvSession {
+  id: number
+  iv_id: number
+  iv_title: string
+  kind: IvKind
+  status: 'answering' | 'submitted' | 'waiting' | 'live' | 'ended'
+  review: 'new' | 'approved' | 'rejected'
+  public: boolean
+  unread: boolean
+  post_id: number
+  guest: { name: string; role: string; phone: string; photo: IvPhoto | null }
+  host: IvPerson | null
+  online: boolean
+  answers: number
+  created_at: string
+  started_at: string
+  submitted_at: string
+  ended_at: string
+  when_bn: string
+  link: string
+  shortcode: string
+  items?: IvItem[]
+  last_id?: number
+}
+export interface IvFeed {
+  status: IvSession['status']
+  items: IvItem[]
+  typing: boolean
+  online: boolean
+  guest: { name: string; role: string; photo: IvPhoto | null }
+  claimed: boolean
+  public: boolean
+}
+
+export const InterviewsApi = {
+  list: (kind: '' | IvKind = '') => request<{ items: Interview[] }>(`/admin/iv${kind ? `?kind=${kind}` : ''}`),
+  get: (id: number) => request<Interview>(`/admin/iv/${id}`),
+  create: (body: IvInput) => request<Interview>('/admin/iv', { method: 'POST', body: body as Record<string, unknown> }),
+  update: (id: number, body: IvInput) => request<Interview>(`/admin/iv/${id}`, { method: 'PATCH', body: body as Record<string, unknown> }),
+  remove: (id: number) => request<{ ok: true }>(`/admin/iv/${id}`, { method: 'DELETE' }),
+  relink: (id: number) => request<Interview>(`/admin/iv/${id}/relink`, { method: 'POST' }),
+  sessions: (q: { review?: string; kind?: string; iv?: number; done?: boolean; search?: string } = {}) => {
+    const p = new URLSearchParams()
+    if (q.review) p.set('review', q.review)
+    if (q.kind) p.set('kind', q.kind)
+    if (q.iv) p.set('iv', String(q.iv))
+    if (q.done) p.set('done', '1')
+    if (q.search) p.set('search', q.search)
+    const s = p.toString()
+    return request<{ items: IvSession[]; total: number }>(`/admin/iv-sessions${s ? `?${s}` : ''}`)
+  },
+  session: (id: number) => request<IvSession>(`/admin/iv-sessions/${id}`),
+  updateSession: (id: number, body: { review?: IvSession['review']; public?: boolean; guest_name?: string; guest_role?: string; guest_photo_id?: number }) =>
+    request<IvSession>(`/admin/iv-sessions/${id}`, { method: 'PATCH', body }),
+  removeSession: (id: number) => request<{ ok: true }>(`/admin/iv-sessions/${id}`, { method: 'DELETE' }),
+  feed: (id: number, since = 0) => request<IvFeed>(`/admin/iv-sessions/${id}/feed?since=${since}`),
+  say: (id: number, text: string) => request<{ item: IvItem }>(`/admin/iv-sessions/${id}/say`, { method: 'POST', body: { text } }),
+  typing: (id: number) => request<{ ok: true }>(`/admin/iv-sessions/${id}/typing`, { method: 'POST', retry: true }),
+  end: (id: number) => request<IvSession>(`/admin/iv-sessions/${id}/end`, { method: 'POST' }),
+  draft: (id: number) => request<{ post_id: number; existing: boolean }>(`/admin/iv-sessions/${id}/draft`, { method: 'POST', timeoutMs: 30000 }),
+  updateItem: (id: number, body: { text?: string; hidden?: boolean }) => request<IvItem>(`/admin/iv-items/${id}`, { method: 'PATCH', body }),
+  settings: () => request<{ correspondents: boolean }>('/admin/iv-settings'),
+  saveSettings: (correspondents: boolean) => request<{ correspondents: boolean }>('/admin/iv-settings', { method: 'POST', body: { correspondents } }),
 }

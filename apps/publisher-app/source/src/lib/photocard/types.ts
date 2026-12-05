@@ -101,6 +101,16 @@ export const FIELDS: Record<CardType, FieldDef[]> = {
     { k: 'title', label: 'শিরোনাম', kind: 'text' },
     { k: 'caption', label: 'ক্যাপশন', kind: 'text', max: 160 },
     { k: 'credit', label: 'ছবি: (আলোকচিত্রী)', kind: 'text', max: 60 },
+    {
+      k: 'message',
+      label: 'আজকের বার্তা',
+      kind: 'textarea',
+      rows: 2,
+      max: 140,
+      hint: 'খালি রাখলে প্রতিদিন নিজে থেকে একটি শুভেচ্ছা-বার্তা বসে (তারিখ বদলালে বার্তাও বদলায়)।',
+      placeholder: 'যেমন: নতুন দিন, নতুন আশা। দিনটি ভালো কাটুক।',
+    },
+    { k: 'auto_message', label: 'খালি থাকলে নিজে থেকে বার্তা বসান', kind: 'check' },
   ],
   day: [
     { k: 'day_pick', label: 'দিবস বাছুন', kind: 'select', hint: 'তালিকা বদলানো যায়: মিহা থিম › ফটোকার্ড › দিবসের তালিকা।' },
@@ -143,7 +153,7 @@ export function initialFields(cfg: StudioConfig | null): Record<CardType, FieldV
     quote: { text: '', speaker: '', role: '', source: '', type_label: '', year: '', show_speaker: true },
     literature: { label: cfg?.litLabel || 'সাহিত্য', author: '', title: '', excerpt: '' },
     poem: { label: 'কবিতা', author: '', title: '', poem: '' },
-    morning: { title: cfg?.titles?.[0] || 'শুভ সকাল', caption: '', credit: d.credit || 'মিহা নিউজ' },
+    morning: { title: cfg?.titles?.[0] || 'শুভ সকাল', caption: '', credit: d.credit || 'মিহা নিউজ', message: '', auto_message: true },
     day: { day_pick: '0', title: day0?.title || '', subtitle: day0?.subtitle || '', message: day0?.message || '' },
     birthday: { heading: d.birthday_heading || 'শুভ জন্মদিন', name: '', role: '', message: d.birthday_message || '' },
     condolence: { pre: cfg?.condPre?.[0] || '', heading: d.condolence_heading || 'গভীর শোক', name: '', role: '', born: '', died: greg, message: d.condolence_message || '' },
@@ -206,6 +216,10 @@ export function buildData(
     /** Round 46: where the speaker's face is (smart focus), for the উক্তি কার্ড crops. */
     speakerFocus?: { x: number; y: number } | null
     speakerZoom?: number
+    /** r53: a second person (who the quote is about) for the two-photo উক্তি কার্ড */
+    secondPhoto?: string
+    secondFocus?: { x: number; y: number } | null
+    secondZoom?: number
     cta: string | null
     storyCta: string | null
   },
@@ -235,6 +249,11 @@ export function buildData(
       d = { text: s(f.text), speaker: s(f.speaker), role: s(f.role), type_label: s(f.type_label), year: s(f.year), frame: ctx.quoteFrame, speaker_photo: f.show_speaker ? ctx.speakerPhoto : '', source: s(f.source) }
       if (ctx.speakerFocus) d.speaker_focus = ctx.speakerFocus
       if (ctx.speakerZoom && ctx.speakerZoom !== 1) d.speaker_zoom = ctx.speakerZoom
+      if (ctx.secondPhoto) {
+        d.second_photo = ctx.secondPhoto
+        if (ctx.secondFocus) d.second_focus = ctx.secondFocus
+        if (ctx.secondZoom && ctx.secondZoom !== 1) d.second_zoom = ctx.secondZoom
+      }
       break
     case 'literature':
       d = { ...ph, label: s(f.label), title: s(f.title), author: s(f.author), excerpt: s(f.excerpt) }
@@ -243,7 +262,7 @@ export function buildData(
       d = { ...ph, label: s(f.label), title: s(f.title), author: s(f.author), poem: s(f.poem) }
       break
     case 'morning':
-      d = { ...ph, title: s(f.title), caption: s(f.caption), credit: s(f.credit), dates: ctx.dates }
+      d = { ...ph, title: s(f.title), caption: s(f.caption), credit: s(f.credit), dates: ctx.dates, message: s(f.message), auto_message: f.auto_message !== false }
       break
     case 'day':
       d = { ...ph, title: s(f.title), subtitle: s(f.subtitle), message: s(f.message), theme: ctx.dayTheme }

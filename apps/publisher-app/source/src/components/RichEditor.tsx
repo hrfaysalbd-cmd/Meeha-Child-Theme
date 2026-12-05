@@ -34,6 +34,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from 'react-dom'
 import { MediaApi, ApiError } from '../lib/api'
 import { FigureImage } from '../lib/figureImage'
+import { InterviewEmbed, InterviewPicker } from '../lib/interviewEmbed'
 import {
   BlockEscape,
   HighlightBox,
@@ -55,6 +56,7 @@ import {
   IconKeyboardHide,
   IconLibraryPhoto,
   IconLink,
+  IconMicrophone,
   IconListBullet,
   IconListNumbers,
   IconPhotoPlus,
@@ -177,6 +179,7 @@ export default function RichEditor({
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
   const [galleryOpen, setGalleryOpen] = useState(false)
+  const [ivOpen, setIvOpen] = useState(false)
   const [insertOpen, setInsertOpen] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkValue, setLinkValue] = useState('')
@@ -209,6 +212,7 @@ export default function RichEditor({
       Image.configure({ HTMLAttributes: { class: 'rounded-lg my-2 max-w-full' } }),
       // …new ones are <figure> + editable caption (round 9 follow-up 5).
       FigureImage,
+      InterviewEmbed,
       HighlightBox,
       MeehaMark,
       ...MeehaTable,
@@ -503,6 +507,15 @@ export default function RichEditor({
       },
     },
     { key: 'box', label: 'হাইলাইট বক্স', icon: <IconHighlightBox className="w-5 h-5" />, run: () => chain().toggleHighlightBox().run() },
+    {
+      key: 'interview',
+      label: 'সাক্ষাৎকার',
+      icon: <IconMicrophone className="w-5 h-5" />,
+      run: () => {
+        rememberCaret()
+        setIvOpen(true)
+      },
+    },
     { key: 'table', label: 'টেবিল', icon: <IconTable className="w-5 h-5" />, run: () => insertTable(3, 3) },
     { key: 'quote', label: 'উদ্ধৃতি', icon: <IconQuote className="w-5 h-5" />, run: () => chain().toggleBlockquote().run() },
     { key: 'h2', label: 'শিরোনাম ২', icon: <IconH2 className="w-5 h-5" />, run: () => chain().toggleHeading({ level: 2 }).run() },
@@ -560,6 +573,16 @@ export default function RichEditor({
       </ToolButton>
       <ToolButton label="হাইলাইট বক্স" active={st.box} onClick={() => chain().toggleHighlightBox().run()} testId="tb-box">
         <IconHighlightBox className="w-[18px] h-[18px]" />
+      </ToolButton>
+      <ToolButton
+        label="সাক্ষাৎকার বসান"
+        onClick={() => {
+          rememberCaret()
+          setIvOpen(true)
+        }}
+        testId="tb-interview"
+      >
+        <IconMicrophone className="w-[18px] h-[18px]" />
       </ToolButton>
       <ToolButton label="উদ্ধৃতি" active={st.quote} onClick={() => chain().toggleBlockquote().run()}>
         <IconQuote className="w-[18px] h-[18px]" />
@@ -869,6 +892,19 @@ export default function RichEditor({
           document.body,
         )}
 
+      {ivOpen && editor && (
+        <InterviewPicker
+          onClose={() => {
+            setIvOpen(false)
+            restoreCaret()
+          }}
+          onPick={(sid) => {
+            setIvOpen(false)
+            restoreCaret()
+            insertBlockAtom(editor, 'interviewEmbed', { sid })
+          }}
+        />
+      )}
       {galleryOpen && (
         <MediaGallery
           title="সংবাদে ছবি যুক্ত করুন — গ্যালারি থেকে"

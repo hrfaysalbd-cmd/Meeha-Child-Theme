@@ -16,6 +16,8 @@ export interface AutoInput {
   aspect: number
   /** where the face is across the photo, 0–100 (50 when unknown) */
   faceX: number
+  /** r53: a second photo is given (the two-photo designs come first) */
+  two?: boolean
 }
 
 /** The best `n` designs (ids), varied in how the photo is cut. */
@@ -27,6 +29,7 @@ export function pickQuoteDesigns(meta: Record<string, QuoteDesignMeta>, a: AutoI
   const scored = Object.entries(meta).map(([id, m]) => {
     let s = 10
     if (!a.hasPhoto) s += m.photo === 'need' ? -20 : 6
+    if (m.two) s += a.two && a.hasPhoto ? 12 : -2
     // text: a design that holds less than the quote needs loses, a roomy one for a short quote loses a little
     s += m.cap >= need ? 4 - (m.cap - need) : -6 * (need - m.cap)
     if (a.hasPhoto) {
@@ -42,8 +45,11 @@ export function pickQuoteDesigns(meta: Record<string, QuoteDesignMeta>, a: AutoI
   const out: string[] = []
   const shapes = new Map<string, number>()
   const tones = new Map<string, number>()
+  // with a second photo both two-photo designs always make the set
+  if (a.two && a.hasPhoto) for (const r of scored) if (r.m.two && out.length < 2) out.push(r.id)
   for (const r of scored) {
     if (out.length >= n) break
+    if (out.includes(r.id)) continue
     if (!a.hasPhoto && r.m.photo === 'need') continue
     if ((shapes.get(r.m.shape) || 0) >= (a.hasPhoto ? 2 : 4)) continue
     if ((tones.get(r.m.tone) || 0) >= Math.ceil(n / 2)) continue

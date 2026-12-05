@@ -34,6 +34,8 @@ export interface Segment {
   replay?: boolean
   /** Round 29: an opening cover — the intro scene's finished look, held; the value is the scene's own length. */
   cover?: number
+  /** r52: a highlight copied to the front (1-based number of the highlight). */
+  teaser?: number
 }
 
 /** Source second shown at `local` seconds into a segment. */
@@ -214,6 +216,15 @@ export function buildTimeline(cfg: EditConfig, d: ClipDurations): Timeline {
   // Main: the kept ranges (trim minus cuts), split again at the ad breaks
   const { start, end } = trimRange(cfg, d.main)
   const mainStart = t
+  let shown = 0
+
+  // r52: highlights first — each a copy of a few seconds of the main video, at normal speed
+  cfg.teaser.items.forEach((h, i) => {
+    const from = Math.max(0, Math.min(h.from, d.main - 0.5))
+    const to = Math.min(d.main, Math.max(from + 0.5, h.to))
+    push({ kind: 'main', dur: to - from, clip: 'main', clipStart: from, mainOffset: shown, rate: 1, teaser: i + 1 })
+    shown += to - from
+  })
   const kept = keptRanges(cfg.cuts, start, end)
   const breaks = cfg.ads
     .map((a, i) => ({ ...a, i, dur: a.house ? houseAdDur(a.house) : (d.ads?.[i] ?? a.clip?.duration ?? 0) }))
@@ -224,7 +235,6 @@ export function buildTimeline(cfg: EditConfig, d: ClipDurations): Timeline {
   const speedAt = (src: number) => cfg.speeds.find((x) => src >= x.from && src < x.to) ?? null
   const freezes = [...cfg.freezes].sort((a, b) => a.at - b.at)
 
-  let shown = 0
   const used = new Set<number>()
   for (const r of kept) {
     const edges = [r.from, r.to]
@@ -290,7 +300,7 @@ export function segmentAt(tl: Timeline, t: number): Segment {
 /** Source-video time → output time (first main segment that shows it), or null. */
 export function sourceToOutput(tl: Timeline, src: number): number | null {
   for (const s of tl.segments) {
-    if (s.kind === 'main' && s.rate > 0 && src >= s.clipStart - 1e-3 && src <= segSourceEnd(s) + 1e-3) return s.t0 + (src - s.clipStart) / s.rate
+    if (s.kind === 'main' && !s.teaser && s.rate > 0 && src >= s.clipStart - 1e-3 && src <= segSourceEnd(s) + 1e-3) return s.t0 + (src - s.clipStart) / s.rate
   }
   return null
 }
@@ -299,7 +309,7 @@ export function sourceToOutput(tl: Timeline, src: number): number | null {
 export function outputAtOrAfter(tl: Timeline, src: number): number | null {
   const exact = sourceToOutput(tl, src)
   if (exact !== null) return exact
-  for (const s of tl.segments) if (s.kind === 'main' && s.clipStart >= src) return s.t0
+  for (const s of tl.segments) if (s.kind === 'main' && !s.teaser && s.clipStart >= src) return s.t0
   return null
 }
 
@@ -333,4 +343,36 @@ export function pipClipTime(tl: Timeline, cfg: EditConfig, T: number) {
 export function outputToSource(tl: Timeline, t: number): number | null {
   const s = segmentAt(tl, t)
   return s.kind === 'main' ? segSource(s, Math.min(s.dur, t - s.t0)) : null
+}
+
+/**
+ * r52 — where the bad-word sounds play on the output timeline: every bleep, in every main part that
+ * shows its moment (a highlight at the front included), at that part's speed.
+ */
+export function bleepSpans(tl: Timeline, cfg: EditConfig): { a: number; b: number; sound: EditConfig['bleeps'][number]['sound']; vol: number }[] {
+  const out: { a: number; b: number; sound: EditConfig['bleeps'][number]['sound']; vol: number }[] = []
+  if (!cfg.bleeps.length) return out
+  for (const s of tl.segments) {
+    if (s.kind !== 'main' || s.rate <= 0 || s.mute) continue
+    const e = segSourceEnd(s)
+    for (const x of cfg.bleeps) {
+      const fa = Math.max(x.from, s.clipStart)
+      const fb = Math.min(x.to, e)
+      if (fb - fa < 0.02) continue
+      out.push({ a: s.t0 + (fa - s.clipStart) / s.rate, b: s.t0 + (fb - s.clipStart) / s.rate, sound: x.sound, vol: x.vol })
+    }
+  }
+  return out.sort((p, q) => p.a - q.a)
+}
+
+/** r52 — how loud the main video's own sound is at output time T (1, or the bleep level while a bad word is covered). */
+export function bleepLevel(spans: { a: number; b: number }[], keep: number, T: number) {
+  const EDGE = 0.015
+  let g = 1
+  for (const x of spans) {
+    if (T < x.a - EDGE || T > x.b + EDGE) continue
+    const k = T < x.a ? (x.a - T) / EDGE : T > x.b ? (T - x.b) / EDGE : 0
+    g = Math.min(g, keep + (1 - keep) * k)
+  }
+  return g
 }

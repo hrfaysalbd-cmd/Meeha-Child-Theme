@@ -22,6 +22,7 @@ import {
 } from '../lib/api'
 import { useAuth } from '../lib/AuthContext'
 import MediaGallery from '../components/MediaGallery'
+import QuoteTabs from '../components/QuoteTabs'
 import { AddToCrm, SpeakerSearch } from '../components/SpeakerPicker'
 import { Badge, Banner, Button, Card, EmptyState, Field, Modal, PageHeader, Spinner, bnDate, bnNumber, inputClass } from '../components/ui'
 import { IconExternalLink, IconLibraryPhoto, IconPhoto, IconPhotoPlus, IconPlus, IconQuote, IconSearch, IconX } from '../components/Icon'
@@ -40,6 +41,38 @@ const EMPTY: QuoteInput = {
   photo_id: 0,
   status: 'publish',
   poll: { enabled: false, option_a: '', option_b: '', days: 0 },
+}
+
+/**
+ * r53 — ready-made vote choices (Hafiz: "ডিফল্ট কিছু বিল্টইন ভোটিং অপশান"). One tap fills both
+ * boxes; the first one that fits the উক্তির ধরন is filled in by itself on a new quote.
+ */
+const POLL_PRESETS: [string, string][] = [
+  ['একমত', 'দ্বিমত'],
+  ['হ্যাঁ', 'না'],
+  ['সমর্থন করি', 'সমর্থন করি না'],
+  ['ঠিক বলেছেন', 'ভুল বলেছেন'],
+  ['যৌক্তিক', 'অযৌক্তিক'],
+  ['পক্ষে', 'বিপক্ষে'],
+  ['বাস্তবসম্মত', 'অবাস্তব'],
+  ['বিশ্বাস করি', 'বিশ্বাস করি না'],
+  ['অনুপ্রাণিত হলাম', 'সাধারণ কথা'],
+  ['মন ছুঁয়েছে', 'ছোঁয়নি'],
+  ['জানতাম', 'জানতাম না'],
+  ['পছন্দ হয়েছে', 'পছন্দ হয়নি'],
+]
+const POLL_FOR_FRAME: Record<string, number> = { politics: 0, opinion: 0, sports: 3, inspire: 8, literature: 9, history: 10, faith: 0 }
+const POLL_DAYS = [1, 3, 7, 30]
+const POLL_AUTO_KEY = 'meeha-quotes:poll-auto'
+function pollAuto() {
+  try {
+    return localStorage.getItem(POLL_AUTO_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+function presetFor(frame?: string): [string, string] {
+  return POLL_PRESETS[POLL_FOR_FRAME[frame || ''] ?? 0]
 }
 
 function toInput(q: Quote): QuoteInput {
@@ -173,6 +206,7 @@ export default function Quotes() {
           </Button>
         }
       />
+      <QuoteTabs />
       {error && <Banner kind="error">{error}</Banner>}
       {notice && (
         <div onClick={() => setNotice('')}>
@@ -333,7 +367,15 @@ function QuoteForm({
   onClose: () => void
   onSaved: (q: Quote, created: boolean) => void
 }) {
-  const [v, setV] = useState<QuoteInput>(() => (quote ? toInput(quote) : { ...EMPTY, type_id: types.find((t) => t.frame === 'opinion')?.id || types[0]?.id || 0 }))
+  const [v, setV] = useState<QuoteInput>(() => {
+    if (quote) return toInput(quote)
+    const t = types.find((x) => x.frame === 'opinion') || types[0]
+    const [a, b] = presetFor(t?.frame)
+    // r53: a new quote opens with the vote on and the usual choices filled in (switch off below if not wanted)
+    return { ...EMPTY, type_id: t?.id || 0, poll: pollAuto() ? { enabled: true, option_a: a, option_b: b, days: 0 } : EMPTY.poll }
+  })
+  const [autoPoll, setAutoPoll] = useState(pollAuto)
+  const pollTouched = useRef(false)
   const [photoUrl, setPhotoUrl] = useState(quote?.photo_url || '')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
@@ -345,7 +387,19 @@ function QuoteForm({
   const fileRef = useRef<HTMLInputElement>(null)
 
   const set = (patch: Partial<QuoteInput>) => setV((prev) => ({ ...prev, ...patch }))
-  const setPoll = (patch: Partial<QuoteInput['poll']>) => setV((prev) => ({ ...prev, poll: { ...prev.poll, ...patch } }))
+  const setPoll = (patch: Partial<QuoteInput['poll']>) => {
+    if (patch.option_a !== undefined || patch.option_b !== undefined) pollTouched.current = true
+    setV((prev) => {
+      const poll = { ...prev.poll, ...patch }
+      // switching the vote on with empty boxes fills the usual choices for this type
+      if (patch.enabled && !poll.option_a.trim() && !poll.option_b.trim()) {
+        const [a, b] = presetFor(types.find((t) => t.id === prev.type_id)?.frame)
+        poll.option_a = a
+        poll.option_b = b
+      }
+      return { ...prev, poll }
+    })
+  }
   const chosen = types.find((t) => t.id === v.type_id)
   const len = v.text.trim().length
 
@@ -466,7 +520,15 @@ function QuoteForm({
         <div className="mb-3.5">
           <span className="block text-[12.5px] font-medium text-neutral-600 mb-1.5">উক্তির ধরন (কার্ডের ফ্রেম)</span>
           <div className="flex gap-2">
-            <select className={inputClass} value={v.type_id} onChange={(e) => set({ type_id: Number(e.target.value) })} data-testid="quote-type">
+            <select className={inputClass} value={v.type_id} onChange={(e) => {
+                const id = Number(e.target.value)
+                set({ type_id: id })
+                // the usual choices follow the type until someone types their own
+                if (!quote && v.poll.enabled && !pollTouched.current) {
+                  const [a, b] = presetFor(types.find((t) => t.id === id)?.frame)
+                  setV((prev) => ({ ...prev, poll: { ...prev.poll, option_a: a, option_b: b } }))
+                }
+              }} data-testid="quote-type">
               <option value={0}>— ধরন বাছুন —</option>
               {types.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -599,22 +661,82 @@ function QuoteForm({
             এই উক্তিতে ভোট চালু করুন
           </label>
           {v.poll.enabled && (
-            <div className="grid grid-cols-2 gap-2 mt-2.5">
-              <input className={inputClass} placeholder="অপশন ক (যেমন: একমত)" value={v.poll.option_a} onChange={(e) => setPoll({ option_a: e.target.value })} />
-              <input className={inputClass} placeholder="অপশন খ (যেমন: দ্বিমত)" value={v.poll.option_b} onChange={(e) => setPoll({ option_b: e.target.value })} />
-              <input
-                className={`${inputClass} col-span-2`}
-                type="number"
-                min={0}
-                max={365}
-                placeholder="মেয়াদ (দিন) — খালি রাখলে থিমের ডিফল্ট"
-                value={v.poll.days || ''}
-                onChange={(e) => setPoll({ days: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })}
-              />
+            <div className="mt-2.5" data-testid="poll-box">
+              <p className="text-[11.5px] text-neutral-500 mb-1.5">তৈরি অপশন — একটিতে চাপ দিলেই দুই ঘর ভরে যায়:</p>
+              <div className="flex flex-wrap gap-1.5 mb-2.5" data-testid="poll-presets">
+                {POLL_PRESETS.map(([a, b]) => {
+                  const on = v.poll.option_a.trim() === a && v.poll.option_b.trim() === b
+                  return (
+                    <button
+                      key={a}
+                      type="button"
+                      onClick={() => setPoll({ option_a: a, option_b: b })}
+                      aria-pressed={on}
+                      className={`rounded-full border px-2.5 py-1 text-[12px] font-medium ${on ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-neutral-200 text-neutral-600 hover:border-neutral-300'}`}
+                    >
+                      {a} / {b}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input className={inputClass} placeholder="অপশন ক (যেমন: একমত)" value={v.poll.option_a} onChange={(e) => setPoll({ option_a: e.target.value })} data-testid="poll-a" />
+                <input className={inputClass} placeholder="অপশন খ (যেমন: দ্বিমত)" value={v.poll.option_b} onChange={(e) => setPoll({ option_b: e.target.value })} data-testid="poll-b" />
+              </div>
+              <p className="text-[11.5px] text-neutral-500 mt-2.5 mb-1.5">ভোট কত দিন চলবে</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPoll({ days: 0 })}
+                  aria-pressed={!v.poll.days}
+                  className={`rounded-full border px-2.5 py-1 text-[12px] font-medium ${!v.poll.days ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-neutral-200 text-neutral-600'}`}
+                >
+                  থিমের ডিফল্ট
+                </button>
+                {POLL_DAYS.map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setPoll({ days: d })}
+                    aria-pressed={v.poll.days === d}
+                    className={`rounded-full border px-2.5 py-1 text-[12px] font-medium ${v.poll.days === d ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-neutral-200 text-neutral-600'}`}
+                  >
+                    {bnNumber(d)} দিন
+                  </button>
+                ))}
+                <input
+                  className={`${inputClass} !w-28`}
+                  type="number"
+                  min={0}
+                  max={365}
+                  placeholder="নিজে (দিন)"
+                  value={v.poll.days && !POLL_DAYS.includes(v.poll.days) ? v.poll.days : ''}
+                  onChange={(e) => setPoll({ days: Math.max(0, Math.min(365, Number(e.target.value) || 0)) })}
+                />
+              </div>
               {quote?.poll.enabled && typeof quote.poll.total === 'number' && (
-                <p className="col-span-2 text-[11.5px] text-neutral-500">এখন পর্যন্ত মোট ভোট: {bnNumber(quote.poll.total)}</p>
+                <p className="text-[11.5px] text-neutral-500 mt-2">এখন পর্যন্ত মোট ভোট: {bnNumber(quote.poll.total)}</p>
               )}
             </div>
+          )}
+          {!quote && (
+            <label className="flex items-center gap-2 text-[11.5px] text-neutral-500 mt-2.5">
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-brand-600"
+                checked={autoPoll}
+                onChange={(e) => {
+                  setAutoPoll(e.target.checked)
+                  try {
+                    localStorage.setItem(POLL_AUTO_KEY, e.target.checked ? '1' : '0')
+                  } catch {
+                    // private mode: the choice lasts this visit only
+                  }
+                }}
+                data-testid="poll-auto"
+              />
+              নতুন উক্তিতে ভোট নিজে থেকে চালু থাকবে
+            </label>
           )}
         </div>
 

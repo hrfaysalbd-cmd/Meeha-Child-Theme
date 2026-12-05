@@ -4,7 +4,7 @@
  * ব্যবহৃত" and favourites (both kept in localStorage), and a grid of
  * preview cards that come alive on hover (slow push-in + light sweep).
  */
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { bnNumber } from '../ui'
 
 export interface AssetItem {
@@ -126,6 +126,7 @@ export default function AssetBrowser<T extends AssetItem>({
   none,
   searchPlaceholder = 'নাম বা ধরন দিয়ে খুঁজুন…',
   cols = 2,
+  strip = false,
 }: {
   kind: string
   items: T[]
@@ -136,11 +137,35 @@ export default function AssetBrowser<T extends AssetItem>({
   none?: { label: string; hint?: string }
   searchPlaceholder?: string
   cols?: 2 | 3
+  /**
+   * r53 — Hafiz: "ফ্রেমের নিচের সেটিংস পেতে অনেক স্ক্রল করতে হয়". With `strip` the designs sit in one
+   * sideways-scrolling row (opened on the chosen design's own group), so the settings stay just below;
+   * "সব একসাথে" opens the full grid. The choice is remembered per kind.
+   */
+  strip?: boolean
 }) {
   const mem = useAssetMemory(kind)
   const [q, setQ] = useState('')
   const usedGroups = (groups ?? []).filter((g) => items.some((i) => i.group === g.id))
-  const [cat, setCat] = useState<string>('all')
+  const curGroup = items.find((i) => i.id === current)?.group
+  const [cat, setCat] = useState<string>(() => (strip && curGroup && usedGroups.some((g) => g.id === curGroup) ? curGroup : 'all'))
+  const viewKey = `meeha-studio:asset-view:${kind}`
+  const [rowView, setRowView] = useState<boolean>(() => {
+    if (!strip) return false
+    try {
+      return localStorage.getItem(viewKey) !== 'grid'
+    } catch {
+      return true
+    }
+  })
+  const setView = (row: boolean) => {
+    setRowView(row)
+    try {
+      localStorage.setItem(viewKey, row ? 'row' : 'grid')
+    } catch {
+      // private mode
+    }
+  }
   const list = useMemo(() => {
     const qq = norm(q)
     let l = items
@@ -157,12 +182,34 @@ export default function AssetBrowser<T extends AssetItem>({
     onPick(id)
   }
   const hasNew = items.some((i) => i.isNew)
+  // in the one-row view the chosen design is scrolled into sight (never the page itself)
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const box = listRef.current
+    if (!rowView || !box) return
+    const on = box.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (on) box.scrollLeft = Math.max(0, on.offsetLeft - box.offsetLeft - 8)
+  }, [rowView, cat, current])
 
   return (
     <div data-testid={`assets-${kind}`}>
       <style>{SHINE_CSS}</style>
       <div className="space-y-2 mb-2.5">
-        <SearchBox value={q} onChange={setQ} placeholder={searchPlaceholder} testId={`assets-${kind}-search`} />
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0">
+            <SearchBox value={q} onChange={setQ} placeholder={searchPlaceholder} testId={`assets-${kind}-search`} />
+          </div>
+          {strip && (
+            <div className="shrink-0 inline-flex rounded-lg border border-neutral-200 p-0.5 text-[11px]" role="group" aria-label="দেখার ধরন">
+              <button type="button" onClick={() => setView(true)} aria-pressed={rowView} data-testid={`assets-${kind}-row`} className={`px-2 py-1 rounded-md ${rowView ? 'bg-brand-600 text-white' : 'text-neutral-600'}`}>
+                এক সারি
+              </button>
+              <button type="button" onClick={() => setView(false)} aria-pressed={!rowView} data-testid={`assets-${kind}-grid`} className={`px-2 py-1 rounded-md ${!rowView ? 'bg-brand-600 text-white' : 'text-neutral-600'}`}>
+                সব একসাথে
+              </button>
+            </div>
+          )}
+        </div>
         <div className="flex gap-1.5 overflow-x-auto pb-0.5 -mx-0.5 px-0.5">
           <Chip on={cat === 'all'} onClick={() => setCat('all')}>
             সব ({bnNumber(items.length)})
@@ -200,8 +247,12 @@ export default function AssetBrowser<T extends AssetItem>({
           </div>
         )}
       </div>
-      <div className={`grid ${cols === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-2.5`}>
-        {none && cat === 'all' && !q && (
+      <div
+        className={rowView ? 'flex gap-2.5 overflow-x-auto snap-x pb-2 -mx-1 px-1 [&>*]:shrink-0 [&>*]:w-[46%] [&>*]:snap-start' : `grid ${cols === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-2.5`}
+        data-testid={`assets-${kind}-list`}
+        ref={listRef}
+      >
+        {none && (cat === 'all' || rowView) && !q && (
           <button
             type="button"
             onClick={() => onPick('none' as T['id'])}

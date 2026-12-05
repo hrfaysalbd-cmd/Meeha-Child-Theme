@@ -20,6 +20,7 @@ import {
   IconQuote,
   IconBroadcast,
   IconPhoto,
+  IconLibraryPhoto,
   IconMapStats,
   IconWalletCoins,
   IconX,
@@ -30,6 +31,7 @@ import {
   IconAd,
   IconBolt,
   IconTrash,
+  IconMicrophone,
 } from '../components/Icon'
 import { NotificationsProvider, useNotifications } from '../lib/notifications'
 import NotificationBell, { NotificationToasts } from '../components/NotificationBell'
@@ -63,9 +65,11 @@ const NAV: NavItem[] = [
   { to: '/app/live', label: 'লাইভ', icon: IconBroadcast },
   { to: '/app/quotes', label: 'উক্তি', icon: IconQuote },
   { to: '/app/photocard', label: 'ফটোকার্ড', icon: IconPhoto },
+  { to: '/app/carousel', label: 'ক্যারোসেল স্টুডিও', icon: IconLibraryPhoto },
   { to: '/app/deshchitro', label: 'দেশচিত্র', icon: IconMapStats },
   { to: '/app/profile-desk', label: 'প্রোফাইল ডেস্ক', icon: IconAddressBook, count: 'profile_desk', profileDesk: true },
   { to: '/app/field', label: 'মাঠ ডেস্ক', icon: IconMapStats, count: 'field' },
+  { to: '/app/interviews', label: 'সাক্ষাৎকার', icon: IconMicrophone, count: 'interviews' },
   { to: '/app/tips', label: 'টিপস', icon: IconLock, count: 'tips' },
   { to: '/app/id-cards', label: 'আইডি কার্ড', icon: IconIdBadge, count: 'idcards' },
   { to: '/app/stationery', label: 'স্টেশনারি', icon: IconStationery },

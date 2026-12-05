@@ -17,6 +17,7 @@
  *   GET    /admin/photocard/source?post=      a post's card fields + its photos (featured + inside the article)
  *   GET    /admin/photocard/recent            latest published posts (offset, search)
  *   GET    /admin/photocard/quotes            উক্তি picker (search, page)
+ *   GET    /admin/photocard/qr-settings       r57.1 — size of the যাচাই QR (staff read, publisher POST)
  *   GET    /admin/photocard/dates?d=&offset=  weekday / খ্রিষ্টাব্দ / বঙ্গাব্দ / হিজরি for a day
  *   GET    /admin/photocard/file?id=&size=|url=  streams one of this site's images (canvas needs same-origin bytes)
  *   POST   /admin/photocard/focus             saves an image's card position (theme reader downloads use it)
@@ -90,6 +91,23 @@ class NROS_Photocard {
 				)
 			);
 		}
+		// r57.1 (Hafiz): the যাচাই QR's size — everyone on the desk reads it, the publisher sets it.
+		register_rest_route(
+			NROS_API_NS,
+			'/admin/photocard/qr-settings',
+			array(
+				array(
+					'methods'             => 'GET',
+					'callback'            => array( __CLASS__, 'get_qr_settings' ),
+					'permission_callback' => $staff,
+				),
+				array(
+					'methods'             => 'POST',
+					'callback'            => array( __CLASS__, 'set_qr_settings' ),
+					'permission_callback' => array( 'NROS_Core', 'require_publisher' ),
+				),
+			)
+		);
 		register_rest_route(
 			NROS_API_NS,
 			'/admin/photocard/ads/(?P<id>\d+)',
@@ -391,6 +409,47 @@ class NROS_Photocard {
 				)
 			)
 		);
+	}
+
+	/**
+	 * GET /admin/photocard/qr-settings — { size, min, max, default }: width of the যাচাই QR plate on a 1080 card.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function get_qr_settings() {
+		return rest_ensure_response(
+			array(
+				'size'    => function_exists( 'meeha_card_qr_size' ) ? meeha_card_qr_size() : 100,
+				'min'     => 70,
+				'max'     => 220,
+				'default' => 100,
+				'theme'   => function_exists( 'meeha_card_qr_size' ), // false: the theme is older than 2.8.10
+			)
+		);
+	}
+
+	/**
+	 * POST /admin/photocard/qr-settings { size } — publisher only. Saved in the theme's ফটোকার্ড settings
+	 * (meeha_opt_photocard[qr_size]), so the reader's downloads and every studio use it.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function set_qr_settings( $request ) {
+		if ( ! function_exists( 'meeha_card_qr_size' ) ) {
+			return new WP_Error( 'nros_old_theme', 'থিমটি পুরোনো — QR-এর মাপ বদলাতে মিহা থিম 2.8.10 বা নতুন লাগবে।', array( 'status' => 409 ) );
+		}
+		$p    = (array) $request->get_json_params();
+		$size = isset( $p['size'] ) ? (int) $p['size'] : 0;
+		if ( $size < 70 || $size > 220 ) {
+			return new WP_Error( 'nros_bad_request', 'মাপ ৭০ থেকে ২২০ পিক্সেলের মধ্যে দিন।', array( 'status' => 400 ) );
+		}
+		$o            = get_option( 'meeha_opt_photocard', array() );
+		$o            = is_array( $o ) ? $o : array();
+		$o['qr_size'] = $size;
+		update_option( 'meeha_opt_photocard', $o );
+		unset( $GLOBALS['meeha_opt_cache']['photocard'] );
+		return self::get_qr_settings();
 	}
 
 	/**

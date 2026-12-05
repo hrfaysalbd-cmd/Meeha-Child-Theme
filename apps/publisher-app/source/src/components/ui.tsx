@@ -62,8 +62,12 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   )
 }
 
-export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl bg-white border border-neutral-200/80 shadow-sm ${className}`}>{children}</div>
+export function Card({ children, className = '', 'data-testid': testId }: { children: ReactNode; className?: string; 'data-testid'?: string }) {
+  return (
+    <div className={`rounded-2xl bg-white border border-neutral-200/80 shadow-sm ${className}`} data-testid={testId}>
+      {children}
+    </div>
+  )
 }
 
 export function KpiCard({

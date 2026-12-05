@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# r54: background-removal runtime + models (npm run sync:segment)
+public/segment/

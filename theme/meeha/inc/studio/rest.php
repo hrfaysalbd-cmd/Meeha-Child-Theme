@@ -268,6 +268,7 @@ function meeha_studio_quote_data( $p ) {
 		'photo'      => $photo,
 		'year'       => sanitize_text_field( $year ),
 		'permalink'  => get_permalink( $p ),
+		'verify_url' => function_exists( 'meeha_card_verify_url' ) ? meeha_card_verify_url( $p ) : '', // r57: যাচাই QR
 	);
 }
 
@@ -328,6 +329,10 @@ function meeha_studio_rest_card_source( $req ) {
 		'date_ymd'       => get_the_date( 'Y-m-d', $p ),
 		'time'           => function_exists( 'meeha_bn_digits' ) ? meeha_bn_digits( get_the_date( 'H:i', $p ) ) : get_the_date( 'H:i', $p ),
 		'is_breaking'    => '1' === (string) get_post_meta( $p->ID, '_meeha_breaking', true ),
+		// r57: the card's যাচাই QR link, and "ক্যাপশন কপি" = title + hashtags from the সারাংশ
+		'verify_url'     => function_exists( 'meeha_card_verify_url' ) ? meeha_card_verify_url( $p ) : '',
+		'hashtags'       => $locked || ! function_exists( 'meeha_card_hashtags' ) ? array() : meeha_card_hashtags( $p ),
+		'caption'        => $locked || ! function_exists( 'meeha_card_caption' ) ? '' : meeha_card_caption( $p ),
 	);
 	if ( 'meeha_photocard' === $p->post_type ) {
 		$out['quote'] = meeha_studio_quote_data( $p );
