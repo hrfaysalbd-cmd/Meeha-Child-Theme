@@ -156,6 +156,9 @@ function photoFromImage(img: CardSource['images'][number]): PhotoItem {
   }
 }
 
+/** r55 (site r57): cards not made from a news / উক্তি carry no যাচাই QR */
+const NO_QR_TYPES: CardType[] = ['morning', 'day', 'birthday', 'condolence']
+
 export default function PhotocardStudio() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
@@ -183,6 +186,15 @@ export default function PhotocardStudio() {
   const [storyCta, setStoryCta] = useState('')
   const [quoteFrame, setQuoteFrame] = useState('opinion')
   const [quoteId, setQuoteId] = useState<number | null>(null)
+  // r55 (site r57): the small যাচাই QR in the card's corner — on by default, remembered on this device
+  const [qrOn, setQrOn] = useState(() => {
+    try {
+      return localStorage.getItem('meeha-pc-qr') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [quoteVerify, setQuoteVerify] = useState('')
   const [authorPhoto, setAuthorPhoto] = useState('')
   const [speakerPhoto, setSpeakerPhoto] = useState('')
   // r53 — the second person on the two-photo quote designs
@@ -346,6 +358,7 @@ export default function PhotocardStudio() {
 
   function pickQuote(q: CardQuote, photoId = 0) {
     setQuoteId(q.id)
+    setQuoteVerify(q.verify_url || '')
     setFields((prev) => ({ ...prev, quote: { ...prev.quote, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_label, year: q.year } }))
     setQuoteFrame(q.frame || 'opinion')
     setDesign((d) => ({ ...d, quote: `b:${q.frame || 'opinion'}` }))
@@ -399,7 +412,7 @@ export default function PhotocardStudio() {
     QuotesApi.get(id)
       .then((q) => {
         setType('quote')
-        pickQuote({ id: q.id, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_name, frame: q.frame, photo: q.photo_url, year: q.year }, q.photo_id)
+        pickQuote({ id: q.id, text: q.text, speaker: q.speaker, role: q.role, type_label: q.type_name, frame: q.frame, photo: q.photo_url, year: q.year, verify_url: q.verify_url || '' }, q.photo_id)
         const src = [q.source, q.source_year].filter(Boolean).join(', ')
         if (src) setFields((prev) => ({ ...prev, quote: { ...prev.quote, source: src } }))
       })
@@ -493,6 +506,12 @@ export default function PhotocardStudio() {
     return { image, focus: p.focus, zoom: p.zoom }
   }, [])
 
+  /** r55 (site r57): the signed link the card's corner QR opens ('' = no QR: off, no post picked, or a card not made from a news) */
+  const qrLink = useCallback(
+    (t: CardType) => (!qrOn || NO_QR_TYPES.includes(t) ? '' : t === 'quote' ? quoteVerify : source?.verify_url || ''),
+    [qrOn, quoteVerify, source],
+  )
+
   const compose = useCallback(
     async (t: CardType, sz: string, key: string, override?: PhotoItem | null) => {
       if (!cfg || !MC) throw new Error('studio not ready')
@@ -574,9 +593,11 @@ export default function PhotocardStudio() {
         cta: CTA_TYPES.includes(t) ? (ctaOn ? ctaText : '') : null,
         storyCta: sz === '1080x1920' ? storyCta : null,
       })
+      const qr = qrLink(t)
+      if (qr) data.qr = qr
       return { data, opts: o }
     },
-    [cfg, MC, photos, photoSel, galleryKeys, framePreset, frameText, adOn, adId, adPos, adBottom, adTop, looks, fields, dates, dayTheme, quoteFrame, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText, storyCta, resolvePhoto],
+    [cfg, MC, photos, photoSel, galleryKeys, framePreset, frameText, adOn, adId, adPos, adBottom, adTop, looks, fields, dates, dayTheme, quoteFrame, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText, storyCta, resolvePhoto, qrLink],
   )
 
   const renderCard = useCallback(
@@ -615,8 +636,8 @@ export default function PhotocardStudio() {
     const f = fields[type]
     const lk = looks[type] || EMPTY_LOOK
     const lay = lk.layers.map((l) => [l.t, l.s, l.text, l.hidden, Math.round(l.x / 5), Math.round(l.y / 5), Math.round((l.size || 0) / 10)])
-    return JSON.stringify([size, photo?.key, photo?.look, Math.round((photo?.focus.x || 0) / 5), Math.round((photo?.focus.y || 0) / 5), photo?.zoom, f, galleryKeys, adOn, adPos, adBottom, adTop, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn && accent, ctaOn && ctaText, lk.style, lay])
-  }, [fields, type, size, photo, galleryKeys, adOn, adPos, adBottom, adTop, looks, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText])
+    return JSON.stringify([size, photo?.key, photo?.look, Math.round((photo?.focus.x || 0) / 5), Math.round((photo?.focus.y || 0) / 5), photo?.zoom, f, galleryKeys, adOn, adPos, adBottom, adTop, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn && accent, ctaOn && ctaText, lk.style, lay, qrLink(type)])
+  }, [fields, type, size, photo, galleryKeys, adOn, adPos, adBottom, adTop, looks, quoteFrame, dayTheme, authorPhoto, speakerPhoto, speakerFocus, speakerZoom, secondPhoto, secondFocus, secondZoom, accentOn, accent, ctaOn, ctaText, qrLink])
   const drawThumb = useCallback((key: string) => renderCard(type, size, key), [renderCard, type, size])
 
   // ---------------------------------------------------------------- photo edits
@@ -1133,15 +1154,19 @@ export default function PhotocardStudio() {
     }
   }
 
+  // r55 (site r57, Hafiz): on the news card "ক্যাপশন কপি" gives only the title and hashtags from the সারাংশ;
+  // the other cards keep the সারাংশ + link caption
+  const tagCaption = type === 'news' && !!source?.caption
   const caption = useMemo(() => {
+    if (tagCaption && source?.caption) return source.caption
     const base = source?.summary || title
     return source?.permalink ? `${base}\n\n${source.permalink}` : base
-  }, [source, title])
+  }, [source, title, tagCaption])
 
   async function copyCaption() {
     try {
       await navigator.clipboard.writeText(caption)
-      setStatus({ kind: 'ok', text: 'ক্যাপশন কপি হয়েছে (সারাংশ + লিংক)।' })
+      setStatus({ kind: 'ok', text: tagCaption ? 'ক্যাপশন কপি হয়েছে (শিরোনাম + হ্যাশট্যাগ)।' : 'ক্যাপশন কপি হয়েছে (সারাংশ + লিংক)।' })
     } catch {
       setStatus({ kind: 'err', text: 'ক্যাপশন কপি করা যায়নি।' })
     }
@@ -1626,6 +1651,33 @@ export default function PhotocardStudio() {
                   <input type="checkbox" checked={ctaOn} onChange={(e) => setCtaOn(e.target.checked)} /> কার্ডে বোতাম
                 </label>
                 <input className={inputClass} value={ctaText} maxLength={40} onChange={(e) => setCtaText(e.target.value)} disabled={!ctaOn} aria-label="কার্ডের বোতামের লেখা" />
+              </div>
+            )}
+            {!NO_QR_TYPES.includes(type) && (
+              <div className="pt-1">
+                <label className="flex items-center gap-1.5 text-[12.5px] text-neutral-700">
+                  <input
+                    type="checkbox"
+                    data-testid="pc-qr"
+                    checked={qrOn}
+                    onChange={(e) => {
+                      setQrOn(e.target.checked)
+                      try {
+                        localStorage.setItem('meeha-pc-qr', e.target.checked ? '1' : '0')
+                      } catch {
+                        /* private mode */
+                      }
+                    }}
+                  />{' '}
+                  কোণে যাচাই QR কোড
+                </label>
+                <p className="text-[11.5px] text-neutral-400 mt-0.5">
+                  {qrOn && !qrLink(type)
+                    ? type === 'quote'
+                      ? 'সাইটের উক্তি বাছাই করলে QR বসবে।'
+                      : 'পোস্টের আইডি বা লিংক দিলে QR বসবে।'
+                    : 'স্ক্যান করলে সরাসরি সংবাদটি খোলে, সেখানে "যাচাইকৃত ফটোকার্ড" লেখা দেখায়।'}
+                </p>
               </div>
             )}
           </Section>

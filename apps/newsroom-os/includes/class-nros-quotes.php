@@ -211,6 +211,8 @@ class NROS_Quotes {
 			'modified'    => mysql_to_rfc3339( $post->post_modified ),
 			'author'      => $author ? (string) $author->display_name : '',
 			'url'         => 'publish' === $post->post_status ? (string) get_permalink( $post ) : '',
+			// r57: the signed যাচাই link the card's corner QR opens (theme 2.8.9+)
+			'verify_url'  => function_exists( 'meeha_card_verify_url' ) ? (string) meeha_card_verify_url( $post ) : '',
 			'poll'        => $poll,
 		);
 	}

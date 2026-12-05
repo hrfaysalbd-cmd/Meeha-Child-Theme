@@ -172,12 +172,14 @@ function meeha_cards_news_payload( $post ) {
 				'image_fallback' => ( $orig && $orig !== $img ) ? esc_url_raw( $orig ) : '',
 				'focus'    => $focus ? array( 'x' => $focus['x'], 'y' => $focus['y'] ) : array( 'x' => 50, 'y' => 50 ),
 				'zoom'     => $focus ? $focus['zoom'] : 1,
+				'qr'       => function_exists( 'meeha_card_verify_url' ) ? meeha_card_verify_url( $post ) : '', // r57: যাচাই QR in the corner
 			),
 			'opts'     => $opts,
 			'filename' => 'meeha-news-' . get_the_date( 'Ymd', $post ) . '-' . $post->ID . '.png',
 			'src'      => meeha_cards_script_src(),
 			'config'   => meeha_cards_config(), // explicit logo/fonts/base: never derived from the (possibly combined) script URL.
-			'caption'  => html_entity_decode( '' !== $summary ? $summary : $title, ENT_QUOTES, 'UTF-8' ) . "\n\n" . get_permalink( $post ),
+			// r57 (Hafiz): "ক্যাপশন কপি" on a news card = the title and hashtags from the সারাংশ only.
+			'caption'  => function_exists( 'meeha_card_caption' ) ? meeha_card_caption( $post ) : html_entity_decode( '' !== $summary ? $summary : $title, ENT_QUOTES, 'UTF-8' ) . "\n\n" . get_permalink( $post ),
 			'title'    => $title,
 		),
 		$post
@@ -225,6 +227,7 @@ function meeha_cards_quote_payload( $post ) {
 			'frame'         => $q['frame'],
 			'year'          => $q['year'],
 			'speaker_photo' => $q['photo'],
+			'qr'            => function_exists( 'meeha_card_verify_url' ) ? meeha_card_verify_url( $post ) : '', // r57
 		),
 		'opts'     => meeha_cards_quote_opts(),
 		'filename' => 'meeha-quote-' . get_the_date( 'Ymd', $post ) . '-' . $post->ID . '.png',

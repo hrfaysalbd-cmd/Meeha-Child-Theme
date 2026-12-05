@@ -268,6 +268,8 @@ class NROS_Carousel {
 				'title'      => html_entity_decode( get_the_title( $p ), ENT_QUOTES, 'UTF-8' ),
 				'lines'      => $picks,
 				'paragraphs' => count( $paras ),
+				// r57: the যাচাই QR link of the article (theme 2.8.9+), drawn in a corner of every slide
+				'verify_url' => function_exists( 'meeha_card_verify_url' ) ? meeha_card_verify_url( $p ) : '',
 			)
 		);
 	}

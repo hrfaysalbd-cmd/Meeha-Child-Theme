@@ -46,15 +46,15 @@ const WHY: Record<CarouselWhy, string> = {
   sentence: 'বাক্য',
 }
 
-type Who = { name: string; role: string; photo: string }
+type Who = { name: string; role: string; photo: string; verify?: string }
 type Line = { key: number; text: string; who?: Who }
-type Meta = { postId: number; title: string; kicker: string; author: string; role: string; photo: string; image: string; imageId: number; url: string }
+type Meta = { postId: number; title: string; kicker: string; author: string; role: string; photo: string; image: string; imageId: number; url: string; verify: string }
 type Slide = { key: string; label: string; canvas: HTMLCanvasElement; thumb: string; read: number }
 type Photo = { url: string; focus: { x: number; y: number } } | null
 
 let keySeq = 1
 const blankLines = (n: number): Line[] => Array.from({ length: n }, () => ({ key: keySeq++, text: '' }))
-const EMPTY_META: Meta = { postId: 0, title: '', kicker: 'মতামত', author: '', role: '', photo: '', image: '', imageId: 0, url: '' }
+const EMPTY_META: Meta = { postId: 0, title: '', kicker: 'মতামত', author: '', role: '', photo: '', image: '', imageId: 0, url: '', verify: '' }
 const plain = (s: string) => s.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim()
 const slugDate = () => new Date().toISOString().slice(0, 10)
 /** the link as the end slide shows it: without https://, and a long Bengali address as site/?p=ID (WordPress sends it on) */
@@ -94,6 +94,14 @@ export default function CarouselStudio() {
   const [withCover, setWithCover] = useState(true)
   const [withEnd, setWithEnd] = useState(true)
   const [cta, setCta] = useState('পুরো লেখাটি পড়ুন')
+  // r55 (site r57): the যাচাই QR in a corner of every slide (same switch as the photocard studio)
+  const [qrOn, setQrOn] = useState(() => {
+    try {
+      return localStorage.getItem('meeha-pc-qr') !== '0'
+    } catch {
+      return true
+    }
+  })
 
   const [slides, setSlides] = useState<Slide[]>([])
   const [busy, setBusy] = useState('')
@@ -154,6 +162,7 @@ export default function CarouselStudio() {
         image: s.image,
         imageId: s.image_id,
         url: safeDecode(s.permalink),
+        verify: s.verify_url || l.verify_url || '',
       })
       setSuggest(l.lines)
       const best = l.lines.filter((x) => x.why !== 'sentence' || x.score >= 30).slice(0, 6)
@@ -251,7 +260,10 @@ export default function CarouselStudio() {
         ...(ap ? { author_focus: ap.focus } : {}),
         url_text: shortLink(meta.url, meta.postId),
         cta,
+        ...(qrOn && meta.verify ? { qr: meta.verify } : {}),
       }
+      /** a site উক্তি's slide opens that উক্তি; the article's lines open the article */
+      const qrOf = (who?: Who) => (qrOn && (who?.verify || meta.verify) ? { qr: who?.verify || meta.verify } : {})
       const out: Slide[] = []
       let at = 1
       if (withCover) {
@@ -280,6 +292,7 @@ export default function CarouselStudio() {
               type_label: meta.kicker,
               speaker_photo: sp?.url || '',
               ...(sp ? { speaker_focus: sp.focus } : {}),
+              ...qrOf(who),
             },
             opts(id),
           )
@@ -292,6 +305,7 @@ export default function CarouselStudio() {
               n: at,
               text: l.text,
               ...(who ? { author: who.name, author_role: who.role, author_photo: wp?.url || '', author_focus: wp?.focus } : {}),
+              ...qrOf(who),
             },
             opts(crStyle),
           )
@@ -305,7 +319,7 @@ export default function CarouselStudio() {
       }
       return out
     },
-    [MC, filled, room, withCover, withEnd, style, palette, meta, cta, photoOf],
+    [MC, filled, room, withCover, withEnd, style, palette, meta, cta, photoOf, qrOn],
   )
 
   async function build() {
@@ -327,7 +341,7 @@ export default function CarouselStudio() {
   useEffect(() => {
     if (built) void build()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [size, style, palette, withCover, withEnd])
+  }, [size, style, palette, withCover, withEnd, qrOn])
 
   const stem = useMemo(() => {
     const id = meta.postId ? `post-${meta.postId}` : slugDate()
@@ -525,7 +539,7 @@ export default function CarouselStudio() {
                       <button
                         type="button"
                         disabled={used.has(plain(q.text))}
-                        onClick={() => addLine(q.text, { name: q.speaker, role: q.role, photo: q.photo })}
+                        onClick={() => addLine(q.text, { name: q.speaker, role: q.role, photo: q.photo, verify: q.verify_url || '' })}
                         className="w-full text-left rounded-lg px-2 py-1.5 hover:bg-neutral-50 disabled:opacity-40"
                       >
                         <span className="block text-[12.5px] text-neutral-900 line-clamp-2">“{q.text}”</span>
@@ -651,6 +665,22 @@ export default function CarouselStudio() {
               </label>
               <label className="inline-flex items-center gap-1.5">
                 <input type="checkbox" checked={withEnd} onChange={(e) => setWithEnd(e.target.checked)} /> শেষ পাতা
+              </label>
+              <label className="inline-flex items-center gap-1.5" title="স্ক্যান করলে সরাসরি লেখাটি (বা উক্তিটি) খোলে, সেখানে &quot;যাচাইকৃত ফটোকার্ড&quot; লেখা দেখায়">
+                <input
+                  type="checkbox"
+                  data-testid="cr-qr"
+                  checked={qrOn}
+                  onChange={(e) => {
+                    setQrOn(e.target.checked)
+                    try {
+                      localStorage.setItem('meeha-pc-qr', e.target.checked ? '1' : '0')
+                    } catch {
+                      /* private mode */
+                    }
+                  }}
+                />{' '}
+                যাচাই QR কোড
               </label>
             </div>
             <label className="block">

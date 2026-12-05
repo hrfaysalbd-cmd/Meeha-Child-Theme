@@ -1474,6 +1474,8 @@ export interface Quote {
   modified: string
   author: string
   url: string
+  /** r55 (site r57): the signed যাচাই link the card's corner QR opens */
+  verify_url?: string
   poll: QuotePoll
 }
 
@@ -2130,6 +2132,8 @@ export interface CardQuote {
   frame: string
   photo: string
   year: string
+  /** r55 (site r57): the signed যাচাই link drawn as the card's corner QR ('' = none) */
+  verify_url?: string
 }
 
 export interface CardSource {
@@ -2154,6 +2158,10 @@ export interface CardSource {
   date_short: string
   time: string
   is_breaking: boolean
+  /** r55 (site r57): the card's যাচাই QR link, hashtags from the সারাংশ, and "ক্যাপশন কপি" (title + hashtags) */
+  verify_url?: string
+  hashtags?: string[]
+  caption?: string
   quote?: CardQuote
   lit_genre?: string
   lit_label?: string
@@ -3284,7 +3292,7 @@ export interface CarouselLine {
 }
 export const CarouselApi = {
   lines: (post: string | number) =>
-    request<{ id: number; title: string; lines: CarouselLine[]; paragraphs: number }>(
+    request<{ id: number; title: string; lines: CarouselLine[]; paragraphs: number; verify_url?: string }>(
       `/admin/carousel/lines?post=${encodeURIComponent(String(post))}`,
     ),
 }
