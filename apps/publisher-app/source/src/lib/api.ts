@@ -2083,6 +2083,8 @@ export interface PhotocardKit {
     watermark?: string
     cta?: string
     storyCta?: string
+    /** r55.1 (site r57.1): width of the যাচাই QR plate on a 1080 card */
+    qrSize?: number
   }
   studio_config?: StudioConfig
   /** newsroom-os 1.9.0: what the built-in Meeha house ads print. */
@@ -2191,8 +2193,19 @@ export interface MadeCard {
   date: string
 }
 
+export interface CardQrSettings {
+  size: number
+  min: number
+  max: number
+  default: number
+  /** false: the site's theme is older than 2.8.10 and cannot store the size */
+  theme: boolean
+}
 export const PhotocardApi = {
   kit: () => request<PhotocardKit>('/admin/photocard/kit'),
+  /** r55.1 (site r57.1): the যাচাই QR's size — read by all, set by the publisher */
+  qrSettings: () => request<CardQrSettings>('/admin/photocard/qr-settings'),
+  saveQrSettings: (size: number) => request<CardQrSettings>('/admin/photocard/qr-settings', { method: 'POST', body: { size } }),
   source: (post: string | number) => request<CardSource>(`/admin/photocard/source?post=${encodeURIComponent(String(post))}`),
   recent: (offset = 0, search = '') =>
     request<{ items: CardRecent[]; per: number; more: boolean }>(

@@ -397,6 +397,16 @@ function meeha_studio_settings_fields() {
 			'default' => 'বিস্তারিত কমেন্টে',
 			'desc'    => 'পাঠকের ডাউনলোড করা নিউজ কার্ডে (আর স্টুডিওর নিউজ কার্ডে) ছোট বোতামের মতো বসে — যেমন "বিস্তারিত কমেন্টে"। খালি রাখলে দেখাবে না।',
 		),
+		// r57.1 (Hafiz): the যাচাই QR's size, also set from the publisher app's Settings.
+		array(
+			'key'     => 'qr_size',
+			'type'    => 'number',
+			'label'   => 'যাচাই QR কোডের মাপ (পিক্সেল)',
+			'default' => 100,
+			'min'     => 70,
+			'max'     => 220,
+			'desc'    => '১০৮০ পিক্সেল চওড়া কার্ডে QR-এর সাদা বাক্স কত পিক্সেল চওড়া হবে (৭০–২২০)। ৯০-র নিচে ফেসবুকে ছোট করে দেখালে স্ক্যান কঠিন হতে পারে। ডিফল্ট ১০০।',
+		),
 		array( 'type' => 'heading', 'label' => 'পাঠকের কার্ডে বিজ্ঞাপন' ),
 		array(
 			'key'     => 'news_reader_ad',
@@ -839,6 +849,7 @@ function meeha_cards_config() {
 			'watermark' => (string) meeha_studio_opt( 'watermark', 'meeha.news' ),
 			'cta'       => (string) meeha_studio_opt( 'news_cta', 'বিস্তারিত কমেন্টে' ),
 			'storyCta'  => (string) meeha_studio_opt( 'story_cta', 'বিস্তারিত পড়ুন meeha.news-এ' ),
+			'qrSize'    => meeha_card_qr_size(),
 		)
 	);
 }
@@ -888,4 +899,14 @@ function meeha_studio_nil_presets() {
 		}
 	}
 	return $out;
+}
+
+/**
+ * r57.1 — width of the যাচাই QR plate on a 1080 px card (70–220, default 100).
+ *
+ * @return int
+ */
+function meeha_card_qr_size() {
+	$v = (int) meeha_studio_opt( 'qr_size', 100 );
+	return $v > 0 ? max( 70, min( 220, $v ) ) : 100;
 }

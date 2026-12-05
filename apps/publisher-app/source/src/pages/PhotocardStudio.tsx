@@ -263,6 +263,7 @@ export default function PhotocardStudio() {
           ...(bl ? { brandLogo: bl } : {}),
           ...(c?.brand ? { brand: c.brand } : {}),
           ...(c?.watermark !== undefined ? { watermark: c.watermark } : {}),
+          ...(c?.qrSize ? { qrSize: c.qrSize } : {}),
           ...(c?.cta !== undefined ? { cta: c.cta } : {}),
           ...(c?.storyCta !== undefined ? { storyCta: c.storyCta } : {}),
           ...(c?.newsDefault ? { newsDefault: c.newsDefault } : {}),

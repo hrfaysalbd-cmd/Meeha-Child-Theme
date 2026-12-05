@@ -36,6 +36,7 @@ export function bootCards(): Promise<MeehaCardsApi> {
         ...(bl ? { brandLogo: bl } : {}),
         ...(c?.brand ? { brand: c.brand } : {}),
         ...(c?.watermark !== undefined ? { watermark: c.watermark } : {}),
+        ...(c?.qrSize ? { qrSize: c.qrSize } : {}),
       })
       return mc
     })

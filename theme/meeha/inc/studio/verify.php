@@ -5,7 +5,7 @@
  * Every card made from a news (or an উক্তি) carries a small QR in its corner (cards.js draws it from
  * data.qr). The QR holds a short signed link:
  *
- *   https://meeha.news/v/{post id in base 36}-{signature}
+ *   https://meeha.news/v/{post id in base 36}{6-character signature}   (r57.1; the first r57 links had id-sig7)
  *
  * The signature is an HMAC of the post id with a key only this site has (option `meeha_card_qr_key`), so
  * a link for another id cannot be made up. Opening it:
@@ -36,25 +36,29 @@ function meeha_card_qr_key() {
 }
 
 /**
- * Signature part of a post's code: 7 characters, base 36.
+ * Signature part of a post's code, base 36: 6 characters (r57.1), or 7 in the first r57 links.
  *
  * @param int $post_id Post.
+ * @param int $len     6 | 7.
  * @return string
  */
-function meeha_card_qr_sig( $post_id ) {
+function meeha_card_qr_sig( $post_id, $len = 6 ) {
 	$h = hash_hmac( 'sha256', 'meeha-card|' . (int) $post_id, meeha_card_qr_key() );
-	return str_pad( base_convert( substr( $h, 0, 9 ), 16, 36 ), 7, '0', STR_PAD_LEFT );
+	return 7 === (int) $len
+		? str_pad( base_convert( substr( $h, 0, 9 ), 16, 36 ), 7, '0', STR_PAD_LEFT )
+		: str_pad( base_convert( substr( $h, 0, 7 ), 16, 36 ), 6, '0', STR_PAD_LEFT ); // 28 bits
 }
 
 /**
- * The code in the QR link of a post.
+ * The code in the QR link of a post: id in base 36 followed by the 6-character signature, no separator
+ * (r57.1 — one character less keeps the link at 32 characters for ids up to 1.6 million, the smallest QR grid).
  *
  * @param int $post_id Post.
  * @return string
  */
 function meeha_card_verify_code( $post_id ) {
 	$post_id = (int) $post_id;
-	return $post_id > 0 ? base_convert( (string) $post_id, 10, 36 ) . '-' . meeha_card_qr_sig( $post_id ) : '';
+	return $post_id > 0 ? base_convert( (string) $post_id, 10, 36 ) . meeha_card_qr_sig( $post_id ) : '';
 }
 
 /**
@@ -78,19 +82,24 @@ function meeha_card_verify_url( $post ) {
  * @return int
  */
 function meeha_card_verify_parse( $code ) {
-	if ( ! preg_match( '/^([0-9a-z]{1,8})-([0-9a-z]{7})$/', strtolower( (string) $code ), $m ) ) {
-		return 0;
+	$code = strtolower( (string) $code );
+	if ( preg_match( '/^([0-9a-z]{1,8})-([0-9a-z]{7})$/', $code, $m ) ) { // the first r57 links (id-sig7)
+		$id = (int) base_convert( $m[1], 36, 10 );
+		return $id > 0 && hash_equals( meeha_card_qr_sig( $id, 7 ), $m[2] ) ? $id : 0;
 	}
-	$id = (int) base_convert( $m[1], 36, 10 );
-	return $id > 0 && hash_equals( meeha_card_qr_sig( $id ), $m[2] ) ? $id : 0;
+	if ( preg_match( '/^([0-9a-z]{1,8})([0-9a-z]{6})$/', $code, $m ) ) {
+		$id = (int) base_convert( $m[1], 36, 10 );
+		return $id > 0 && hash_equals( meeha_card_qr_sig( $id ), $m[2] ) ? $id : 0;
+	}
+	return 0;
 }
 
 add_action(
 	'init',
 	function () {
-		add_rewrite_rule( '^[vV]/([0-9A-Za-z]{1,8}-[0-9A-Za-z]{7})/?$', 'index.php?meeha_qr=$matches[1]', 'top' );
-		if ( get_option( 'meeha_qr_rewrite_v' ) !== '2' ) {
-			update_option( 'meeha_qr_rewrite_v', '2', false );
+		add_rewrite_rule( '^[vV]/([0-9A-Za-z]{7,14}|[0-9A-Za-z]{1,8}-[0-9A-Za-z]{7})/?$', 'index.php?meeha_qr=$matches[1]', 'top' );
+		if ( get_option( 'meeha_qr_rewrite_v' ) !== '3' ) {
+			update_option( 'meeha_qr_rewrite_v', '3', false );
 			update_option( 'meeha_flush_rewrites', 1, false ); // flushed on the next init (inc/core/migrate.php).
 		}
 	}

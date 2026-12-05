@@ -4406,11 +4406,15 @@
 	/* ================================================================== r57 · যাচাই QR
 	   A small QR in a corner of every card made from a news / উক্তি (data.qr = the post's signed /v/ link from
 	   meeha_card_verify_url()). Scanning it opens the news, which then shows "যাচাইকৃত ফটোকার্ড".
-	   Encoder: QR model 2, ECC level M, byte or alphanumeric mode, versions 1–10 (after Project Nayuki's MIT
+	   Encoder: QR model 2, ECC level M (or L when that gives a smaller grid), byte or alphanumeric mode, versions 1–10 (after Project Nayuki's MIT
 	   reference). The link stays in small letters (byte mode): a few phone cameras do not offer to open a link
 	   written in capitals, so the smaller alphanumeric code is not used for it. */
 	var QR = ( function () {
-		var ECC = [ 0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26 ], BLK = [ 0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5 ];
+		/* per version 1–10: error-correction codewords per block and number of blocks, for level M and level L */
+		var T = {
+			M: { ecc: [ 0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26 ], blk: [ 0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5 ], fb: 0 },
+			L: { ecc: [ 0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18 ], blk: [ 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4 ], fb: 1 }
+		}, ECC, BLK, FB;
 		var AN = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
 		function raw( v ) { var r = ( 16 * v + 128 ) * v + 64; if ( v >= 2 ) { var n = Math.floor( v / 7 ) + 2; r -= ( 25 * n - 10 ) * n - 55; if ( v >= 7 ) { r -= 36; } } return r; }
 		function dataCw( v ) { return Math.floor( raw( v ) / 8 ) - ECC[ v ] * BLK[ v ]; }
@@ -4418,7 +4422,8 @@
 		function rsDiv( d ) { var r = [], i, j, root = 1; for ( i = 0; i < d - 1; i++ ) { r.push( 0 ); } r.push( 1 ); for ( i = 0; i < d; i++ ) { for ( j = 0; j < r.length; j++ ) { r[ j ] = mul( r[ j ], root ); if ( j + 1 < r.length ) { r[ j ] ^= r[ j + 1 ]; } } root = mul( root, 2 ); } return r; }
 		function rsRem( data, div ) { var r = div.map( function () { return 0; } ); data.forEach( function ( b ) { var f = b ^ r.shift(); r.push( 0 ); div.forEach( function ( c, i ) { r[ i ] ^= mul( c, f ); } ); } ); return r; }
 		function utf8( s ) { var out = [], i, b = unescape( encodeURIComponent( s ) ); for ( i = 0; i < b.length; i++ ) { out.push( b.charCodeAt( i ) ); } return out; }
-		function encode( text ) {
+		function encode( text, level ) {
+			var t = T[ level ] || T.M; ECC = t.ecc; BLK = t.blk; FB = t.fb;
 			var alnum = /^[0-9A-Z $%*+\-./:]*$/.test( text ), bytes = alnum ? null : utf8( text ), n = alnum ? text.length : bytes.length, v, bits = [], i;
 			var push = function ( val, len ) { for ( var k = len - 1; k >= 0; k-- ) { bits.push( ( val >>> k ) & 1 ); } };
 			for ( v = 1; v <= 10; v++ ) {
@@ -4461,7 +4466,7 @@
 				} }
 			}
 			var fmt = function ( mask ) {
-				var d = mask, r = d, b, k; /* ECC level M = 0 */
+				var d = ( FB << 3 ) | mask, r = d, b, k; /* level bits: L = 1, M = 0 */
 				for ( k = 0; k < 10; k++ ) { r = ( r << 1 ) ^ ( ( r >>> 9 ) * 0x537 ); }
 				b = ( ( d << 10 ) | r ) ^ 0x5412;
 				var bit = function ( k ) { return 1 === ( ( b >>> k ) & 1 ); };
@@ -4530,32 +4535,46 @@
 	function qrMatrix( url ) {
 		url = String( url || '' );
 		var t = url; /* kept as is: some phone scanners do not open a link written in capitals */
-		if ( ! QR_CACHE[ t ] ) { try { QR_CACHE[ t ] = QR.encode( t ); } catch ( e ) { QR_CACHE[ t ] = null; } }
+		if ( ! QR_CACHE[ t ] ) {
+			/* level M (15 % repair), unless level L (7 %) needs a smaller grid: fewer, bigger dots scan better on a small
+			   plate, and a card picture has no dirt or tears to repair */
+			try { var m = QR.encode( t, 'M' ), l = QR.encode( t, 'L' ); QR_CACHE[ t ] = m && l && l.length < m.length ? l : ( m || l ); } catch ( e ) { QR_CACHE[ t ] = null; }
+		}
 		return QR_CACHE[ t ];
 	}
+	/* the plate's measures for a wanted width S (px): whole-pixel dots (sharp edges scan best), a quiet edge of at
+	   least 1.5 dots, and the "স্ক্যান করে যাচাই" line under it only when the plate is big enough to read it */
+	function qrMeasure( n, S ) {
+		var cell = Math.max( 2, Math.floor( S / ( n + 3 ) ) ), w = Math.max( S, n * cell + 3 * cell );
+		var lab = w >= 120 ? Math.round( w * 0.12 ) : 0;
+		return { cell: cell, w: w, q: ( w - n * cell ) / 2, lab: lab, h: w + lab };
+	}
 	/* the plate: white rounded square, navy dots, "স্ক্যান করে যাচাই" under them. Returns its box. */
-	function qrPlate( ctx, x, y, url, cell ) {
+	function qrPlate( ctx, x, y, url, S ) {
 		var M = qrMatrix( url );
 		if ( ! M ) { return null; }
-		var n = M.length, q = 2 * cell, qs = n * cell, lab = Math.round( cell * 4.4 ), w = qs + 2 * q, h = qs + 2 * q + lab;
+		var n = M.length, g = qrMeasure( n, S ), cell = g.cell, q = g.q, w = g.w, h = g.h, qs = n * cell;
+		var ox = Math.round( x + q ), oy = Math.round( y + q );
 		ctx.save();
-		ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 3;
-		rfill( ctx, x, y, w, h, Math.round( cell * 2.4 ), '#FFFFFF' );
+		ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = Math.max( 6, w * 0.08 ); ctx.shadowOffsetY = 2;
+		rfill( ctx, x, y, w, h, Math.round( Math.max( 6, w * 0.075 ) ), '#FFFFFF' );
 		ctx.restore();
 		ctx.save();
 		ctx.fillStyle = '#0B2746';
-		for ( var r = 0; r < n; r++ ) { for ( var c = 0; c < n; c++ ) { if ( M[ r ][ c ] ) { ctx.fillRect( x + q + c * cell, y + q + r * cell, cell, cell ); } } }
+		for ( var r = 0; r < n; r++ ) { for ( var c = 0; c < n; c++ ) { if ( M[ r ][ c ] ) { ctx.fillRect( ox + c * cell, oy + r * cell, cell, cell ); } } }
 		ctx.restore();
-		line( ctx, 'স্ক্যান করে যাচাই', { x: x + w / 2, top: y + q + qs + Math.round( cell * 0.2 ), lh: lab, size: Math.round( cell * 2.9 ), weight: 700, color: '#0B2746', align: 'center', maxW: w - 8 } );
+		if ( g.lab ) { line( ctx, 'স্ক্যান করে যাচাই', { x: x + w / 2, top: oy + qs + Math.round( q * 0.15 ), lh: g.lab, size: Math.round( g.lab * 0.62 ), weight: 700, color: '#0B2746', align: 'center', maxW: w - 8 } ); }
 		return [ x, y, w, h ];
 	}
 	/* where it goes: the right corner of the card's content area (bottom, or top when the logo sits bottom right);
 	   on a 9:16 slide inside the safe zone (the apps' bars cover about 280 px at the bottom). */
 	function qrCorner( ctx, W, CH, url, o ) {
 		o = o || {};
-		var cell = Math.max( 3, Math.round( 5 * Math.min( W / 1080, CH < 800 ? 0.8 : 1 ) ) ), M = qrMatrix( url );
+		var M = qrMatrix( url );
 		if ( ! M ) { return; }
-		var n = M.length, w = ( n + 4 ) * cell, h = w + Math.round( cell * 4.4 ), m = Math.round( 60 * W / 1080 ); /* inside the studio's 60 px safe line */
+		/* the size from settings (plate width on a 1080 card, 70–220; publisher › সেটিংস or the theme's ফটোকার্ড tab) */
+		var S0 = Math.max( 70, Math.min( 220, +( o.size || cfg().qrSize ) || 100 ) ), S = Math.round( S0 * Math.min( W / 1080, CH < 800 ? 0.8 : 1 ) );
+		var g = qrMeasure( M.length, S ), w = g.w, h = g.h, m = Math.round( 60 * W / 1080 ); /* inside the studio's 60 px safe line */
 		var top = 1920 === CH ? 230 : 0, bot = 1920 === CH ? 270 : 0, x = W - m - w;
 		var yB = CH - m - h - bot, yT = m + top;
 		/* the free right corner: bottom first (top when the logo was put bottom right), else the one that covers the
@@ -4589,7 +4608,7 @@
 			}
 			y = best[ 0 ];
 		}
-		var bb = qrPlate( ctx, x, y, url, cell );
+		var bb = qrPlate( ctx, x, y, url, S );
 		if ( bb ) { reg( ctx, 'qr', 0, bb[ 0 ], bb[ 1 ], bb[ 2 ], bb[ 3 ] ); }
 	}
 
@@ -4683,7 +4702,7 @@
 				photoCredit( ctx, opts.credit );
 				drawLayers( ctx, W, CH, layers, A.layerImgs );
 				frameBorder( ctx, W, CH, opts.border );
-				if ( data.qr && false !== opts.qr ) { qrCorner( ctx, W, CH, data.qr, { pos: opts.qrPos, logoPos: pos, frame: A.frameImg, frameH: DH } ); } /* r57 */
+				if ( data.qr && false !== opts.qr ) { qrCorner( ctx, W, CH, data.qr, { pos: opts.qrPos, size: opts.qrSize, logoPos: pos, frame: A.frameImg, frameH: DH } ); } /* r57 */
 				ctx.restore();
 				if ( topAd ) { adStrip( ctx, W, 0, A.adTopImg, adTopDesc ); }
 				if ( botAd ) { adStrip( ctx, W, H - STRIP_H, A.adImg, opts.ad ); }
