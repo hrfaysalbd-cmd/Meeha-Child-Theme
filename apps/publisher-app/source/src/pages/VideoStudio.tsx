@@ -68,6 +68,7 @@ import {
   IconPlayerSkipBack,
   IconPlus,
   IconRedo,
+  IconSparkles,
   IconTextCaption,
   IconTrash,
   IconUndo,
@@ -79,6 +80,7 @@ import MediaGallery from '../components/MediaGallery'
 import VideoLibraryPicker from '../components/videoStudio/VideoLibraryPicker'
 import { adClipFrame, loadAdClip, type AdClip } from '../lib/videoEdit/adclip'
 import StudioTimeline from '../components/videoStudio/StudioTimeline'
+import StudioLayers, { type LayerSel } from '../components/videoStudio/StudioLayers'
 import { AdsPanel, CaptionsPanel, FramePanel, IntroOutroPanel, LayoutPanel, LogoPanel, type ReframeJob, type ThumbPainter } from '../components/videoStudio/StudioPanels'
 import ToolsPanel from '../components/videoStudio/StudioTools'
 import BlurOverlay from '../components/videoStudio/BlurOverlay'
@@ -86,19 +88,23 @@ import SoundPanel, { type AuditionState } from '../components/videoStudio/Studio
 import VoicePanel from '../components/videoStudio/StudioVoice'
 import { BleepSection, TeaserSection } from '../components/videoStudio/StudioHighlights'
 import EffectsPanel from '../components/videoStudio/StudioEffects'
+import GraphicsPanel from '../components/videoStudio/StudioGraphics'
+import GraphicOverlay from '../components/videoStudio/GraphicOverlay'
 import ThumbPanel from '../components/videoStudio/StudioThumb'
 import SubtitlesSection from '../components/videoStudio/StudioSubtitles'
 import StudioViewBar, { readUi, writeUi, type StudioUi } from '../components/videoStudio/StudioViewBar'
 import StudioJump, { type JumpTarget } from '../components/videoStudio/StudioJump'
 import { announce, askNotify, notifyPermission } from '../lib/videoEdit/notify'
 
-type Tab = 'frame' | 'logo' | 'intro' | 'ads' | 'captions' | 'tools' | 'fx' | 'sound' | 'thumb' | 'layout'
+type Tab = 'frame' | 'logo' | 'intro' | 'ads' | 'captions' | 'graphics' | 'tools' | 'fx' | 'sound' | 'thumb' | 'layout'
 
 const TABS: { id: Tab; name: string; icon: (p: { className?: string }) => ReactNode }[] = [
   { id: 'frame', name: 'ফ্রেম', icon: IconLayoutRows },
   { id: 'logo', name: 'লোগো', icon: IconBadgeLogo },
   { id: 'intro', name: 'হাইলাইট/ইন্ট্রো', icon: IconMovie },
   { id: 'captions', name: 'ক্যাপশন', icon: IconTextCaption },
+  // r59: ready-made animated graphics
+  { id: 'graphics', name: 'গ্রাফিক্স', icon: IconSparkles },
   { id: 'ads', name: 'বিজ্ঞাপন', icon: IconAd },
   { id: 'tools', name: 'সম্পাদনা', icon: IconAdjustments },
   { id: 'fx', name: 'ইফেক্ট', icon: IconBolt },
@@ -238,6 +244,9 @@ export default function VideoStudio() {
   const [cornerBusy, setCornerBusy] = useState('')
   const [facePic, setFacePic] = useState<Picture | null>(null)
   const [selectedSticker, setSelectedSticker] = useState<number | null>(null)
+  const [selectedGraphic, setSelectedGraphic] = useState<number | null>(null)
+  // r59: the block picked on the layers timeline
+  const [layerSel, setLayerSel] = useState<LayerSel | null>(null)
   const [wave, setWave] = useState<Waveform | null>(null)
   const [waveJob, setWaveJob] = useState<null | { ratio: number; label: string } | { error: string }>(null)
   const [reframeJob, setReframeJob] = useState<ReframeJob>(null)
@@ -879,6 +888,22 @@ export default function VideoStudio() {
   // ---- helpers ----
   const range = loaded ? trimRange(cfg, loaded.main.duration) : { start: 0, end: 0 }
   const playheadSrc = useCallback(() => (tl ? outputToSource(tl, playerRef.current?.time ?? 0) : null), [tl])
+  // r59: picking a block on the layers timeline opens its panel and selects it there too
+  const pickLayer = useCallback((s: LayerSel | null) => {
+    setLayerSel(s)
+    if (!s) return
+    if (s.row === 'captions') setTab('captions')
+    else if (s.row === 'graphics') {
+      setTab('graphics')
+      setSelectedGraphic(s.i)
+    } else if (s.row === 'stickers') {
+      setTab('fx')
+      setSelectedSticker(s.i)
+    } else if (s.row === 'blurs') {
+      setTab('tools')
+      setSelectedBlur(s.i)
+    } else setTab('sound')
+  }, [])
   const seekToSource = (src: number) => {
     if (!tl) return
     const t = sourceToOutput(tl, src)
@@ -1878,6 +1903,7 @@ export default function VideoStudio() {
                 src={playheadSrc() ?? undefined}
               />
             )}
+            {tab === 'graphics' && selectedGraphic !== null && <GraphicOverlay canvas={canvasRef.current} cfg={cfg} L={L} index={selectedGraphic} set={set} />}
           </div>
           <div className="flex items-center gap-2 mt-3">
             <button
@@ -1904,6 +1930,19 @@ export default function VideoStudio() {
           {ui.timeline && (
           <div className="mt-3">
             <StudioTimeline tl={tl} cfg={cfg} time={pstate.time} onSeek={(t) => playerRef.current?.seek(t)} wave={wave} />
+            <StudioLayers
+              tl={tl}
+              cfg={cfg}
+              set={set}
+              time={pstate.time}
+              onSeek={(t) => playerRef.current?.seek(t)}
+              range={range}
+              playhead={playheadSrc}
+              sel={layerSel}
+              onSel={pickLayer}
+              onOpenTab={(t) => setTab(t)}
+              ar={L.video.w / Math.max(1, L.video.h)}
+            />
           </div>
           )}
           {ui.timeline && !wave && (
@@ -2010,8 +2049,10 @@ export default function VideoStudio() {
                 selectedSticker={selectedSticker}
                 onSelectSticker={setSelectedSticker}
                 onPickPip={() => setPicker({ kind: 'pip' })}
+                ar={L.video.w / Math.max(1, L.video.h)}
               />
             )}
+            {tab === 'graphics' && <GraphicsPanel cfg={cfg} set={set} range={range} playhead={playheadSrc} selected={selectedGraphic} onSelect={setSelectedGraphic} />}
             {tab === 'captions' && <CaptionsPanel cfg={cfg} set={set} range={range} playhead={playheadSrc} defaultName={loaded.video.author.name} kit={kit} onKit={setKit} />}
             {tab === 'captions' && (
               <div className="mt-5 pt-4 border-t border-neutral-100">
@@ -2232,6 +2273,9 @@ function ShortcutsDialog({ tabs, onClose }: { tabs: string[]; onClose: () => voi
     ['H … H', 'হাইলাইটের শুরু, তারপর শেষ: অংশটি ভিডিওর একেবারে শুরুতে যোগ হয়'],
     ['B … B', 'গালির শুরু, তারপর শেষ: সেখানে বিপ বাজে, কণ্ঠ নেমে যায়'],
     ['Ctrl + Z / Ctrl + Y', 'আগের অবস্থায় / আবার করুন'],
+    ['Delete', 'লেয়ার টাইমলাইনে বাছাই করা ব্লক মুছুন'],
+    ['Ctrl + D', 'বাছাই করা ব্লকের কপি (ঠিক পরে বসে)'],
+    ['[ / ]', 'বাছাই করা ব্লকের শুরু / শেষ প্লে-হেডে আনুন'],
     ['Ctrl + Enter', 'রেন্ডারের ঘর খুলুন'],
     ['Ctrl + S', 'এডিট নিজে থেকেই সেভ হয় — চাপলে শুধু জানিয়ে দেয়'],
     ['Alt + ১…৯', `প্যানেল বদলান (${tabs.slice(0, 9).map((n, i) => `${bnNumber(i + 1)} ${n}`).join(', ')})`],

@@ -143,6 +143,122 @@ export function drawSticker(ctx: Ctx, st: Sticker, d: Rect, clip: Rect, local: n
       ctx.stroke()
       break
     }
+    // ---- r59: more ready-made shapes ----
+    case 'underline': {
+      // a hand-drawn marker line under a word, slightly wavy
+      ctx.lineWidth = Math.max(lw, h * 0.22)
+      const yy = y + h * 0.6
+      ctx.beginPath()
+      const n = 24
+      for (let i = 0; i <= n * draw; i++) {
+        const px = x + (w * i) / n
+        const py = yy + Math.sin(i * 0.9) * h * 0.06
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.stroke()
+      break
+    }
+    case 'number': {
+      // a numbered marker: the label is the number ("১", "২" …)
+      const r = (Math.min(w, h) / 2) * ease.outBack(appear)
+      ctx.beginPath()
+      ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.shadowBlur = 0
+      ctx.lineWidth = Math.max(2, r * 0.12)
+      ctx.strokeStyle = '#FFFFFF'
+      ctx.stroke()
+      const txt = (st.label.trim() || '১').slice(0, 3)
+      ctx.fillStyle = st.color === '#FFFFFF' || st.color === '#FACC15' ? '#0B0F19' : '#FFFFFF'
+      ctx.font = bodyFont(800, r * (txt.length > 1 ? 0.95 : 1.25))
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(txt, cx, cy + r * 0.06)
+      ctx.restore()
+      return
+    }
+    case 'star': {
+      const R = (Math.min(w, h) / 2) * ease.outBack(appear)
+      const spin = (1 - draw) * 1.2
+      ctx.beginPath()
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 ? R * 0.45 : R
+        const a = -Math.PI / 2 + (i * Math.PI) / 5 + spin
+        const px = cx + Math.cos(a) * rr
+        const py = cy + Math.sin(a) * rr
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fill()
+      break
+    }
+    case 'bubble': {
+      // a speech bubble with its tail at the bottom left; the label goes inside
+      const k = ease.outBack(appear)
+      ctx.translate(cx, cy)
+      ctx.scale(k, k)
+      ctx.translate(-cx, -cy)
+      const bh = h * 0.78
+      ctx.beginPath()
+      ctx.roundRect(x, y, w, bh, Math.min(w, bh) * 0.22)
+      ctx.moveTo(x + w * 0.18, y + bh - 1)
+      ctx.lineTo(x + w * 0.1, y + h)
+      ctx.lineTo(x + w * 0.36, y + bh - 1)
+      ctx.closePath()
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fill()
+      ctx.shadowBlur = 0
+      ctx.lineWidth = Math.max(2, 5 * s)
+      ctx.stroke()
+      if (st.label.trim()) {
+        ctx.fillStyle = '#0B0F19'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        let px = bh * 0.34
+        ctx.font = bodyFont(800, px)
+        while (px > 10 && ctx.measureText(st.label).width > w * 0.86) {
+          px -= 2
+          ctx.font = bodyFont(800, px)
+        }
+        ctx.fillText(st.label, cx, y + bh / 2 + px * 0.06)
+      }
+      ctx.restore()
+      return
+    }
+    case 'bracket': {
+      // corner brackets that close in on the box
+      ctx.lineWidth = lw
+      const g = (1 - ease.outCubic(appear)) * Math.min(w, h) * 0.25
+      const c = Math.min(w, h) * 0.22
+      const corners: [number, number, number, number][] = [
+        [x - g, y - g, 1, 1],
+        [x + w + g, y - g, -1, 1],
+        [x - g, y + h + g, 1, -1],
+        [x + w + g, y + h + g, -1, -1],
+      ]
+      for (const [px, py, dx, dy] of corners) {
+        ctx.beginPath()
+        ctx.moveTo(px + dx * c, py)
+        ctx.lineTo(px, py)
+        ctx.lineTo(px, py + dy * c)
+        ctx.stroke()
+      }
+      break
+    }
+    case 'dashed': {
+      // marching dashes around the box
+      ctx.lineWidth = Math.max(3, lw * 0.7)
+      ctx.setLineDash([lw * 2.2, lw * 1.6])
+      ctx.lineDashOffset = -local * lw * 6
+      ctx.globalAlpha = alpha * draw
+      ctx.beginPath()
+      ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.08)
+      ctx.stroke()
+      ctx.setLineDash([])
+      break
+    }
   }
 
   if (st.label.trim()) {

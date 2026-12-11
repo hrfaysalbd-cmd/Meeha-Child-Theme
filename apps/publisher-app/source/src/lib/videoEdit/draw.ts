@@ -13,6 +13,7 @@
  * design scales to 720p/1080p and to any aspect ratio.
  */
 import { FRAMES, lookFilter, reframeAt, type BlurBox, type Caption, type EditConfig, type FrameId, type TransitionId } from './config'
+import { drawGraphicsAt } from './graphics'
 import { drawFreezeOverlay, drawSticker, drawTransition, transitionAt, transitionTimes } from './overlays'
 import { BRAND, FONT_BODY, FONT_DISPLAY, type LogoAsset } from './assets'
 import type { SfxId } from './sfxlib'
@@ -5098,6 +5099,8 @@ function drawMain(ctx: Ctx, env: DrawEnv, seg: Segment, local: number, pic: Pict
     const used = drawCaption(ctx, env, c, src - c.at, c.dur === null ? dur + 1 : dur, theme?.accent ?? BRAND.red, stacks[c.pos] ?? 0)
     stacks[c.pos] = (stacks[c.pos] ?? 0) + used
   }
+  // r59: ready-made animated graphics (not over a highlight at the front)
+  if (!seg.teaser && cfg.graphics.length) drawGraphicsAt(ctx, cfg.graphics, L.video, src)
   drawSubtitle(ctx, env, src, stacks.bc ?? 0)
   drawProgress(ctx, env, mainT)
 }
