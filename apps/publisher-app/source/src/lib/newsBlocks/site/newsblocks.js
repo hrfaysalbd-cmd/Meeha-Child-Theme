@@ -454,7 +454,7 @@
 
 	// Charts follow the width (phone turned, window resized).
 	var rt = 0;
-	if (typeof window !== 'undefined') {
+	if (typeof window !== 'undefined' && window.addEventListener) {
 		window.addEventListener('resize', function () {
 			clearTimeout(rt);
 			rt = setTimeout(function () {

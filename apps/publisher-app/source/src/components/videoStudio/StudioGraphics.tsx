@@ -83,6 +83,7 @@ export default function GraphicsPanel({
   playhead,
   selected,
   onSelect,
+  ar = 16 / 9,
 }: {
   cfg: EditConfig
   set: Setter
@@ -90,6 +91,8 @@ export default function GraphicsPanel({
   playhead: () => number | null
   selected: number | null
   onSelect: (i: number | null) => void
+  /** r61: width / height of the video area — on a tall (9:16) video graphics start wider */
+  ar?: number
 }) {
   const [hover, setHover] = useState<GraphicKind | null>(null)
   const here = () => {
@@ -101,7 +104,13 @@ export default function GraphicsPanel({
 
   function add(kind: GraphicKind) {
     const d = GRAPHICS.find((g) => g.id === kind)!
-    const g: Graphic = { kind, ...d.place, text: d.text, sub: d.sub, value: d.value, value2: d.value2, color: d.color, at: here(), dur: d.dur }
+    // r61: on a tall video the landscape sizes are too small — widen and keep inside the frame
+    let place = d.place
+    if (ar < 0.9 && kind !== 'timer' && d.place.w < 0.9) {
+      const w = Math.min(0.92, d.place.w * 1.65)
+      place = { w, x: Math.min(d.place.x, 1 - w - 0.04), y: d.place.y }
+    }
+    const g: Graphic = { kind, ...place, text: d.text, sub: d.sub, value: d.value, value2: d.value2, color: d.color, at: here(), dur: d.dur }
     set((c) => ({ ...c, graphics: [...c.graphics, g] }))
     onSelect(cfg.graphics.length)
   }
