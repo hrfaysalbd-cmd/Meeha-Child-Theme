@@ -247,6 +247,17 @@ class NROS_Videos {
 			)
 		);
 
+		// 1.38.0 (r58) — "HD পাঠাতে বলুন": a notice to the correspondent's phone
+		register_rest_route(
+			NROS_API_NS,
+			'/admin/videos/(?P<id>\d+)/hd-nudge',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'admin_hd_nudge' ),
+				'permission_callback' => array( 'NROS_Core', 'require_staff' ),
+			)
+		);
+
 		register_rest_route(
 			NROS_API_NS,
 			'/admin/videos/(?P<id>\d+)/reject',
@@ -487,6 +498,8 @@ class NROS_Videos {
 			// r46 (1.28.0): the full-quality file sent after the quick 720p one, and every footage clip
 			'hd_attachment_id'    => $media['hd_id'],
 			'hd_url'              => $media['hd_url'],
+			// 1.38.0 (r58): { state, size, received, percent, seen, seen_ago, note } while the HD is not here
+			'hd_state'            => ( ! $media['hd_id'] && $media['attachment_id'] ) ? NROS_Upload_Sessions::hd_info( (int) $media['attachment_id'] ) : null,
 			'footage'             => self::footage( $post->ID ),
 			'youtube_id'          => $media['youtube_id'],
 			'orientation'         => in_array( $orientation, self::ORIENTATIONS, true ) ? $orientation : 'portrait',
@@ -535,6 +548,8 @@ class NROS_Videos {
 				'url'    => (string) wp_get_attachment_url( $id ),
 				'hd_id'  => $hd ? $hd : null,
 				'hd_url' => $hd ? (string) wp_get_attachment_url( $hd ) : null,
+				// 1.38.0 (r58): where this clip's HD stands while it is not here yet
+				'hd_state' => $hd ? null : NROS_Upload_Sessions::hd_info( $id ),
 				'mime'   => (string) get_post_mime_type( $id ),
 				'size'   => $path && file_exists( $path ) ? (int) filesize( $path ) : 0,
 				'name'   => (string) get_the_title( $id ),
@@ -1165,6 +1180,67 @@ class NROS_Videos {
 			return $post;
 		}
 		return self::save( $request, NROS_Auth::get_user_from_request( $request ), $post, true );
+	}
+
+	/**
+	 * 1.38.0 (r58) — POST /admin/videos/{id}/hd-nudge: a high-priority notice to
+	 * the correspondent's phone ("HD ভিডিও পাঠানো বাকি"). Tapping it opens the
+	 * app, which sends the waiting HD original from where it stopped. Once per
+	 * 10 minutes per video. Answers { sent, devices } — devices is how many of
+	 * the correspondent's phones/browsers take notices (0: nobody will see it).
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function admin_hd_nudge( $request ) {
+		global $wpdb;
+		$post = self::video_or_error( $request );
+		if ( is_wp_error( $post ) ) {
+			return $post;
+		}
+		$key  = 'nros_hd_nudge_' . $post->ID;
+		$last = (int) get_transient( $key );
+		if ( $last && time() - $last < 10 * MINUTE_IN_SECONDS ) {
+			return new WP_Error(
+				'nros_slow_down',
+				'একটু আগেই বলা হয়েছে। ১০ মিনিট পর আবার বলা যাবে।',
+				array(
+					'status' => 429,
+					'wait'   => 10 * MINUTE_IN_SECONDS - ( time() - $last ),
+				)
+			);
+		}
+		$uid  = (int) $post->post_author;
+		$subs = 0;
+		if ( class_exists( 'NROS_Push' ) ) {
+			$subs = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . NROS_Push::table() . ' WHERE user_id = %d AND fails < 5', $uid ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			NROS_Push::to_users(
+				array( $uid ),
+				array(
+					'title'  => 'HD ভিডিও পাঠানো বাকি',
+					'body'   => 'ডেস্ক "' . wp_html_excerpt( $post->post_title, 60, '…' ) . '" ভিডিওর আসল মানের ফাইল চাইছে। অ্যাপ খুলে রাখুন — যেখানে থেমেছিল সেখান থেকে চলবে।',
+					'url'    => 'https://correspondent.meeha.news/app/video/' . $post->ID,
+					'tag'    => 'hd-' . $post->ID,
+					'kind'   => 'hd',
+					'urgent' => true,
+				),
+				array(
+					'topic'   => 'hd-' . $post->ID,
+					'urgency' => 'high',
+					'ttl'     => DAY_IN_SECONDS,
+				)
+			);
+		}
+		set_transient( $key, time(), 10 * MINUTE_IN_SECONDS );
+		$by = wp_get_current_user();
+		update_post_meta( $post->ID, '_nros_hd_nudged', array( 'at' => time(), 'by' => $by ? (int) $by->ID : 0 ) );
+		return new WP_REST_Response(
+			array(
+				'sent'    => $subs > 0,
+				'devices' => $subs,
+			),
+			200
+		);
 	}
 
 	/**

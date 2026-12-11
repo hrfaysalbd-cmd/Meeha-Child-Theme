@@ -1786,6 +1786,8 @@ export interface Video {
   // (the main file may be a quick 720p copy; this arrives later, in background).
   hd_attachment_id?: number | null
   hd_url?: string | null
+  // r56 (site r58, newsroom-os 1.38.0) — where the HD stands while it is not here yet
+  hd_state?: HdState | null
   // r46 — every footage clip the correspondent sent, in order (only when >1).
   footage?: VideoFootage[]
   youtube_id: string | null
@@ -1806,11 +1808,29 @@ export interface Video {
   edit?: VideoEditInfo | null
 }
 
+/**
+ * r56 (site r58) — an HD original on its way from a correspondent's phone.
+ * phone: waiting on the phone · wifi: waiting for Wi-Fi · sending: pieces arriving ·
+ * done · cancelled: removed on the phone · failed: the server refused it.
+ */
+export interface HdState {
+  state: 'phone' | 'wifi' | 'sending' | 'done' | 'cancelled' | 'failed'
+  size: number
+  received: number
+  percent: number
+  seen: string | null
+  /** seconds since the phone last said anything about it */
+  seen_ago: number | null
+  started: string | null
+  note: string
+}
+
 export interface VideoFootage {
   id: number
   url: string
   hd_id: number | null
   hd_url: string | null
+  hd_state?: HdState | null
   mime: string
   size: number
   name: string
@@ -1851,6 +1871,8 @@ export const AdminVideosApi = {
     request<Video>(`/admin/videos/${id}`, { method: 'PATCH', body: data as Record<string, unknown> }),
   reject: (id: number, reason: string) =>
     request<Video>(`/admin/videos/${id}/reject`, { method: 'POST', body: { reason } }),
+  /** r56 (site r58): a notice to the correspondent's phone to send the waiting HD now. */
+  hdNudge: (id: number) => request<{ sent: boolean; devices: number }>(`/admin/videos/${id}/hd-nudge`, { method: 'POST' }),
   remove: (id: number) => request<{ ok: true }>(`/admin/videos/${id}`, { method: 'DELETE' }),
   // Round 12 — Publisher-only, mirroring AdminPostsApi.setPayment/confirmPayment.
   setPayment: (id: number, amount: number) =>

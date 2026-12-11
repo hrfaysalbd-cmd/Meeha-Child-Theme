@@ -28,7 +28,12 @@ export default function AppShell() {
 
   // r50: HD originals left waiting when the app was closed go up again now
   useEffect(() => {
-    if (profile) void hdQueue.restore()
+    if (!profile) return
+    void hdQueue.restore()
+    // r39: the desk's "HD পাঠান" notice (web push or the Android app) — try now
+    const kick = () => hdQueue.kick()
+    window.addEventListener('nros-hd-kick', kick)
+    return () => window.removeEventListener('nros-hd-kick', kick)
   }, [profile])
 
   // Android app: a tapped notice opens its screen (also on a cold start)

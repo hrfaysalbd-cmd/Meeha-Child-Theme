@@ -10,6 +10,7 @@
  * post; the original file and the settings are kept on the post so the
  * edit can be reopened or undone (NROS_Videos `edit`).
  */
+import BrowserCheck from '../components/videoStudio/BrowserCheck'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
@@ -1654,6 +1655,8 @@ export default function VideoStudio() {
         </div>
       )}
       {keysOpen && <ShortcutsDialog tabs={TABS.filter((t) => !ui.hiddenTabs.includes(t.id)).map((t) => t.name)} onClose={() => setKeysOpen(false)} />}
+      {/* r56 (site r58): does this browser do everything the studio needs? */}
+      <BrowserCheck />
       {/* header */}
       <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
         <div className="min-w-0">

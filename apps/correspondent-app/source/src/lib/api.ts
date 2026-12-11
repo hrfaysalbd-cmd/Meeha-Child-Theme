@@ -800,6 +800,18 @@ export const MediaApi = {
   uploadVideo: (file: File, onProgress?: (p: UploadProgress) => void, opts: { signal?: AbortSignal; hdFor?: number; original?: boolean } = {}) =>
     uploadVideoFile(file, onProgress, opts.signal, opts.hdFor, opts.original),
   /**
+   * r39 (site r58): tells the desk where an HD original stands on this phone
+   * (waiting, waiting for Wi-Fi, removed, failed), so the publisher sees it
+   * even before the first byte arrives. Best effort: never throws.
+   */
+  hdStatus: async (forId: number, state: 'phone' | 'wifi' | 'cancelled' | 'failed', size: number, note?: string) => {
+    try {
+      await request<{ ok: boolean }>('/media/hd-status', { method: 'POST', body: { for: forId, state, size, ...(note ? { note: note.slice(0, 120) } : {}) } })
+    } catch {
+      // older plugin or no line: the server still learns it from the upload itself
+    }
+  },
+  /**
    * r33: a short upload-speed check (≈384 KB to the server, thrown away
    * there). Bytes a second, or null when it could not be measured.
    */

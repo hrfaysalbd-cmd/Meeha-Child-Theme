@@ -56,6 +56,7 @@ import {
 import MediaGallery from '../components/MediaGallery'
 import VideoLibraryPicker from '../components/videoStudio/VideoLibraryPicker'
 import FootageJoin from '../components/videoStudio/FootageJoin'
+import HdStatus from '../components/videoStudio/HdStatus'
 import FootagePanel from '../components/videoStudio/FootagePanel'
 import type { LibraryVideo } from '../lib/api'
 import { DeleteConfirmModal, PublishInfoCard } from '../components/PostManagement'
@@ -868,13 +869,32 @@ export default function VideoEditor() {
                     </p>
                   ) : (
                     !video.edit &&
-                    previewDims?.src === previewSrc &&
-                    previewDims.w > 0 &&
-                    Math.min(previewDims.w, previewDims.h) <= 720 &&
-                    (!video.footage?.length || video.footage.some((f) => f.id === video.video_attachment_id)) && (
-                      <p className="mt-2 inline-flex items-center gap-1 text-[11.5px] text-amber-800 bg-amber-50 border border-amber-100 rounded-full px-2.5 py-0.5" data-testid="hd-pending">
-                        HD ফাইল এখনো আসছে — এখনকার কপি ৭২০p
-                      </p>
+                    // r56 (site r58): the server knows the HD is on its way, or the file is a 720p quick copy
+                    (video.hd_state ||
+                      (previewDims?.src === previewSrc &&
+                        previewDims.w > 0 &&
+                        Math.min(previewDims.w, previewDims.h) <= 720 &&
+                        (!video.footage?.length || video.footage.some((f) => f.id === video.video_attachment_id)))) && (
+                      <HdStatus
+                        video={video}
+                        onUpdate={(fresh) =>
+                          // only the HD fields: the form keeps whatever is being typed
+                          setVideo((v) =>
+                            v && v.id === fresh.id
+                              ? {
+                                  ...v,
+                                  hd_attachment_id: fresh.hd_attachment_id,
+                                  hd_url: fresh.hd_url,
+                                  hd_state: fresh.hd_state,
+                                  footage: v.footage?.map((f) => {
+                                    const n = fresh.footage?.find((x) => x.id === f.id)
+                                    return n ? { ...f, hd_id: n.hd_id, hd_url: n.hd_url, hd_state: n.hd_state } : f
+                                  }),
+                                }
+                              : v,
+                          )
+                        }
+                      />
                     )
                   ))}
 

@@ -16,6 +16,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // r35: in-app update (download + Android's installer)
         registerPlugin(ApkInstallerPlugin.class);
+        // r39: HD originals keep going up with the screen off
+        registerPlugin(HdKeepAlivePlugin.class);
         super.onCreate(savedInstanceState);
         WebView wv = getBridge().getWebView();
         // The login's refresh cookie is set by meeha.news for the app's
