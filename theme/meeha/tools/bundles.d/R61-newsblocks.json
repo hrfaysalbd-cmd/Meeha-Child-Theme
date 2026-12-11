@@ -1,0 +1,7 @@
+{
+	"_comment": "r61 নিউজ ব্লক (inc/newsblocks): graphs, stat cards, timeline, FAQ, video, source/copyright, headline image card, key points, comparison, steps, before/after inside a news. Loaded only when the body has a block.",
+	"newsblocks": {
+		"css": [ "assets/css/newsblocks.css" ],
+		"js": [ "assets/js/newsblocks.js" ]
+	}
+}

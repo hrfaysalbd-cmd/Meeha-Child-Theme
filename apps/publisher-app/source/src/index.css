@@ -38,8 +38,19 @@ input[type=number]::-webkit-outer-spin-button {
 .prose-editor p:last-child { margin-bottom: 0; }
 .prose-editor h2 { font-size: 19px; font-weight: 700; margin: 1em 0 0.5em; color: #171717; }
 .prose-editor h3 { font-size: 16.5px; font-weight: 700; margin: 1em 0 0.4em; color: #171717; }
-.prose-editor ul, .prose-editor ol { margin: 0 0 0.75em; padding-left: 1.4em; }
-.prose-editor li { margin-bottom: 0.3em; }
+/* r61: same clear bullets/numbers as the site (Tailwind's reset hid them).
+   Only the article's own lists — never lists inside a news block. */
+.prose-editor > ul, .prose-editor > ol, .prose-editor li > ul, .prose-editor li > ol,
+.prose-editor blockquote > ul, .prose-editor blockquote > ol { margin: 0 0 0.75em; padding-left: 0; list-style: none; }
+.prose-editor > ol, .prose-editor li > ol, .prose-editor blockquote > ol { counter-reset: m-ol; }
+:is(.prose-editor > ul, .prose-editor > ol, .prose-editor li > ul, .prose-editor li > ol, .prose-editor blockquote > ul, .prose-editor blockquote > ol) > li { position: relative; margin-bottom: 0.45em; padding-left: 2.1em; }
+.prose-editor li > p { margin-bottom: 0.2em; }
+.prose-editor li > ul, .prose-editor li > ol { margin: 0.35em 0 0; }
+:is(.prose-editor > ul, .prose-editor blockquote > ul) > li::before { content: ""; position: absolute; left: .55em; top: .62em; width: .5em; height: .5em; border-radius: 50%; background: #025AB2; box-shadow: 0 0 0 .22em #D6E6F7; }
+.prose-editor li > ul > li::before { content: ""; position: absolute; left: .6em; top: .66em; width: .44em; height: .44em; border: 2px solid #025AB2; border-radius: 50%; }
+:is(.prose-editor > ol, .prose-editor li > ol, .prose-editor blockquote > ol) > li { counter-increment: m-ol; }
+:is(.prose-editor > ol, .prose-editor blockquote > ol) > li::before { content: counter(m-ol, bengali); position: absolute; left: 0; top: .1em; min-width: 1.55em; height: 1.55em; padding: 0 .2em; border-radius: 999px; background: #025AB2; color: #fff; font-weight: 700; font-size: .82em; line-height: 1.55em; text-align: center; }
+.prose-editor li > ol > li::before { content: counter(m-ol, bengali) "."; position: absolute; left: .3em; top: 0; color: #025AB2; font-weight: 700; }
 .prose-editor a { color: #b91c1c; text-decoration: underline; }
 .prose-editor img { border-radius: 10px; }
 .prose-editor p.is-editor-empty:first-child::before {
@@ -240,3 +251,12 @@ input[type=number]::-webkit-outer-spin-button {
   body { background: #fff !important; }
   .pd-print-card { break-inside: avoid; box-shadow: none !important; }
 }
+
+/* r61 নিউজ ব্লক in the editor */
+.prose-editor .nb-node { position: relative; }
+.prose-editor .nb-node__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 6px; font-size: 11.5px; color: #64748b; cursor: grab; }
+.prose-editor .nb-node__bar button { padding: 4px 10px; min-height: 32px; border-radius: 8px; background: #EEF4FB; color: #025AB2; font-weight: 600; }
+.prose-editor .nb-node .m-nb { margin-block: 0 !important; }
+.prose-editor .m-nb p, .nb-preview .m-nb p { margin: 0; }
+.prose-editor .m-nb a { color: inherit; text-decoration: none; }
+.prose-editor .m-nb-src__list a { color: #025AB2; text-decoration: underline; }

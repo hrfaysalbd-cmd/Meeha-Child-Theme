@@ -35,12 +35,16 @@ import { createPortal } from 'react-dom'
 import { MediaApi, ApiError } from '../lib/api'
 import { FigureImage } from '../lib/figureImage'
 import { InterviewEmbed, InterviewPicker } from '../lib/interviewEmbed'
+import { NewsBlock, tableRowsAtCaret } from '../lib/newsBlocks/node'
+import { nbDefaults, type NbData, type NbKind } from '../lib/newsBlocks'
+import NewsBlockDialog from './newsBlocks/NewsBlockDialog'
 import {
   BlockEscape,
   HighlightBox,
   MeehaMark,
   MeehaTable,
   cleanPastedHtml,
+  plainTextToHtml,
   insertBlockAtom,
   toBnDigits,
 } from '../lib/editorExtensions'
@@ -65,6 +69,7 @@ import {
   IconRedo,
   IconSeparator,
   IconTable,
+  IconChartBar,
   IconUndo,
   IconUnlink,
   IconX,
@@ -180,6 +185,8 @@ export default function RichEditor({
   const [info, setInfo] = useState('')
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [ivOpen, setIvOpen] = useState(false)
+  // r61 নিউজ ব্লক: null = closed; pos set = editing that block
+  const [nb, setNb] = useState<{ pos?: number; kind?: NbKind; data?: NbData; isNew?: boolean } | null>(null)
   const [insertOpen, setInsertOpen] = useState(false)
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkValue, setLinkValue] = useState('')
@@ -213,6 +220,7 @@ export default function RichEditor({
       // …new ones are <figure> + editable caption (round 9 follow-up 5).
       FigureImage,
       InterviewEmbed,
+      NewsBlock,
       HighlightBox,
       MeehaMark,
       ...MeehaTable,
@@ -253,6 +261,12 @@ export default function RichEditor({
         if (files.length && !html.replace(/<img[^>]*>/gi, '').replace(/<[^>]+>/g, '').trim()) {
           uploadRef.current(files)
           return true
+        }
+        // r61: text with no HTML (WhatsApp, Notepad, PDF): lists become real
+        // lists and blank lines make paragraphs. One plain line pastes as usual.
+        const text = event.clipboardData?.getData('text/plain') ?? ''
+        if (!html && /\n/.test(text.trim())) {
+          return _view.pasteHTML(plainTextToHtml(text))
         }
         return false
       },
@@ -487,6 +501,29 @@ export default function RichEditor({
     setLinkOpen(false)
   }
 
+  // r61: "সম্পাদনা" on a নিউজ ব্লক opens its form here.
+  useEffect(() => {
+    const st = editor ? (editor.storage as unknown as { newsBlock?: { onEdit: unknown } }).newsBlock : undefined
+    if (st) st.onEdit = (pos: number, kind: NbKind, data: NbData) => setNb({ pos, kind, data })
+  }, [editor])
+
+  /** r61: opens the নিউজ ব্লক picker; inside a table it starts a graph from that table. */
+  function openNewsBlock() {
+    if (!editor) return
+    rememberCaret()
+    const rows = tableRowsAtCaret(editor)
+    if (rows && rows.length > 1) {
+      const body = rows.slice(1).filter((r) => r.some(Boolean))
+      const d = nbDefaults('chart')
+      d.series = [rows[0][1] ?? '', rows[0][2] ?? '']
+      d.labelHead = rows[0][0] ?? ''
+      d.rows = body.map((r) => ({ l: r[0] ?? '', v: r[2] ? [r[1] ?? '', r[2]] : [r[1] ?? ''] }))
+      setNb({ kind: 'chart', data: d, isNew: true })
+      return
+    }
+    setNb({})
+  }
+
   const insertItems: InsertItem[] = [
     {
       key: 'image',
@@ -516,6 +553,7 @@ export default function RichEditor({
         setIvOpen(true)
       },
     },
+    { key: 'newsblock', label: 'গ্রাফ ও নিউজ ব্লক', icon: <IconChartBar className="w-5 h-5" />, run: () => openNewsBlock() },
     { key: 'table', label: 'টেবিল', icon: <IconTable className="w-5 h-5" />, run: () => insertTable(3, 3) },
     { key: 'quote', label: 'উদ্ধৃতি', icon: <IconQuote className="w-5 h-5" />, run: () => chain().toggleBlockquote().run() },
     { key: 'h2', label: 'শিরোনাম ২', icon: <IconH2 className="w-5 h-5" />, run: () => chain().toggleHeading({ level: 2 }).run() },
@@ -583,6 +621,9 @@ export default function RichEditor({
         testId="tb-interview"
       >
         <IconMicrophone className="w-[18px] h-[18px]" />
+      </ToolButton>
+      <ToolButton label="গ্রাফ, টাইমলাইন, FAQ, ভিডিও… (নিউজ ব্লক)" onClick={() => openNewsBlock()} testId="tb-newsblock">
+        <IconChartBar className="w-[18px] h-[18px]" />
       </ToolButton>
       <ToolButton label="উদ্ধৃতি" active={st.quote} onClick={() => chain().toggleBlockquote().run()}>
         <IconQuote className="w-[18px] h-[18px]" />
@@ -892,6 +933,28 @@ export default function RichEditor({
           document.body,
         )}
 
+      {nb && editor && (
+        <NewsBlockDialog
+          initial={nb.kind ? { kind: nb.kind, data: nb.data ?? nbDefaults(nb.kind), isNew: nb.isNew ?? nb.pos === undefined } : undefined}
+          onClose={() => {
+            setNb(null)
+            if (nb.pos === undefined) restoreCaret()
+          }}
+          onSave={(kind, data) => {
+            const at = nb.pos
+            setNb(null)
+            if (typeof at === 'number') {
+              editor.chain().focus().command(({ tr }) => {
+                tr.setNodeMarkup(at, undefined, { kind, data })
+                return true
+              }).run()
+            } else {
+              restoreCaret()
+              insertBlockAtom(editor, 'newsBlock', { kind, data })
+            }
+          }}
+        />
+      )}
       {ivOpen && editor && (
         <InterviewPicker
           onClose={() => {

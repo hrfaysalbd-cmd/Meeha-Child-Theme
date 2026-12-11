@@ -401,6 +401,23 @@ export function cleanPastedHtml(html: string): { html: string; droppedImages: nu
   while (walker.nextNode()) comments.push(walker.currentNode)
   comments.forEach((c) => c.parentNode?.removeChild(c))
 
+  // r61 (Hafiz: some pasted text came out broken): hidden text from web
+  // pages (share labels, screen-reader copies) and Word's hidden runs.
+  for (const el of Array.from(doc.body.querySelectorAll('[style], [hidden]'))) {
+    const st = (el.getAttribute('style') || '').toLowerCase()
+    if (el.hasAttribute('hidden') || /display:\s*none|visibility:\s*hidden|mso-hide:\s*all/.test(st)) el.remove()
+  }
+
+  // r61: emoji drawn as pictures (Facebook, Messenger, X) keep their emoji.
+  for (const img of Array.from(doc.body.querySelectorAll('img[alt]'))) {
+    const alt = (img.getAttribute('alt') || '').trim()
+    if (alt && [...alt].length <= 4 && /\p{Extended_Pictographic}/u.test(alt)) img.replaceWith(doc.createTextNode(alt))
+  }
+
+  // r61: Word's lists are paragraphs with fake "·" / "1." markers. They used
+  // to lose their bullets and numbers; now they become real lists.
+  wordListsToLists(doc)
+
   // Round 26: real data tables (2+ rows, 2+ columns, no table inside) are
   // kept as tables; layout tables (web pages, e-mails) are flattened.
   const dataTables = new Set<Element>()
@@ -508,12 +525,161 @@ export function cleanPastedHtml(html: string): { html: string; droppedImages: nu
     }
   }
 
-  // Word / Docs empty spacer paragraphs.
-  for (const p of Array.from(doc.body.querySelectorAll('p, h2, h3'))) {
-    if (!p.textContent?.replace(/[\s ​]/g, '')) p.remove()
+  // r61: pages that separate paragraphs with <br><br> (WordPress turns
+  // these into paragraphs too) are split into real paragraphs.
+  splitDoubleBreaks(doc)
+
+  // r61: stray <br> between blocks (Google Docs blank lines) and a <br> at
+  // the start or end of a paragraph.
+  const isBlock = (n: globalThis.Node | null) =>
+    !!n && n.nodeType === 1 && /^(P|H2|H3|UL|OL|BLOCKQUOTE|TABLE|DIV|FIGURE)$/.test((n as Element).tagName)
+  for (const br of Array.from(doc.body.querySelectorAll('br'))) {
+    const parent = br.parentElement
+    if (!parent) continue
+    const prev = br.previousSibling
+    const next = br.nextSibling
+    if (/^(BODY|DIV|LI|BLOCKQUOTE)$/.test(parent.tagName) && (isBlock(prev) || isBlock(next))) {
+      br.remove()
+      continue
+    }
+    if (/^(P|H2|H3)$/.test(parent.tagName) && (parent.firstChild === br || parent.lastChild === br)) br.remove()
   }
 
-  return { html: doc.body.innerHTML, droppedImages }
+  // Word / Docs empty spacer paragraphs, empty list items, empty lists.
+  const blank = (el: Element) => !(el.textContent || '').replace(/[\s\u00a0\u200b\ufeff]/g, '')
+  for (const p of Array.from(doc.body.querySelectorAll('p, h2, h3'))) if (blank(p)) p.remove()
+  for (const li of Array.from(doc.body.querySelectorAll('li'))) if (blank(li)) li.remove()
+  for (const list of Array.from(doc.body.querySelectorAll('ul, ol'))) if (!list.querySelector('li')) list.remove()
+
+  return { html: cleanText(doc.body.innerHTML), droppedImages }
+}
+
+/**
+ * r61: invisible characters that break Bengali on screen or in search.
+ * Keeps ZWJ/ZWNJ (U+200C/U+200D): Bengali needs them (র‍্যাব).
+ */
+export function cleanText(s: string) {
+  return s
+    .replace(/[\ufeff\u00ad\u200b\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .normalize('NFC')
+}
+
+const BLOCK_RE = /^(P|H1|H2|H3|H4|H5|H6|UL|OL|LI|BLOCKQUOTE|TABLE|DIV|FIGURE|SECTION|ARTICLE|PRE)$/
+const emptyText = (n: globalThis.Node) => n.nodeType === 3 && !(n.textContent || '').replace(/[\s\u00a0]/g, '')
+
+/** <p>a<br><br>b</p> and <div>a<br><br>b</div> → two paragraphs. */
+function splitDoubleBreaks(doc: Document) {
+  const hosts = Array.from(doc.body.querySelectorAll('p, div')).filter((el) => {
+    if (el.closest('li, table')) return false
+    if (Array.from(el.children).some((c) => BLOCK_RE.test(c.tagName))) return false
+    return /<br[^>]*>(?:\s|&nbsp;)*<br/i.test(el.innerHTML)
+  })
+  for (const host of hosts) {
+    const parts: globalThis.Node[][] = [[]]
+    const kids = Array.from(host.childNodes)
+    for (let i = 0; i < kids.length; i++) {
+      const n = kids[i]
+      if (n.nodeName === 'BR') {
+        let j = i + 1
+        while (j < kids.length && emptyText(kids[j])) j++
+        if (j < kids.length && kids[j].nodeName === 'BR') {
+          while (j < kids.length && (kids[j].nodeName === 'BR' || emptyText(kids[j]))) j++
+          parts.push([])
+          i = j - 1
+          continue
+        }
+      }
+      parts[parts.length - 1].push(n)
+    }
+    const frag = doc.createDocumentFragment()
+    for (const part of parts) {
+      if (!part.length) continue
+      const p = doc.createElement('p')
+      part.forEach((n) => p.appendChild(n))
+      frag.appendChild(p)
+    }
+    host.replaceWith(frag)
+  }
+}
+
+/** Word list paragraphs (style "mso-list:l0 level1 lfo1") → <ul>/<ol>. */
+function wordListsToLists(doc: Document) {
+  const isItem = (el: Element | null): el is Element =>
+    !!el && /mso-list:\s*l\d+\s+level\d+/i.test(el.getAttribute('style') || '')
+  const seen = new Set<Element>()
+  for (const first of Array.from(doc.body.querySelectorAll('p, h1, h2, h3, h4, h5, h6'))) {
+    if (seen.has(first) || !isItem(first)) continue
+    const run: Element[] = []
+    let cur: Element | null = first
+    while (isItem(cur)) {
+      run.push(cur)
+      seen.add(cur)
+      cur = cur.nextElementSibling
+    }
+    const stack: { level: number; list: Element }[] = []
+    for (const p of run) {
+      const level = Number(/level(\d+)/i.exec(p.getAttribute('style') || '')?.[1] || 1)
+      const ignore = Array.from(p.querySelectorAll('[style]')).find((x) => /mso-list:\s*ignore/i.test(x.getAttribute('style') || ''))
+      const marker = (ignore?.textContent || '').replace(/[\s\u00a0]/g, '')
+      const ordered = /^\(?([0-9০-৯]+|[a-zA-Z]|[ivxlcIVXLC]+|[ক-হ])[.)]$/.test(marker)
+      ignore?.remove()
+      while (stack.length && stack[stack.length - 1].level > level) stack.pop()
+      if (!stack.length || stack[stack.length - 1].level < level) {
+        const list = doc.createElement(ordered ? 'ol' : 'ul')
+        const host = stack.length ? stack[stack.length - 1].list.lastElementChild || stack[stack.length - 1].list : null
+        if (host) host.appendChild(list)
+        else p.before(list)
+        stack.push({ level, list })
+      }
+      const li = doc.createElement('li')
+      const para = doc.createElement('p')
+      while (p.firstChild) para.appendChild(p.firstChild)
+      li.appendChild(para)
+      stack[stack.length - 1].list.appendChild(li)
+      p.remove()
+    }
+  }
+}
+
+/**
+ * r61: plain text (WhatsApp, Notepad, PDF, apps that give no HTML) → HTML.
+ * Each line stays a paragraph, as before. Lines that start with "•", "-",
+ * "১.", "1)" become bullet / numbered lists.
+ */
+export function plainTextToHtml(text: string) {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  const lines = cleanText(text).replace(/\r\n?/g, '\n').split('\n')
+  const out: string[] = []
+  let list: 'ul' | 'ol' | null = null
+  const close = () => {
+    if (list) out.push(`</${list}>`)
+    list = null
+  }
+  for (const raw of lines) {
+    const line = raw.replace(/[ \t]+/g, ' ').trim()
+    if (!line) {
+      close()
+      continue
+    }
+    const b = /^[•●▪■◆►✓✔➤*–-]\s+(.+)$/.exec(line)
+    const n = /^[0-9০-৯]{1,3}[.)।]\s+(.+)$/.exec(line)
+    const kind: 'ul' | 'ol' | null = b ? 'ul' : n ? 'ol' : null
+    if (kind) {
+      if (list !== kind) {
+        close()
+        out.push(`<${kind}>`)
+        list = kind
+      }
+      out.push(`<li><p>${esc((b || n)![1])}</p></li>`)
+      continue
+    }
+    close()
+    out.push(`<p>${esc(line)}</p>`)
+  }
+  close()
+  return out.join('')
 }
 
 /** Bengali digits for counters. */
