@@ -521,6 +521,13 @@ class NROS_Core {
 		if ( class_exists( 'NROS_Ad_Insight' ) ) {
 			dbDelta( NROS_Ad_Insight::schema( $charset_collate ) );
 		}
+
+		// DB 23 (r60) — সনদ (events + one row per person, /sonod/ যাচাই).
+		if ( class_exists( 'NROS_Certificates' ) ) {
+			foreach ( NROS_Certificates::schema( $charset_collate ) as $cert_sql ) {
+				dbDelta( $cert_sql );
+			}
+		}
 	}
 
 	/**

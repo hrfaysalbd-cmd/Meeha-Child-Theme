@@ -86,7 +86,7 @@ import AdClientPick from '../components/AdClientPick'
 import { useHouseThumbs } from '../lib/photocard/houseAds'
 
 /** Designs added in theme 2.4.3: offered even when the site still runs 2.4.2. */
-const NEW_PRESETS: Partial<Record<CardType, string[]>> = { news: ['collage', 'chobi'], morning: ['surjo', 'calendar', 'cha', 'akash', 'phul', 'dinponji'] }
+const NEW_PRESETS: Partial<Record<CardType, string[]>> = { news: ['collage', 'chobi'], opinion: ['kolam', 'lalrekha', 'shobuj', 'chhobi'], morning: ['surjo', 'calendar', 'cha', 'akash', 'phul', 'dinponji'] }
 const OWN_PHOTO_TYPES: CardType[] = ['morning', 'day', 'birthday', 'condolence']
 const PHOTO_NOTE: Partial<Record<CardType, string>> = {
   day: 'ছবি ঐচ্ছিক — না দিলে দিবসের নিজস্ব নকশা বসবে।',

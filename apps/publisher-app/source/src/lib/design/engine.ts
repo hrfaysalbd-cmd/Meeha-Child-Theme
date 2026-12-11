@@ -1,0 +1,224 @@
+/**
+ * r60 — ডিজাইন স্টুডিও: templates, free layers (drag-and-drop) and the
+ * function that turns a design into an SVG page for preview and export.
+ */
+import type { Page } from '../../brand/export'
+import type { BrandAssets, OrgInfo } from '../../brand/util'
+import { F, brandLogo, brandLogoH, esc, makeCtx, palOf, qr, tb, SIZES, type DCtx, type SizeDef, type Values } from './kit'
+
+export type FieldType = 'text' | 'textarea' | 'select' | 'toggle' | 'image' | 'date' | 'number' | 'people' | 'color'
+
+export interface DField {
+  key: string
+  label: string
+  type: FieldType
+  options?: { value: string; label: string }[]
+  help?: string
+  rows?: number
+  placeholder?: string
+  /** "**…**" highlight button */
+  mark?: boolean
+  /** an image field: offer the background-removal (cut-out) button */
+  cutout?: boolean
+  half?: boolean
+  /** only shown when another field has this value */
+  when?: [string, string[]]
+}
+
+export interface Template {
+  key: string
+  cat: string
+  name: string
+  about: string
+  sizes: string[]
+  fields: DField[]
+  defaults: (org: OrgInfo) => Values
+  presets?: { label: string; values: Values }[]
+  /** colour set to start with */
+  pal?: string
+  isNew?: boolean
+  draw: (v: Values, c: DCtx) => string
+}
+
+export interface Category {
+  key: string
+  name: string
+  icon: string
+  about: string
+}
+
+export const CATEGORIES: Category[] = [
+  { key: 'thumb', name: 'থাম্বনেইল', icon: '🎬', about: 'ইউটিউব/ফেসবুক ভিডিওর কভার — বড় শিরোনাম, মুখ, তুলনা, লাইভ' },
+  { key: 'cert', name: 'সার্টিফিকেট', icon: '🏅', about: 'ডে-লং ইভেন্ট, কর্মশালা, সম্মাননা — নামের তালিকা দিলে সবারটা একসাথে, যাচাই QR-সহ' },
+  { key: 'event', name: 'ইভেন্ট ব্যানার', icon: '🎪', about: 'ফেসবুক ইভেন্ট, পোস্টার, স্টেজ, ৬×৩ ফুট ব্যানার, রোল-আপ — এক ডিজাইন সব মাপে' },
+  { key: 'eventkit', name: 'ইভেন্টের কার্ড', icon: '🎤', about: 'অতিথি পরিচিতি, কাউন্টডাউন, অনুষ্ঠানসূচি, ধন্যবাদ ও পার্টনার' },
+  { key: 'social', name: 'সোশ্যাল কভার ও ফিচার', icon: '🖼️', about: 'পেজ কভার, চ্যানেল ব্যানার, লিংক/ফিচার ইমেজ' },
+  { key: 'milestone', name: 'ফলোয়ার মাইলস্টোন', icon: '🎉', about: 'ফেসবুক, ইউটিউব, টিকটক, ইনস্টাগ্রাম… ১০ হাজার, ১ লাখ, ১০ লাখ উদযাপন' },
+  { key: 'newsroom', name: 'নিউজরুমের কার্ড', icon: '📰', about: 'একনজরে, সংখ্যায়, ঘোষণা, সংশোধনী, ফ্যাক্টচেক' },
+]
+
+// ---------------------------------------------------------------------------
+// Free layers: what the desk adds on top of a template and drags around
+// ---------------------------------------------------------------------------
+
+export type LayerKind = 'text' | 'shape' | 'image' | 'logo' | 'qr' | 'badge'
+
+export interface Layer {
+  id: string
+  kind: LayerKind
+  /** box as fractions of the page (0–1) */
+  x: number
+  y: number
+  w: number
+  h: number
+  rot?: number
+  opacity?: number
+  hidden?: boolean
+  locked?: boolean
+  /** text / badge */
+  text?: string
+  color?: string
+  color2?: string
+  weight?: number
+  font?: 'bn' | 'serif' | 'display'
+  align?: 'start' | 'middle' | 'end'
+  /** shape key (SHAPES) */
+  shape?: string
+  /** image data URL / QR text */
+  src?: string
+  flip?: boolean
+}
+
+/** Ready shapes, each in a 100 × 100 box. f = filled, s = outline. */
+export const SHAPES: Record<string, { label: string; d: string; mode: 'f' | 's' }> = {
+  arrow: { label: 'তীর', mode: 'f', d: 'M4 40h58V20l34 30-34 30V60H4z' },
+  curve: { label: 'বাঁকা তীর', mode: 's', d: 'M8 82C14 40 46 18 84 22M70 8l16 14-18 12' },
+  ring: { label: 'গোল দাগ', mode: 's', d: 'M50 6c26 0 44 18 44 42S76 92 48 92 6 74 8 48 26 4 56 8' },
+  circle: { label: 'বৃত্ত', mode: 'f', d: 'M50 2a48 48 0 1 0 0 96 48 48 0 1 0 0-96z' },
+  box: { label: 'গোল কোণের বাক্স', mode: 'f', d: 'M14 4h72a10 10 0 0 1 10 10v72a10 10 0 0 1-10 10H14A10 10 0 0 1 4 86V14A10 10 0 0 1 14 4z' },
+  burst: { label: 'বিস্ফোরণ', mode: 'f', d: 'M50 0l9 18 19-9-3 21 21 3-15 15 15 15-21 3 3 21-19-9-9 18-9-18-19 9 3-21-21-3 15-15L4 33l21-3-3-21 19 9z' },
+  star: { label: 'তারা', mode: 'f', d: 'M50 4l13 28 30 3-23 20 7 30-27-16-27 16 7-30L7 35l30-3z' },
+  ribbon: { label: 'ফিতা', mode: 'f', d: 'M0 30h14v-8h72v8h14l-8 20 8 20H86v8H14v-8H0l8-20z' },
+  bubble: { label: 'কথার বুদবুদ', mode: 'f', d: 'M12 6h76a8 8 0 0 1 8 8v50a8 8 0 0 1-8 8H42L22 94l4-22H12a8 8 0 0 1-8-8V14a8 8 0 0 1 8-8z' },
+  brush: { label: 'তুলির দাগ', mode: 'f', d: 'M2 62c20-8 60-10 96-6l-2 12c-34-4-70-2-92 6z' },
+  underline: { label: 'নিচে দাগ', mode: 's', d: 'M4 70c24-10 62-12 92-4' },
+  check: { label: 'টিক', mode: 's', d: 'M10 54l24 24 56-58' },
+  cross: { label: 'ক্রস', mode: 's', d: 'M14 14l72 72M86 14 14 86' },
+  pin: { label: 'লোকেশন', mode: 'f', d: 'M50 2a32 32 0 0 0-32 32c0 24 32 64 32 64s32-40 32-64A32 32 0 0 0 50 2zm0 18a14 14 0 1 1 0 28 14 14 0 0 1 0-28z' },
+  heart: { label: 'হৃদয়', mode: 'f', d: 'M50 90S6 62 6 32A22 22 0 0 1 50 22a22 22 0 0 1 44 10c0 30-44 58-44 58z' },
+  hex: { label: 'ষড়ভুজ', mode: 'f', d: 'M50 2l42 24v48L50 98 8 74V26z' },
+  badge: { label: 'সিল', mode: 'f', d: 'M50 0l11 9 14-3 5 13 13 5-3 14 9 11-9 11 3 14-13 5-5 13-14-3-11 9-11-9-14 3-5-13-13-5 3-14-9-11 9-11-3-14 13-5 5-13 14 3z' },
+  bolt: { label: 'বিদ্যুৎ', mode: 'f', d: 'M58 2 14 58h30l-8 40 50-60H54z' },
+  corner: { label: 'কোণের ফ্রেম', mode: 's', d: 'M4 30V4h26M70 4h26v26M96 70v26H70M30 96H4V70' },
+  chevrons: { label: 'ডাবল তীর', mode: 'f', d: 'M6 10h22l30 40-30 40H6l30-40zm40 0h22l30 40-30 40H46l30-40z' },
+  play: { label: 'প্লে বাটন', mode: 'f', d: 'M50 2a48 48 0 1 0 0 96 48 48 0 0 0 0-96zM38 28l34 22-34 22z' },
+  quote: { label: 'উদ্ধৃতিচিহ্ন', mode: 'f', d: 'M8 60c0-24 10-40 30-48l4 8c-10 6-14 14-14 22h12v34H8zm50 0c0-24 10-40 30-48l4 8c-10 6-14 14-14 22h12v34H58z' },
+}
+
+/** Ready word badges (one tap adds them as a layer). */
+export const BADGES: { text: string; color: string; color2: string }[] = [
+  { text: 'ব্রেকিং', color: '#E11D2A', color2: '#FFFFFF' },
+  { text: 'লাইভ', color: '#E11D2A', color2: '#FFFFFF' },
+  { text: 'এক্সক্লুসিভ', color: '#FFC20E', color2: '#1B1400' },
+  { text: 'নতুন', color: '#16A34A', color2: '#FFFFFF' },
+  { text: 'বিশেষ প্রতিবেদন', color: '#1546B8', color2: '#FFFFFF' },
+  { text: 'অনুসন্ধান', color: '#0B0B0E', color2: '#FFC20E' },
+  { text: 'ভিডিও', color: '#FFFFFF', color2: '#C4161C' },
+  { text: 'ফ্যাক্টচেক', color: '#7E22CE', color2: '#FFFFFF' },
+]
+
+const fontOf = (f?: string) => (f === 'serif' ? F.bnSerif : f === 'display' ? F.display : F.bn)
+
+export function layerSvg(l: Layer, c: DCtx): string {
+  if (l.hidden) return ''
+  const { W, H } = c
+  const x = l.x * W
+  const y = l.y * H
+  const w = l.w * W
+  const h = l.h * H
+  const cx = x + w / 2
+  const cy = y + h / 2
+  let body = ''
+  switch (l.kind) {
+    case 'text': {
+      body = tb(l.text || 'লেখা', x, y, w, h, { max: h, min: Math.min(h, 10 * c.s), color: l.color || '#FFFFFF', hi: l.color2 || '#FFC20E', fam: fontOf(l.font), weight: l.weight ?? 700, align: l.align ?? 'start', valign: 'middle', lh: 1.22 }).svg
+      break
+    }
+    case 'badge': {
+      const r = Math.min(h * 0.22, w * 0.2)
+      body = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${l.color || '#E11D2A'}"/>${tb(l.text || 'ব্রেকিং', x + h * 0.25, y + h * 0.1, w - h * 0.5, h * 0.8, { max: h * 0.62, min: h * 0.2, color: l.color2 || '#FFFFFF', align: 'middle', valign: 'middle', weight: 700, fam: fontOf(l.font) }).svg}`
+      break
+    }
+    case 'shape': {
+      const s = SHAPES[l.shape || 'arrow'] ?? SHAPES.arrow
+      const sx = w / 100
+      const sy = h / 100
+      const t = `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${sx.toFixed(4)} ${sy.toFixed(4)})${l.flip ? ' translate(100 0) scale(-1 1)' : ''}`
+      body =
+        s.mode === 'f'
+          ? `<path transform="${t}" d="${s.d}" fill="${l.color || '#FFC20E'}"/>`
+          : `<path transform="${t}" d="${s.d}" fill="none" stroke="${l.color || '#FFC20E'}" stroke-width="${Math.max(3, Math.min(w, h) * 0.08).toFixed(1)}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`
+      break
+    }
+    case 'image': {
+      if (l.src) body = `<image href="${esc(l.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"${l.flip ? ` transform="translate(${2 * cx} 0) scale(-1 1)"` : ''}/>`
+      break
+    }
+    case 'logo': {
+      const lw = Math.min(w, h / Math.max(0.01, brandLogoH(1)))
+      body = brandLogo(c, cx - lw / 2, cy - brandLogoH(lw) / 2, lw, l.color || '#FFFFFF')
+      break
+    }
+    case 'qr': {
+      const s = Math.min(w, h)
+      body = qr(l.src || `https://${c.org.website || 'meeha.news'}`, cx - s / 2, cy - s / 2, s, { plate: l.color2 || '#FFFFFF', color: l.color || '#0b1324', radius: s * 0.06 })
+      break
+    }
+  }
+  if (!body) return ''
+  const tr = l.rot ? ` transform="rotate(${l.rot} ${cx.toFixed(1)} ${cy.toFixed(1)})"` : ''
+  const op = l.opacity !== undefined && l.opacity < 1 ? ` opacity="${l.opacity}"` : ''
+  return `<g${tr}${op}>${body}</g>`
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
+export interface RenderInput {
+  tpl: Template
+  values: Values
+  size: string
+  pal?: string
+  layers?: Layer[]
+  org: OrgInfo
+  assets: BrandAssets
+  /** verification link (certificates) */
+  verify?: string
+  /** draw the safe-area guide (preview only) */
+  guide?: boolean
+}
+
+export function renderSvg(r: RenderInput): { svg: string; size: SizeDef } {
+  const size = SIZES[r.size] ?? SIZES[r.tpl.sizes[0]]
+  const { c, defs } = makeCtx(r.org, r.assets, palOf(r.pal || r.tpl.pal, r.org), size, r.verify)
+  let body = ''
+  try {
+    body = r.tpl.draw(r.values, c)
+  } catch (e) {
+    body = `<rect width="${size.w}" height="${size.h}" fill="#fee2e2"/><text x="20" y="60" font-size="32" fill="#991b1b">ডিজাইন আঁকা যায়নি: ${esc(e instanceof Error ? e.message : String(e))}</text>`
+  }
+  const lay = (r.layers ?? []).map((l) => layerSvg(l, c)).join('')
+  let guide = ''
+  if (r.guide && size.safe) {
+    const s = size.safe
+    guide = `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" fill="none" stroke="#22d3ee" stroke-width="${Math.max(2, size.w / 500)}" stroke-dasharray="${size.w / 100} ${size.w / 160}" opacity=".9"/>`
+  }
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size.mmW}mm" height="${size.mmH}mm" viewBox="0 0 ${size.w} ${size.h}"><defs>${defs.join('')}</defs><rect width="${size.w}" height="${size.h}" fill="#ffffff"/>${body}${lay}${guide}</svg>`
+  return { svg, size }
+}
+
+export function renderPage(r: RenderInput): Page & { dpi: number } {
+  const { svg, size } = renderSvg({ ...r, guide: false })
+  return { svg, w: size.mmW, h: size.mmH, name: size.key, dpi: size.dpi }
+}

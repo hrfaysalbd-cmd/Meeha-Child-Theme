@@ -1821,7 +1821,7 @@
 	}
 	/* 1200 × 630: the text on the right, label + author + logo on the left */
 	function opinionXLand( ctx, W, H, d, o, A, t, label ) {
-		var p = o.preset, light = 'kagoj' === p || 'potrika' === p, ink = 'moncho' === p ? C.ink : t.ink;
+		var p = o.preset, light = !! t.light || 'kagoj' === p || 'potrika' === p, ink = 'moncho' === p ? C.ink : t.ink;
 		var lx = 64, lw = 380, bx = 480, by = 70, bw = 656, bh = H - 140;
 		line( ctx, label, { x: lx, top: 64, lh: 40, size: 30, weight: 700, color: t.acc, maxW: lw } );
 		rect( ctx, lx, 112, 60, 5, t.acc );
@@ -1834,6 +1834,104 @@
 		var r = bigText( ctx, d.title, bw - 90, bh - 100, { maxLines: 5, max: 50, min: 34, lh: 1.32 },
 			{ maxLines: 11, max: 32, min: 20, lh: 1.55, weight: 600, fam: 'kagoj' === p ? 'lit' : 'sans' } );
 		drawFit( ctx, r, { x: bx + 46, y: by + 64, w: bw - 90, h: bh - 100, valign: 'middle', color: ink, hi: t.hi, hiBg: t.hiBg } );
+	}
+
+	/* ---------------------------------------------------------------- মতামত · 2.8.11 (r60): four more designs */
+	var OPY = {
+		kolam: { ink: '#2E2618', sub: '#8C6A2E', acc: '#B4532A', hi: '#B4532A', hiBg: 'rgba(180,83,42,.14)', logo: '#8C6A2E', ring: '#B4532A', light: true },
+		lalrekha: { ink: '#111827', sub: '#6B7280', acc: '#C8102E', hi: '#C8102E', logo: '#C8102E', ring: '#C8102E', light: true, box: '#FFF5F5' },
+		shobuj: { ink: '#F5EBD7', sub: '#C9B98F', acc: '#D9B55B', hi: '#E9CD7A', logo: '#D9B55B', ring: '#D9B55B' },
+		chhobi: { ink: '#FFFFFF', sub: '#BFD7F2', acc: '#FFC20E', hi: '#FFC20E', logo: '#FFFFFF', ring: '#FFC20E' }
+	};
+	function opinionY( ctx, W, H, d, o, A ) {
+		var p = o.preset, t = OPY[ p ], CH = H - ( o.ad ? STRIP_H : 0 ), label = str( d.label ) || 'মতামত', ct = ctaText( d, o ), r, b;
+		var name = str( d.author_name ), role = str( d.author_title ), hasPh = false !== d.show_photo && !! A.authorPhoto;
+		if ( 'kolam' === p ) {
+			paperBg( ctx, W, CH, '#FBF4E6' );
+		} else if ( 'lalrekha' === p ) {
+			rect( ctx, 0, 0, W, CH, '#FFFFFF' );
+		} else if ( 'shobuj' === p ) {
+			shade( ctx, 0, 0, W, CH, [ [ 0, '#12382A' ], [ 1, '#071A12' ] ] );
+		} else {
+			shade( ctx, 0, 0, W, CH, [ [ 0, '#0A3A73' ], [ 1, '#03152E' ] ] );
+		}
+		customFrame( ctx, A, W, H );
+		if ( 1200 === W ) { opinionXLand( ctx, W, H, d, o, A, t, label ); return; }
+		if ( 'kolam' === p ) {
+			/* কলামের পাতা: the writer's round photo at the top, label as a ribbon, the text with a drop rule, the pen line */
+			var D = hasPh ? 220 : 0, y0 = 70;
+			logo( ctx, 64, y0, 170, t.logo, 'left', A );
+			line( ctx, label, { x: W - 64, top: y0 + 4, lh: 44, size: 32, weight: 700, color: t.acc, align: 'right', maxW: 420 } );
+			rect( ctx, 64, y0 + 76, W - 128, 2, hexA( t.sub, 0.5 ) );
+			var ay = y0 + 110;
+			if ( D ) { circleImage( ctx, A.authorPhoto, W / 2 - D / 2, ay, D, { rings: [ [ 6, '#FFFFFF' ], [ 10, t.acc ] ], name: name, monoSize: 90 } ); }
+			var ny = ay + D + ( D ? 24 : 0 );
+			if ( name ) { line( ctx, name, { x: W / 2, top: ny, lh: 56, size: 42, min: 26, weight: 700, fam: 'serif', color: t.ink, align: 'center', maxW: W - 160 } ); ny += 56; }
+			if ( role ) { line( ctx, role, { x: W / 2, top: ny, lh: 40, size: 28, min: 20, color: t.sub, align: 'center', maxW: W - 160 } ); ny += 40; }
+			var top = ny + 40, bot = CH - ( ct ? 170 : 120 );
+			r = bigText( ctx, d.title, 880, bot - top, { maxLines: 6, max: 66, min: 42, lh: 1.34 }, { maxLines: 16, max: 50, min: 24, lh: 1.6, weight: 600, fam: 'lit' } );
+			b = drawFit( ctx, r, { x: 100, y: top, w: 880, h: bot - top, valign: 'middle', color: t.ink, align: 'center', hi: t.hi, hiBg: t.hiBg } );
+			flourish( ctx, W / 2, Math.min( b.bottom + 34, CH - 100 ), 220, t.acc );
+			if ( ! cta( ctx, ct, W / 2, CH - 120, { h: 50, size: 23, align: 'center', fill: t.acc, color: '#FFFFFF', maxW: 700 } ) ) {
+				line( ctx, watermark(), { x: W / 2, top: CH - 70, lh: 30, size: 22, color: t.sub, align: 'center' } );
+			}
+			return;
+		}
+		if ( 'lalrekha' === p ) {
+			/* লাল রেখা: a red label column on the left edge, large serif text, the author at the foot with a red rule */
+			rect( ctx, 0, 0, 120, CH, t.acc );
+			ctx.save(); ctx.translate( 60, CH / 2 ); ctx.rotate( -Math.PI / 2 );
+			line( ctx, label, { x: 0, top: -38, lh: 76, size: 58, min: 26, weight: 700, fam: 'serif', color: '#FFFFFF', align: 'center', maxW: CH - 200 } );
+			ctx.restore();
+			logo( ctx, W - 64, 60, 180, t.logo, 'right', A );
+			line( ctx, '“', { x: 170, top: 90, lh: 200, size: 240, weight: 700, fam: 'georgia', color: hexA( t.acc, 0.22 ) } );
+			var tt = 250, tb = CH - ( ct ? 300 : 250 );
+			r = bigText( ctx, d.title, W - 240, tb - tt, { maxLines: 7, max: 74, min: 44, lh: 1.3 }, { maxLines: 16, max: 54, min: 24, lh: 1.55, weight: 600, fam: 'serif' } );
+			drawFit( ctx, r, { x: 176, y: tt, w: W - 240, h: tb - tt, valign: 'middle', color: t.ink, hi: t.hi } );
+			rect( ctx, 176, CH - ( ct ? 260 : 210 ), W - 240, 4, t.acc );
+			authorRow( ctx, d, A, 176, CH - ( ct ? 230 : 180 ), 120, t.ink, t.sub, t.ring, W - 240 );
+			if ( ! cta( ctx, ct, W - 64, CH - 84, { h: 50, size: 23, align: 'right', fill: t.acc, color: '#FFFFFF', maxW: 520 } ) ) {
+				line( ctx, watermark(), { x: W - 64, top: CH - 60, lh: 30, size: 22, color: t.sub, align: 'right' } );
+			}
+			return;
+		}
+		if ( 'shobuj' === p ) {
+			/* সবুজ-সোনালি: a gold double frame, centred text, the author's photo and name at the foot */
+			ctx.strokeStyle = t.acc; ctx.lineWidth = 3; ctx.strokeRect( 40, 40, W - 80, CH - 80 ); ctx.lineWidth = 1; ctx.strokeRect( 54, 54, W - 108, CH - 108 );
+			logo( ctx, W / 2, 96, 190, t.logo, 'center', A );
+			line( ctx, '— ' + label + ' —', { x: W / 2, top: 190, lh: 40, size: 30, weight: 600, color: t.acc, align: 'center', maxW: 700 } );
+			var top2 = 260, bot2 = CH - ( ct ? 380 : 330 );
+			r = bigText( ctx, d.title, 860, bot2 - top2, { maxLines: 6, max: 72, min: 44, lh: 1.32 }, { maxLines: 16, max: 52, min: 24, lh: 1.58, weight: 600, fam: 'serif' } );
+			b = drawFit( ctx, r, { x: 110, y: top2, w: 860, h: bot2 - top2, valign: 'middle', color: t.ink, align: 'center', hi: t.hi } );
+			rect( ctx, W / 2 - 60, b.bottom + 30, 120, 4, t.acc );
+			var Dd = hasPh ? 110 : 0, fy = CH - ( ct ? 340 : 290 ) + ( hasPh ? 0 : 60 );
+			if ( Dd ) { circleImage( ctx, A.authorPhoto, W / 2 - Dd / 2, fy, Dd, { rings: [ [ 5, t.acc ] ], name: name, monoSize: 50 } ); }
+			if ( name ) { line( ctx, name, { x: W / 2, top: fy + Dd + 12, lh: 50, size: 38, min: 24, weight: 700, fam: 'serif', color: '#E9CD7A', align: 'center', maxW: 800 } ); }
+			if ( role ) { line( ctx, role, { x: W / 2, top: fy + Dd + 62, lh: 36, size: 26, min: 18, color: t.sub, align: 'center', maxW: 800 } ); }
+			if ( ct ) { cta( ctx, ct, W / 2, CH - 130, { h: 50, size: 23, align: 'center', fill: t.acc, color: '#1A1305', maxW: 700 } ); }
+			return;
+		}
+		/* ছবিতে লেখক: the writer's photo fills the top and melts into navy; the text below; name on a yellow tab */
+		var ph = Math.round( CH * 0.44 );
+		if ( hasPh ) {
+			cover( ctx, A.authorPhoto, 0, 0, W, ph, d.author_focus, 1 );
+		} else {
+			shade( ctx, 0, 0, W, ph, [ [ 0, '#0A69C6' ], [ 1, '#0A3A73' ] ] );
+			line( ctx, firstGrapheme( name ) || '“', { x: W / 2, top: ph * 0.18, lh: ph * 0.6, size: Math.round( ph * 0.55 ), weight: 700, fam: 'serif', color: 'rgba(255,255,255,.18)', align: 'center' } );
+		}
+		ctx.fillStyle = cssLinear( ctx, 180, 0, ph * 0.45, W, ph * 0.55 + 2, [ [ 0, 'rgba(10,58,115,0)' ], [ 1, '#0A3A73' ] ] ); ctx.fillRect( 0, ph * 0.45, W, ph * 0.55 + 2 );
+		logo( ctx, 64, 56, 170, '#FFFFFF', 'left', A );
+		ukPill( ctx, label, W - 64, 50, 'right', { fill: t.acc, color: '#1B1400' } );
+		var ny2 = ph - 110;
+		if ( name ) { line( ctx, name, { x: 64, top: ny2, lh: 64, size: 50, min: 28, weight: 700, fam: 'serif', color: '#FFFFFF', maxW: W - 128 } ); }
+		if ( role ) { line( ctx, role, { x: 64, top: ny2 + 64, lh: 40, size: 28, min: 20, color: t.acc, maxW: W - 128 } ); }
+		var top3 = ph + 60, bot3 = CH - ( ct ? 160 : 110 );
+		rect( ctx, 64, top3 - 20, 8, bot3 - top3 + 10, t.acc );
+		r = bigText( ctx, d.title, W - 180, bot3 - top3, { maxLines: 6, max: 66, min: 40, lh: 1.32 }, { maxLines: 16, max: 50, min: 24, lh: 1.55, weight: 600, fam: 'sans' } );
+		drawFit( ctx, r, { x: 100, y: top3, w: W - 180, h: bot3 - top3, valign: 'middle', color: t.ink, hi: t.hi } );
+		if ( ! cta( ctx, ct, W - 64, CH - 110, { h: 50, size: 23, align: 'right', fill: '#FFFFFF', color: '#0A3A73', maxW: 600 } ) ) {
+			line( ctx, watermark(), { x: W - 64, top: CH - 64, lh: 30, size: 22, color: t.sub, align: 'right' } );
+		}
 	}
 
 	/* ---------------------------------------------------------------- সাহিত্য */
@@ -3032,7 +3130,7 @@
 	}
 
 	var XDRAW = {
-		opinion: { kagoj: opinionX, potrika: opinionX, moncho: opinionX, uddhriti: opinionX },
+		opinion: { kagoj: opinionX, potrika: opinionX, moncho: opinionX, uddhriti: opinionX, kolam: opinionY, lalrekha: opinionY, shobuj: opinionY, chhobi: opinionY },
 		literature: { diary: literatureX, split: literatureX, kalo: literatureX },
 		category: { rongpata: categoryX, kona: categoryX, chhapa: categoryX },
 		feature: { dheu: function ( ctx, W, H, d, o, A ) {
@@ -3719,6 +3817,132 @@
 		ukSite( ctx, W / 2, CH - 64, 'rgba(255,255,255,.85)', 'center' );
 	}
 
+	/* ================================================================== 2.8.11 · r60 — six more উক্তি designs */
+	/* 25 · খবরের পর্দা — the photo fills the top like a TV frame, a red "উক্তি" tab, the quote on a dark band,
+	   the name on a yellow strip (a lower third) */
+	function ukPanel( ctx, W, CH, R, P, o, A ) {
+		var ph = Math.round( CH * ( ukLong( R ) ? 0.36 : 0.46 ) );
+		rect( ctx, 0, 0, W, CH, P.deep );
+		ctx.save(); ctx.beginPath(); ctx.rect( 0, 0, W, ph ); ctx.clip(); ukImg( ctx, R, P, 0, 0, W, ph ); ctx.restore();
+		ctx.fillStyle = cssLinear( ctx, 180, 0, ph - 220, W, 220, [ [ 0, hexA( P.deep, 0 ) ], [ 1, P.deep ] ] ); ctx.fillRect( 0, ph - 220, W, 220 );
+		logo( ctx, W - 56, 44, 160, '#FFFFFF', 'right', A );
+		var whoH = ukWhoH( R ), nameTop = ph - 30, hi = { hi: P.acc };
+		rect( ctx, 0, nameTop, W * 0.86, 84, P.acc ); rect( ctx, 0, nameTop, 18, 84, '#E5252A' );
+		if ( R.name ) { line( ctx, R.name, { x: 56, top: nameTop + 12, lh: 60, size: 44, min: 26, weight: 700, fam: 'serif', color: P.accInk, maxW: W * 0.86 - 90 } ); }
+		var y = nameTop + 84;
+		if ( R.role ) { rect( ctx, 0, y, W * 0.7, 50, 'rgba(0,0,0,.55)' ); line( ctx, R.role, { x: 56, top: y + 8, lh: 34, size: 26, min: 18, color: '#FFFFFF', maxW: W * 0.7 - 90 } ); y += 50; }
+		ukPill( ctx, R.tag, 56, 40, 'left', { fill: '#E5252A', color: '#FFFFFF' } );
+		var top = y + 50, bot = CH - 110 - ( R.src ? 40 : 0 );
+		ukMarks66( ctx, 56, top - 4, 44, P.acc );
+		ukText( ctx, R, { x: 160, y: top, w: W - 216, h: bot - top }, { ink: '#FFFFFF', hi: hi.hi, max: 64, min: 26 } );
+		if ( R.src ) { line( ctx, R.src, { x: 160, top: CH - 140, lh: 32, size: 22, color: P.tint, maxW: W - 220 } ); }
+		rect( ctx, 0, CH - 76, W, 2, hexA( '#FFFFFF', 0.18 ) );
+		ukSite( ctx, 56, CH - 58, P.tint, 'left' );
+		void whoH;
+	}
+
+	/* 26 · তুলির টান — light page, a painted blob behind a round photo at the top-left, the quote large,
+	   a brush-stroke underline under the name */
+	function ukBrush( ctx, W, CH, R, P, o, A ) {
+		var bg = mixHex( P.tint, '#FFFFFF', 0.8 ), hi = nHi( P, true, o ), D = R.img ? 300 : 0, rnd = ukRand( 77 );
+		rect( ctx, 0, 0, W, CH, bg );
+		ctx.fillStyle = hexA( P.acc, 0.9 ); ctx.beginPath();
+		for ( var i = 0; i <= 24; i++ ) {
+			var a = ( i / 24 ) * Math.PI * 2, rr = ( D ? D * 0.62 : 120 ) * ( 0.9 + rnd() * 0.18 );
+			var px = 96 + ( D ? D / 2 : 120 ) + Math.cos( a ) * rr * 1.08, py = 150 + ( D ? D / 2 : 90 ) + Math.sin( a ) * rr;
+			if ( 0 === i ) { ctx.moveTo( px, py ); } else { ctx.lineTo( px, py ); }
+		}
+		ctx.closePath(); ctx.fill();
+		if ( D ) { ukCircle( ctx, R, P, 96, 150, D, [ [ 8, '#FFFFFF' ] ] ); } else { ukMarks66( ctx, 120, 150, 90, P.deep ); }
+		logo( ctx, W - 60, 56, 160, P.b, 'right', A );
+		ukPill( ctx, R.tag, W - 60, 130, 'right', { fill: P.b, color: '#FFFFFF' } );
+		var top = 150 + ( D || 180 ) + 70, whoH = ukWhoH( R ), wTop = CH - 90 - whoH;
+		ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wTop - 50 - top }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 72, min: 26 } );
+		var end = ukWho( ctx, R, 64, wTop, W - 128, { name: P.deep, role: UKM }, 'left' );
+		ctx.strokeStyle = P.acc; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo( 66, wTop - 26 ); ctx.quadraticCurveTo( 140, wTop - 34, 220, wTop - 22 ); ctx.stroke(); ctx.lineCap = 'butt';
+		ukSite( ctx, W - 60, CH - 60, UKM, 'right' );
+		void end;
+	}
+
+	/* 27 · নোটবুকের পাতা — a squared notebook page, the photo taped on at a slight tilt, the quote in a hand of ink */
+	function ukNote( ctx, W, CH, R, P, o, A ) {
+		var hi = nHi( P, true, o );
+		rect( ctx, 0, 0, W, CH, '#FFFEF8' );
+		for ( var x = 0; x < W; x += 40 ) { rect( ctx, x, 0, 1, CH, 'rgba(37,99,235,.08)' ); }
+		for ( var y = 0; y < CH; y += 40 ) { rect( ctx, 0, y, W, 1, 'rgba(37,99,235,.08)' ); }
+		rect( ctx, 96, 0, 3, CH, 'rgba(229,37,42,.35)' );
+		var pw = R.img ? 340 : 0, ph = Math.round( pw * 1.18 );
+		if ( pw ) {
+			ctx.save(); ctx.translate( W - 90 - pw / 2, 90 + ph / 2 ); ctx.rotate( 0.05 );
+			ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8; rect( ctx, -pw / 2 - 16, -ph / 2 - 16, pw + 32, ph + 70, '#FFFFFF' ); ctx.shadowColor = 'transparent';
+			ctx.save(); ctx.beginPath(); ctx.rect( -pw / 2, -ph / 2, pw, ph ); ctx.clip(); ukImg( ctx, R, P, -pw / 2, -ph / 2, pw, ph ); ctx.restore();
+			ctx.rotate( -0.12 ); rect( ctx, -70, -ph / 2 - 36, 140, 40, 'rgba(255,214,90,.75)' );
+			ctx.restore();
+		}
+		logo( ctx, 130, 60, 160, P.b, 'left', A );
+		ukPill( ctx, R.tag, 130, 140, 'left', { fill: P.acc, color: P.accInk } );
+		var top = pw ? 90 + ph + 110 : 260, whoH = ukDashH( R ), wTop = CH - 100 - whoH;
+		if ( ! pw ) { ukMarks66( ctx, 130, 200, 70, P.b ); }
+		ukText( ctx, R, { x: 130, y: top, w: W - 200, h: wTop - 40 - top }, { ink: '#1E2A44', hi: hi.hi, hiBg: hi.hiBg, max: 66, min: 26, fam: 'lit', weight: 400 } );
+		ukDash( ctx, R, 130, wTop, W - 200, P.deep, UKM );
+		ukSite( ctx, W - 60, CH - 60, UKM, 'right' );
+	}
+
+	/* 28 · বড় হরফ — a solid colour page, the quote as giant type (no photo needed); a small round photo with the name at the foot */
+	function ukBold( ctx, W, CH, R, P, o, A ) {
+		var bg = P.acc, ink = P.accInk, dark = lum( bg ) < 0.33;
+		rect( ctx, 0, 0, W, CH, bg );
+		line( ctx, '“', { x: W - 30, top: -60, lh: 520, size: 620, weight: 700, fam: 'georgia', color: hexA( dark ? '#FFFFFF' : '#000000', 0.08 ), align: 'right' } );
+		logo( ctx, 64, 60, 160, dark ? '#FFFFFF' : P.deep, 'left', A );
+		ukPill( ctx, R.tag, W - 64, 56, 'right', { fill: P.deep, color: '#FFFFFF' } );
+		var D = R.img ? 150 : 0, whoH = Math.max( D, ukWhoH( R ) ), wTop = CH - 80 - whoH, top = 190;
+		ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wTop - 60 - top }, { ink: ink, hi: dark ? '#FFFFFF' : P.deep, max: 96, min: 30, fam: 'sans', weight: 700, lh: 1.25 } );
+		rect( ctx, 64, wTop - 30, W - 128, 4, hexA( dark ? '#FFFFFF' : '#000000', 0.25 ) );
+		if ( D ) { ukCircle( ctx, R, P, 64, wTop, D, [ [ 6, dark ? '#FFFFFF' : P.deep ] ] ); }
+		ukWho( ctx, R, 64 + ( D ? D + 30 : 0 ), wTop + Math.max( 0, ( D - ukWhoH( R ) ) / 2 ), W - 128 - D - 220, { name: ink, role: hexA( ink, 0.8 ) }, 'left' );
+		ukSite( ctx, W - 64, CH - 64, hexA( ink, 0.8 ), 'right' );
+	}
+
+	/* 29 · উল্লম্ব নামফলক — the photo on the right side, full height; a dark column on the left with the
+	   speaker's name running up the edge */
+	function ukVert( ctx, W, CH, R, P, o, A ) {
+		var pw = Math.round( W * 0.44 ), px = W - pw;
+		nGrad( ctx, P, 0, 0, W, CH, 160 );
+		ctx.save(); ctx.beginPath(); ctx.rect( px, 0, pw, CH ); ctx.clip(); ukImg( ctx, R, P, px, 0, pw, CH ); ctx.restore();
+		ctx.fillStyle = cssLinear( ctx, 90, px, 0, 160, CH, [ [ 0, P.deep ], [ 1, hexA( P.deep, 0 ) ] ] ); ctx.fillRect( px, 0, 160, CH );
+		rect( ctx, 0, 0, 92, CH, P.acc );
+		if ( R.name ) {
+			ctx.save(); ctx.translate( 46, CH - 60 ); ctx.rotate( -Math.PI / 2 );
+			line( ctx, R.name, { x: 0, top: -30, lh: 60, size: 44, min: 24, weight: 700, fam: 'serif', color: P.accInk, maxW: CH - 300 } );
+			ctx.restore();
+		}
+		logo( ctx, 140, 60, 160, '#FFFFFF', 'left', A );
+		ukPill( ctx, R.tag, 140, 140, 'left', { fill: hexA( '#FFFFFF', 0.14 ), color: '#FFFFFF' } );
+		ukMarks66( ctx, 140, 230, 64, P.acc );
+		var whoH = ukWhoH( R ), wTop = CH - 90 - whoH, top = 340;
+		ukText( ctx, R, { x: 140, y: top, w: px - 140 + 40, h: wTop - 40 - top }, { ink: '#FFFFFF', hi: P.acc, max: 62, min: 24 } );
+		ukWho( ctx, R, 140, wTop, px - 140, { name: P.acc, role: P.tint }, 'left' );
+		ukSite( ctx, W - 40, CH - 56, '#FFFFFF', 'right' );
+	}
+
+	/* 30 · ঢেউ ও ছবি — the photo on top with a wavy lower edge, a white page under it with the quote */
+	function ukWave( ctx, W, CH, R, P, o, A ) {
+		var ph = Math.round( CH * ( ukLong( R ) ? 0.38 : 0.5 ) ), hi = nHi( P, true, o );
+		rect( ctx, 0, 0, W, CH, '#FFFFFF' );
+		var wave = function ( dy ) { ctx.beginPath(); ctx.moveTo( 0, 0 ); ctx.lineTo( W, 0 ); ctx.lineTo( W, ph - 60 + dy ); ctx.bezierCurveTo( W * 0.72, ph + 60 + dy, W * 0.36, ph - 130 + dy, 0, ph - 10 + dy ); ctx.closePath(); };
+		ctx.fillStyle = P.acc; wave( 22 ); ctx.fill();
+		ctx.fillStyle = P.b; wave( 10 ); ctx.fill();
+		ctx.save(); wave( 0 ); ctx.clip(); ukImg( ctx, R, P, 0, 0, W, ph + 70 ); ctx.restore();
+		logo( ctx, 56, 44, 160, '#FFFFFF', 'left', A );
+		ukPill( ctx, R.tag, W - 56, 40, 'right', { fill: P.acc, color: P.accInk } );
+		ukBadge( ctx, W - 130, ph + 10, 56, P.b, '#FFFFFF' );
+		var top = ph + 90, whoH = ukWhoH( R ), wTop = CH - 90 - whoH;
+		ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wTop - 40 - top }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 66, min: 24 } );
+		rect( ctx, 64, wTop - 18, 70, 5, P.acc );
+		ukWho( ctx, R, 64, wTop, W - 128 - 220, { name: P.deep, role: UKM }, 'left' );
+		ukSite( ctx, W - 64, CH - 60, UKM, 'right' );
+	}
+
 	/* লিংক (1200 × 630): one shared layout, the photo cut the design's way (circle or panel), light/dark/gold */
 	function ukLand( ctx, W, CH, R, P, o, A, spec ) {
 		var tone = spec.tone, gold = 'gold' === tone, light = 'light' === tone;
@@ -3772,7 +3996,14 @@
 		ukstage:    [ ukStage, 'মঞ্চে বক্তা', { shape: 'side', tone: 'light', cap: 2, photo: 'need', wants: 'tall', isNew: true } ],
 		ukface:     [ ukFace, 'মুখোমুখি দুজন', { shape: 'side', tone: 'dark', cap: 2, photo: 'need', wants: 'tall', two: true, isNew: true } ],
 		ukmelt:     [ ukMelt, 'ছবি থেকে সাদা পাতা', { shape: 'side', tone: 'light', cap: 2, photo: 'need', wants: 'tall', isNew: true } ],
-		ukribbon:   [ ukRibbon, 'ফিতা ও গোল ছবি', { shape: 'circle', tone: 'light', cap: 2, photo: 'opt', wants: 'any', isNew: true } ]
+		ukribbon:   [ ukRibbon, 'ফিতা ও গোল ছবি', { shape: 'circle', tone: 'light', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		/* 2.8.11 (r60) */
+		ukpanel:    [ ukPanel, 'খবরের পর্দা ও নামফলক', { shape: 'top', tone: 'dark', cap: 2, photo: 'need', wants: 'wide', isNew: true } ],
+		ukbrush:    [ ukBrush, 'তুলির টান', { shape: 'circle', tone: 'light', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		uknote:     [ ukNote, 'নোটবুকের পাতা', { shape: 'top', tone: 'light', cap: 2, photo: 'opt', wants: 'tall', isNew: true } ],
+		ukbold:     [ ukBold, 'বড় হরফ', { shape: 'circle', tone: 'light', cap: 1, photo: 'opt', wants: 'any', isNew: true } ],
+		ukvert:     [ ukVert, 'উল্লম্ব নামফলক', { shape: 'side', tone: 'dark', cap: 2, photo: 'need', wants: 'tall', isNew: true } ],
+		ukwave:     [ ukWave, 'ঢেউ ও ছবি', { shape: 'top', tone: 'light', cap: 2, photo: 'need', wants: 'any', isNew: true } ]
 	};
 	function ukDraw( id, ctx, W, H, d, o, A ) {
 		var CH = H - ( o.ad ? STRIP_H : 0 ), R = ukRoles( d, A ), P = ukPal( d, o ), spec = UK[ id ];
@@ -3784,7 +4015,7 @@
 	var templates = {
 		morning:    { label: 'শুভ সকাল', ad: true, photo: true, presets: { bhor: 'মিহা ভোর', nilpar: 'নীল পাড়', side: 'পার্শ্ব-ফিতা' },
 			fields: [ 'title', 'caption', 'credit', 'image', 'focus', 'zoom', 'dates{weekday,gregorian,bangla,hijri}' ], draw: morning },
-		opinion:    { label: 'মতামত', ad: true, photo: false, presets: { blue: 'মিহা নীল', navy: 'রাতের নীল', paper: 'সাদা কাগজ', kagoj: 'কাগজের পাতা', potrika: 'খবরের কাগজ', moncho: 'নীল মঞ্চ', uddhriti: 'বড় উদ্ধৃতি' },
+		opinion:    { label: 'মতামত', ad: true, photo: false, presets: { blue: 'মিহা নীল', navy: 'রাতের নীল', paper: 'সাদা কাগজ', kagoj: 'কাগজের পাতা', potrika: 'খবরের কাগজ', moncho: 'নীল মঞ্চ', uddhriti: 'বড় উদ্ধৃতি', kolam: 'কলামের পাতা', lalrekha: 'লাল রেখা', shobuj: 'সবুজ-সোনালি', chhobi: 'ছবিতে লেখক' },
 			fields: [ 'title', 'author_name', 'author_title', 'author_photo', 'show_photo', 'label' ], draw: opinion },
 		feature:    { label: 'ফিচার', ad: true, photo: true, presets: { shade: 'ছায়া', vf2: 'দুই কোণ', band: 'নীল পাটাতন', dheu: 'মিহা ঢেউ' },
 			fields: [ 'kicker', 'title', 'image', 'focus', 'zoom', 'byline' ], draw: function ( c, W, H, d, o, A ) { feature( c, W, H, d, o, A, false ); } },
