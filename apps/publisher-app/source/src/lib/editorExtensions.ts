@@ -611,9 +611,11 @@ function wordListsToLists(doc: Document) {
   const seen = new Set<Element>()
   for (const first of Array.from(doc.body.querySelectorAll('p, h1, h2, h3, h4, h5, h6'))) {
     if (seen.has(first) || !isItem(first)) continue
+    // One run = one Word list (same "l0" id); a new id starts a new list.
+    const listId = (el: Element) => /mso-list:\s*(l\d+)/i.exec(el.getAttribute('style') || '')?.[1] ?? ''
     const run: Element[] = []
     let cur: Element | null = first
-    while (isItem(cur)) {
+    while (isItem(cur) && listId(cur) === listId(first)) {
       run.push(cur)
       seen.add(cur)
       cur = cur.nextElementSibling

@@ -71,7 +71,7 @@ export function nbDefaults(kind: NbKind): NbData {
     case 'stats':
       return { title: '', items: [{ v: '', l: '', n: '' }, { v: '', l: '', n: '' }, { v: '', l: '', n: '' }] }
     case 'timeline':
-      return { title: 'ঘটনাক্রম', items: [{ d: '', t: '', x: '' }, { d: '', t: '', x: '' }] }
+      return { title: '', items: [{ d: '', t: '', x: '' }, { d: '', t: '', x: '' }] }
     case 'faq':
       return { title: 'যা জানা দরকার', items: [{ q: '', a: '' }, { q: '', a: '' }] }
     case 'video':

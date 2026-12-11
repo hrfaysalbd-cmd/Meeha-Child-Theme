@@ -55,8 +55,8 @@ function Rows({
     <div className="mb-3">
       <div className="space-y-2">
         {value.map((r, i) => (
-          <div key={i} className="rounded-xl border border-neutral-200 bg-neutral-50/60 p-2" data-testid="nb-row">
-            <div className="flex flex-wrap gap-2">
+          <div key={i} className="flex gap-1.5 rounded-xl border border-neutral-200 bg-neutral-50/60 p-2" data-testid="nb-row">
+            <div className="flex flex-wrap gap-2 flex-1 min-w-0">
               {fields.map((f) =>
                 f.area ? (
                   <textarea key={f.key} className={`${area} basis-full`} placeholder={f.ph ?? f.label} aria-label={f.label} value={r[f.key] ?? ''} onChange={(e) => set(i, f.key, e.target.value)} />
@@ -65,10 +65,10 @@ function Rows({
                 ),
               )}
             </div>
-            <div className="flex justify-end gap-1 mt-1.5 text-[12px]">
-              <button type="button" className="px-2 py-1 rounded-md hover:bg-white text-neutral-500 min-h-[32px]" onClick={() => move(i, -1)} aria-label="ওপরে">↑</button>
-              <button type="button" className="px-2 py-1 rounded-md hover:bg-white text-neutral-500 min-h-[32px]" onClick={() => move(i, 1)} aria-label="নিচে">↓</button>
-              <button type="button" className="px-2 py-1 rounded-md hover:bg-red-50 text-red-600 min-h-[32px]" onClick={() => onChange(value.filter((_, j) => j !== i))}>সরান</button>
+            <div className="flex flex-col shrink-0 text-[13px] -my-0.5">
+              <button type="button" className="w-8 h-8 rounded-md hover:bg-white text-neutral-500" onClick={() => move(i, -1)} aria-label="ওপরে" title="ওপরে">↑</button>
+              <button type="button" className="w-8 h-8 rounded-md hover:bg-white text-neutral-500" onClick={() => move(i, 1)} aria-label="নিচে" title="নিচে">↓</button>
+              <button type="button" className="w-8 h-8 rounded-md hover:bg-red-50 text-red-600" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="সরান" title="সরান">✕</button>
             </div>
           </div>
         ))}
@@ -563,7 +563,7 @@ export default function NewsBlockDialog({
               <div className={`${tab === 'view' ? 'block' : 'hidden'} lg:block h-full overflow-y-auto p-4 bg-neutral-50 lg:border-l border-neutral-100`}>
                 <p className="text-[11.5px] text-neutral-500 mb-2">সাইটে ঠিক এভাবে দেখাবে</p>
                 <div className="bg-white rounded-xl p-3 max-w-[680px]" data-testid="nb-preview">
-                  <NbPreview kind={kind} data={data} />
+                  <NbPreview key={tab} kind={kind} data={data} />
                 </div>
               </div>
             </div>
