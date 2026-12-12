@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   ApiError,
@@ -24,6 +24,7 @@ import CategoryPicker from '../components/CategoryPicker'
 import { rememberCategory } from '../lib/categoryTree'
 import WriteModeSwitch from '../components/WriteModeSwitch'
 import FootageExtras from '../components/FootageExtras'
+import { hdQueue } from '../lib/clipPipeline'
 import {
   IconBrandYoutube,
   IconCamera,
@@ -67,6 +68,47 @@ interface UploadState {
   note?: string
   /** r35: connecting / retrying / saving — shown instead of a silent 0% */
   status?: string
+  /** r40: bytes per second over the last few seconds of sending */
+  rate?: number
+}
+
+/** r40 (Hafiz): how fast it goes and how long is left, e.g. "২.৪ Mbps · প্রায় ১ মিনিট বাকি". */
+function speedLine(u: UploadState) {
+  if (!u.rate || u.rate < 512) return ''
+  const mbps = (u.rate * 8) / 1e6
+  const left = Math.max(0, (u.total - u.loaded) / u.rate)
+  const eta = left < 60 ? `প্রায় ${bnNumber(Math.max(1, Math.ceil(left / 5) * 5))} সেকেন্ড বাকি` : `প্রায় ${bnNumber(Math.ceil(left / 60))} মিনিট বাকি`
+  return `${bnNumber(mbps < 10 ? mbps.toFixed(1) : Math.round(mbps))} Mbps · ${eta}`
+}
+
+/** r40: the HD original of this clip, going up after the quick copy. */
+function HdLine({ forId }: { forId: number | null }) {
+  const jobs = useSyncExternalStore(hdQueue.subscribe, hdQueue.list)
+  const j = forId ? jobs.find((x) => x.forId === forId) : undefined
+  if (!j) return null
+  const text =
+    j.state === 'sending'
+      ? `HD (আসল মান) পাঠানো হচ্ছে ${bnNumber(j.percent)}%`
+      : j.state === 'done'
+        ? 'HD (আসল মান) পৌঁছেছে ✓'
+        : j.state === 'paused'
+          ? 'HD অপেক্ষায় — Wi-Fi পেলে যাবে'
+          : j.state === 'error'
+            ? j.final
+              ? `HD পাঠানো যায়নি${j.error ? ` — ${j.error}` : ''}`
+              : 'HD — লাইন দুর্বল, নিজে থেকে আবার চেষ্টা হবে'
+            : 'HD অপেক্ষায় — একটু পরেই শুরু হবে'
+  return (
+    <div className="rounded-lg bg-emerald-50 border border-emerald-100 px-2.5 py-2" data-testid="hd-line">
+      <p className={`text-[12px] font-medium ${j.state === 'error' ? 'text-amber-700' : 'text-emerald-700'}`}>{text}</p>
+      {j.state !== 'done' && (
+        <div className="mt-1.5 h-1.5 rounded-full bg-emerald-100 overflow-hidden">
+          <div className={`h-full rounded-full bg-emerald-500 transition-[width] duration-300 ${j.state === 'sending' ? '' : 'opacity-40'}`} style={{ width: `${Math.max(2, j.percent)}%` }} />
+        </div>
+      )}
+      {j.state !== 'done' && <p className="text-[11px] text-emerald-800/70 mt-1">৭২০p কপি পৌঁছে গেছে — জমা দিতে পারেন। HD পেছনে নিজে থেকে যাবে, অ্যাপ বন্ধ করবেন না।</p>}
+    </div>
+  )
 }
 
 /** r33: keep the screen on while a long shrink/upload runs (where allowed). */
@@ -184,6 +226,8 @@ export default function VideoEditor() {
 
   const ytId = youtubeIdFrom(youtubeUrl)
   const uploading = upload?.state === 'uploading'
+  // r40 (Hafiz): "রিভিউয়ের জন্য জমা দিন" stays grey until at least the quick 720p copy has arrived
+  const waitVideo = source === 'upload' && (uploading || !attachmentId)
   const isLocked = video?.status === 'publish' || video?.status === 'future'
   const isPending = video?.status === 'pending'
 
@@ -302,6 +346,17 @@ export default function VideoEditor() {
     const live = () => abortRef.current === ctrl
     const serverMax = maxBytes ?? 0
     setUpload({ state: 'uploading', phase: 'check', name: file.name, loaded: 0, total: file.size, percent: 0 })
+    // r40: recent (time, bytes) samples → speed and time left
+    const samples: { t: number; b: number; total: number }[] = []
+    const rateOf = (b: number, total: number) => {
+      const now = performance.now()
+      if (samples.length && samples[samples.length - 1].total !== total) samples.length = 0
+      samples.push({ t: now, b, total })
+      while (samples.length > 2 && now - samples[0].t > 8000) samples.shift()
+      const a = samples[0]
+      const dt = (now - a.t) / 1000
+      return dt >= 1.5 ? Math.max(0, (b - a.b) / dt) : undefined
+    }
     const release = await keepAwake()
     try {
       // r46: quick 720p copy first (several pieces at once), the HD original follows in the background
@@ -311,7 +366,8 @@ export default function VideoEditor() {
         serverMax,
         (st) => {
           if (!live() || st.phase === 'done') return
-          setUpload((u) => (u && u.state === 'uploading' ? { ...u, phase: st.phase as 'check' | 'shrink' | 'send', percent: st.percent, loaded: st.loaded, total: st.total, note: st.note, status: st.status } : u))
+          const rate = st.phase === 'send' ? rateOf(st.loaded, st.total) : undefined
+          setUpload((u) => (u && u.state === 'uploading' ? { ...u, phase: st.phase as 'check' | 'shrink' | 'send', percent: st.percent, loaded: st.loaded, total: st.total, note: st.note, status: st.status, rate: rate ?? (st.phase === 'send' ? u.rate : undefined) } : u))
         },
         ctrl.signal,
       )
@@ -751,6 +807,11 @@ export default function VideoEditor() {
                             ? `ফোনে ছোট করা হচ্ছে · ${upload.note ?? ''}`
                             : `${formatBytes(upload.loaded)} / ${formatBytes(upload.total)}${upload.note ? ' · ' + upload.note : ''}`}
                       </p>
+                      {upload.phase === 'send' && speedLine(upload) && (
+                        <p className="text-[11.5px] font-medium text-brand-700 tabular-nums" data-testid="upload-speed">
+                          {speedLine(upload)}
+                        </p>
+                      )}
                       {upload.phase === 'send' && upload.status && (
                         <p className="text-[11.5px] font-medium text-amber-700" data-testid="upload-status">
                           {upload.status}
@@ -831,6 +892,7 @@ export default function VideoEditor() {
                   </button>
                 </div>
               )}
+              {source === 'upload' && !uploading && <HdLine forId={attachmentId} />}
               <FootageExtras
                 mainReady={!!attachmentId && !uploading}
                 serverMax={maxBytes ?? 0}
@@ -1075,7 +1137,7 @@ export default function VideoEditor() {
             </Button>
           ) : (
             <>
-              <Button onClick={() => save('pending')} disabled={!!saving}>
+              <Button onClick={() => save('pending')} disabled={!!saving || waitVideo}>
                 {saving === 'pending' ? 'জমা দেওয়া হচ্ছে…' : 'রিভিউয়ের জন্য জমা দিন'}
               </Button>
               <Button onClick={() => save('draft')} variant="secondary" disabled={!!saving}>
@@ -1083,8 +1145,10 @@ export default function VideoEditor() {
               </Button>
             </>
           )}
-          {uploading && source === 'upload' && (
-            <p className="text-[12px] text-neutral-400 text-center">আপলোড শেষ হলে জমা দিতে পারবেন।</p>
+          {waitVideo && (
+            <p className="text-[12px] text-neutral-400 text-center" data-testid="submit-wait">
+              {uploading ? 'ভিডিও (৭২০p কপি) পৌঁছানো পর্যন্ত জমা দেওয়া যাবে না।' : 'আগে ভিডিওটি আপলোড করুন, তারপর জমা দিন।'}
+            </p>
           )}
         </div>
       </div>

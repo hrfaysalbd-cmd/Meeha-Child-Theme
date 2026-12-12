@@ -1280,6 +1280,33 @@ const pauseFor = (ms: number, signal?: AbortSignal) =>
     signal?.addEventListener('abort', onAbort)
   })
 
+/**
+ * r40 (field report: a 16 MB clip sat at 0% with "লাইন দুর্বল" on good Wi-Fi, and even the quick
+ * copy said "network error"): when the PHONE cannot read the picked file, every send fails in a way
+ * that looks like a network error, so the app kept retrying forever. Read a few bytes first: if the
+ * bytes cannot be read, the line is not the problem.
+ */
+export const UNREADABLE_FILE_MESSAGE = 'ফোন থেকে ভিডিও ফাইলটি পড়া যাচ্ছে না — নেটের সমস্যা নয়। "বাতিল" চেপে ভিডিওটি আবার বেছে নিন। তাতেও না হলে গ্যালারির বদলে ফোনের "Files / ফাইল" অ্যাপ থেকে বেছে নিন, অথবা ভিডিওটি ফোনে ডাউনলোড করা আছে কিনা দেখুন।'
+export async function blobReadable(b: Blob): Promise<boolean> {
+  if (!b.size) return true
+  const slow = new Promise<'slow'>((res) => setTimeout(() => res('slow'), 20_000))
+  const read = async () => {
+    await b.slice(0, Math.min(b.size, 4096)).arrayBuffer()
+    if (b.size > 4096) await b.slice(b.size - 4096).arrayBuffer()
+    return 'ok' as const
+  }
+  try {
+    // a very slow read is not proof of an unreadable file
+    await Promise.race([read(), slow])
+    return true
+  } catch {
+    return false
+  }
+}
+export function unreadableError(path = '/media/upload-session') {
+  return new ApiError(UNREADABLE_FILE_MESSAGE, 0, 'nros_file_unreadable', 'client', path)
+}
+
 function worthRetrying(err: unknown) {
   if (!(err instanceof ApiError)) return true
   if (err.code === 'nros_upload_cancelled' || err.kind === 'client') return false
@@ -1396,6 +1423,8 @@ async function uploadVideoInPieces(file: File, chunkMax: number, onProgress?: (p
   const sid = id
   fails = 0
   if (par) {
+    // r40: the "connecting…" line stayed up the whole upload; the bytes and speed now speak instead
+    say('')
     await sendPiecesParallel(file, sid, par, report, say, signal)
     return finishUpload(file, sid, (t) => (report(file.size), say(t)), signal, () => fails, (n) => (fails = n), retry)
   }
@@ -1447,6 +1476,10 @@ async function uploadVideoInPieces(file: File, chunkMax: number, onProgress?: (p
         full = chunk
       } else if (!conflict) {
         if (!worthRetrying(err) || ++fails > 60) throw err
+        if (!(await blobReadable(piece))) {
+          rememberSession(file, null)
+          throw unreadableError()
+        }
         chunk = Math.max(MIN_PIECE, Math.floor(chunk / 2))
         say(`${navigator.onLine === false ? 'নেট নেই — ফিরলেই আবার চলবে' : `লাইন দুর্বল — আবার চেষ্টা (${bnDigits(fails)})`}`)
         await pauseFor(Math.min(30_000, 2000 * Math.pow(1.6, Math.min(fails, 8))), signal)
@@ -1554,6 +1587,7 @@ async function sendPiecesParallel(
           if (signal?.aborted) throw cancelledError('/media/upload-session')
           if (storageError(err) || (err instanceof ApiError && err.status === 404)) throw err
           if (!worthRetrying(err) || ++fails > 60) throw err
+          if (!(await blobReadable(blob))) throw unreadableError()
           if (streams > 1) streams--
           say(navigator.onLine === false ? 'নেট নেই — ফিরলেই আবার চলবে' : `লাইন দুর্বল — আবার চেষ্টা (${bnDigits(fails)})`)
           await pauseFor(Math.min(30_000, 1500 * Math.pow(1.6, Math.min(fails, 8))), signal)

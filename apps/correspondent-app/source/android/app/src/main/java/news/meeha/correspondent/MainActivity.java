@@ -20,6 +20,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(HdKeepAlivePlugin.class);
         super.onCreate(savedInstanceState);
         WebView wv = getBridge().getWebView();
+        // r40: picked files are copied into the app first, so the upload can always read them
+        wv.setWebChromeClient(new MeehaChromeClient(getBridge()));
         // The login's refresh cookie is set by meeha.news for the app's
         // screens (served as correspondent.meeha.news): keep it.
         CookieManager cm = CookieManager.getInstance();

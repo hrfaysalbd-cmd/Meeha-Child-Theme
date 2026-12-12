@@ -11,7 +11,7 @@
  *
  * Every step is timed, so a slow upload can be explained ("কোথায় সময় গেল").
  */
-import { ApiError, MediaApi, formatBytes, videoTooLargeMessage, type UploadProgress } from './api'
+import { ApiError, MediaApi, blobReadable, formatBytes, unreadableError, videoTooLargeMessage, type UploadProgress } from './api'
 import { canShrink, etaText, hdPref, onWifi, quickPlan } from './videoTarget'
 import { hdKeepAlive } from './native'
 
@@ -62,6 +62,8 @@ export async function uploadClip(file: File, serverMax: number, onStep: (s: Clip
   let shrunk = false
   let bigOriginal = false
   onStep({ phase: 'check', percent: 0, loaded: 0, total: file.size })
+  // r40: a file the phone cannot read would fail every step as a "network error"
+  if (!(await blobReadable(file))) throw unreadableError('/media/video')
   if (file.size > 12 * 1048576 && !canShrink() && serverMax > 0 && file.size > serverMax) {
     // no encoder on this phone at all — send the original under the HD cap
     bigOriginal = true
