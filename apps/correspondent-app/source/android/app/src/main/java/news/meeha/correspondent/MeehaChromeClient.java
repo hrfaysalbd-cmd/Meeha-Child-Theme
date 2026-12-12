@@ -6,14 +6,21 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import android.graphics.Bitmap;
+import android.os.Message;
+import android.view.View;
+import android.webkit.ConsoleMessage;
+import android.webkit.GeolocationPermissions;
+import android.webkit.JsPromptResult;
+import android.webkit.JsResult;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
 
-import com.getcapacitor.Bridge;
-import com.getcapacitor.BridgeWebChromeClient;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -33,23 +40,46 @@ import java.util.concurrent.Executors;
  * into the app's own cache, and the web screen gets that steady local copy instead.
  * Capacitor's own picker (camera, gallery, accept types) stays exactly as it was.
  * If a copy fails, the original link is passed on, as before.
+ *
+ * It WRAPS Capacitor's own chrome client and hands every call to it (a second
+ * BridgeWebChromeClient crashed on the first-start permission request in the emulator).
  */
-public class MeehaChromeClient extends BridgeWebChromeClient {
+public class MeehaChromeClient extends WebChromeClient {
 
     private static final String TAG = "MeehaPick";
     private static final long KEEP_MS = 48L * 60 * 60 * 1000;
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
 
     private final Activity activity;
+    private final WebChromeClient inner;
 
-    public MeehaChromeClient(Bridge bridge) {
-        super(bridge);
-        this.activity = bridge.getActivity();
+    public MeehaChromeClient(Activity activity, WebChromeClient inner) {
+        this.activity = activity;
+        this.inner = inner;
     }
+
+    // ---- everything else goes to Capacitor's client unchanged ----
+    @Override public void onShowCustomView(View view, CustomViewCallback callback) { inner.onShowCustomView(view, callback); }
+    @Override public void onHideCustomView() { inner.onHideCustomView(); }
+    @Override public void onPermissionRequest(PermissionRequest request) { inner.onPermissionRequest(request); }
+    @Override public void onPermissionRequestCanceled(PermissionRequest request) { inner.onPermissionRequestCanceled(request); }
+    @Override public boolean onJsAlert(WebView view, String url, String message, JsResult result) { return inner.onJsAlert(view, url, message, result); }
+    @Override public boolean onJsConfirm(WebView view, String url, String message, JsResult result) { return inner.onJsConfirm(view, url, message, result); }
+    @Override public boolean onJsPrompt(WebView view, String url, String message, String defaultValue, JsPromptResult result) { return inner.onJsPrompt(view, url, message, defaultValue, result); }
+    @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) { inner.onGeolocationPermissionsShowPrompt(origin, callback); }
+    @Override public void onGeolocationPermissionsHidePrompt() { inner.onGeolocationPermissionsHidePrompt(); }
+    @Override public boolean onConsoleMessage(ConsoleMessage consoleMessage) { return inner.onConsoleMessage(consoleMessage); }
+    @Override public void onProgressChanged(WebView view, int newProgress) { inner.onProgressChanged(view, newProgress); }
+    @Override public void onReceivedTitle(WebView view, String title) { inner.onReceivedTitle(view, title); }
+    @Override public void onReceivedIcon(WebView view, Bitmap icon) { inner.onReceivedIcon(view, icon); }
+    @Override public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture, Message resultMsg) { return inner.onCreateWindow(view, isDialog, isUserGesture, resultMsg); }
+    @Override public void onCloseWindow(WebView window) { inner.onCloseWindow(window); }
+    @Override public Bitmap getDefaultVideoPoster() { return inner.getDefaultVideoPoster(); }
+    @Override public View getVideoLoadingProgressView() { return inner.getVideoLoadingProgressView(); }
 
     @Override
     public boolean onShowFileChooser(WebView webView, final ValueCallback<Uri[]> filePathCallback, final FileChooserParams params) {
-        return super.onShowFileChooser(webView, picked -> {
+        return inner.onShowFileChooser(webView, picked -> {
             if (picked == null || picked.length == 0) {
                 filePathCallback.onReceiveValue(picked);
                 return;
