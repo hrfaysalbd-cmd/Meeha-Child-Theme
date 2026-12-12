@@ -41,6 +41,7 @@ const CreateVideo = lazy(() => import('./pages/CreateVideo'))
 const PhotocardStudio = lazy(() => import('./pages/PhotocardStudio'))
 // r43 — স্টেশনারি (designs + PDF writer in its own chunk).
 const Stationery = lazy(() => import('./pages/Stationery'))
+const DesignStudio = lazy(() => import('./pages/DesignStudio'))
 const IdCards = lazy(() => import('./pages/IdCards'))
 // r44 — মাঠ ডেস্ক: paid jobs, field safety, coverage
 const FieldDesk = lazy(() => import('./pages/FieldDesk'))
@@ -181,6 +182,14 @@ export default function App() {
           element={
             <Suspense fallback={<Spinner className="mt-10" />}>
               <PhotocardStudio />
+            </Suspense>
+          }
+        />
+        <Route
+          path="design"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <DesignStudio />
             </Suspense>
           }
         />

@@ -2052,7 +2052,7 @@ export default function VideoStudio() {
                 ar={L.video.w / Math.max(1, L.video.h)}
               />
             )}
-            {tab === 'graphics' && <GraphicsPanel cfg={cfg} set={set} range={range} playhead={playheadSrc} selected={selectedGraphic} onSelect={setSelectedGraphic} />}
+            {tab === 'graphics' && <GraphicsPanel cfg={cfg} set={set} range={range} playhead={playheadSrc} selected={selectedGraphic} onSelect={setSelectedGraphic} ar={L.video.w / Math.max(1, L.video.h)} />}
             {tab === 'captions' && <CaptionsPanel cfg={cfg} set={set} range={range} playhead={playheadSrc} defaultName={loaded.video.author.name} kit={kit} onKit={setKit} />}
             {tab === 'captions' && (
               <div className="mt-5 pt-4 border-t border-neutral-100">

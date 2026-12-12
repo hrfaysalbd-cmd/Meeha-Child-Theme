@@ -71,6 +71,24 @@ export function duplicateLayer(c: EditConfig, s: LayerSel, gap: number): EditCon
   return { ...c, [s.row]: [...list, { ...x, at: r1(x.at + len + gap) }] } as EditConfig
 }
 
+/**
+ * r61 রেজর: splits one block in two at `src` (original-video seconds). Sounds are one-shot
+ * effects and are not split. Returns null when the cut would leave a piece under 0.3 s.
+ */
+export function splitLayer(c: EditConfig, s: LayerSel, src: number): EditConfig | null {
+  if (s.row === 'sounds') return null
+  const list = c[s.row] as { at: number; dur: number | null }[]
+  const x = list[s.i]
+  if (!x || list.length >= LIMITS[s.row]) return null
+  const endAt = x.dur === null ? Infinity : x.at + x.dur
+  if (src < x.at + 0.3 || src > endAt - 0.3) return null
+  const first = { ...x, dur: r1(src - x.at) }
+  const second = { ...x, at: r1(src), dur: x.dur === null ? null : r1(endAt - src) }
+  const next = list.map((y, j) => (j === s.i ? first : y))
+  next.splice(s.i + 1, 0, second)
+  return { ...c, [s.row]: next } as EditConfig
+}
+
 export default function StudioLayers({
   tl,
   cfg,
@@ -107,6 +125,9 @@ export default function StudioLayers({
     }
   })
   const [guide, setGuide] = useState<number | null>(null)
+  // r61 রেজর on the main video: split points (original seconds) and the chosen piece
+  const [marks, setMarks] = useState<number[]>([])
+  const [piece, setPiece] = useState<{ from: number; to: number } | null>(null)
   const lane = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
 
@@ -244,6 +265,35 @@ export default function StudioLayers({
     if (cfg.cuts.length >= LIMITS.cuts) return
     set((c) => ({ ...c, cuts: [...c.cuts, { from: r1(from), to: r1(to) }] }))
   }
+  /** S / ✂ রেজর: the selected block splits at the playhead; with nothing selected, the main video gets a split point. */
+  const razor = () => {
+    const p = playhead()
+    if (p === null) return
+    if (sel) {
+      const next = splitLayer(cfg, sel, p)
+      if (next) {
+        set(() => next)
+        onSel({ row: sel.row, i: sel.i + 1 })
+        return
+      }
+    }
+    if (p <= range.start + 0.2 || p >= range.end - 0.2) return
+    setMarks((m) => (m.some((x) => Math.abs(x - p) < 0.2) ? m : [...m, r1(p)].sort((a, b) => a - b)))
+    onSel(null)
+  }
+  const pieces = useMemo(() => {
+    const inside = marks.filter((m) => m > range.start && m < range.end)
+    if (!inside.length) return []
+    const pts = [range.start, ...inside, range.end]
+    return pts.slice(1).map((to, k) => ({ from: pts[k], to }))
+  }, [marks, range.start, range.end])
+  const dropPiece = () => {
+    if (!piece || cfg.cuts.length >= LIMITS.cuts) return
+    set((c) => ({ ...c, cuts: [...c.cuts, { from: r1(piece.from), to: r1(piece.to) }] }))
+    setMarks((m) => m.filter((x) => x !== piece.from && x !== piece.to))
+    setPiece(null)
+  }
+
   const toPlayhead = (edge: 'start' | 'end') => {
     if (!sel) return
     const t = timing(cfg, sel.row, sel.i)
@@ -260,10 +310,21 @@ export default function StudioLayers({
   // Delete / Ctrl+D / [ ] on the selected block (never while typing)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!sel) return
       const el = e.target as HTMLElement | null
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return
       const mod = e.ctrlKey || e.metaKey
+      if (!mod && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault()
+        razor()
+        return
+      }
+      if (!sel) {
+        if (piece && (e.key === 'Delete' || e.key === 'Backspace') && !mod) {
+          e.preventDefault()
+          dropPiece()
+        }
+        return
+      }
       if ((e.key === 'Delete' || e.key === 'Backspace') && !mod) {
         e.preventDefault()
         set((c) => removeLayer(c, sel))
@@ -281,7 +342,7 @@ export default function StudioLayers({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sel, cfg, tl])
+  }, [sel, cfg, tl, piece, marks, range.start, range.end])
 
   // drop a stale selection (the item was removed elsewhere)
   useEffect(() => {
@@ -323,6 +384,19 @@ export default function StudioLayers({
         <button type="button" className={tb} onClick={cutHere} title="প্লে-হেড থেকে ৩ সেকেন্ড বাদ — পরে সম্পাদনা প্যানেলে ঠিক করুন" data-testid="tb-cut">
           ✂ এখান থেকে কাটুন
         </button>
+        <button type="button" className={`${tb} border-red-300 text-red-700`} onClick={razor} title="রেজর (S): বাছাই করা ব্লক প্লে-হেডে দুই ভাগ হবে; কিছু বাছাই না থাকলে মূল ভিডিওতে কাটার দাগ পড়বে" data-testid="tb-razor">
+          ✂ রেজর (S)
+        </button>
+        {piece && (
+          <button type="button" className={`${tb} bg-red-600 border-red-600 text-white hover:bg-red-700`} onClick={dropPiece} title="Delete" data-testid="tb-drop-piece">
+            এই অংশ বাদ দিন ({bnDigits(r1(piece.to - piece.from))} সে.)
+          </button>
+        )}
+        {marks.length > 0 && (
+          <button type="button" className={tb} onClick={() => { setMarks([]); setPiece(null) }} title="সব কাটার দাগ মুছুন">
+            দাগ মুছুন
+          </button>
+        )}
         <span className="mx-1 h-5 w-px bg-neutral-300" />
         <button type="button" className={tb} disabled={!sel} onClick={() => toPlayhead('start')} title="শুরু প্লে-হেডে ( [ )">
           ⇤ শুরু এখানে
@@ -379,6 +453,10 @@ export default function StudioLayers({
       <div className="flex">
         {/* row names */}
         <div className="shrink-0 w-[58px] pt-4">
+          <div className="flex items-center text-[11px] font-medium text-neutral-500" style={{ height: LANE_H + 1 }}>
+            <span className="w-2 h-2 rounded-full mr-1.5 bg-neutral-700" />
+            ভিডিও
+          </div>
           {ROWS.map((r) => (
             <div key={r.id} className="flex items-center text-[11px] font-medium text-neutral-500" style={{ height: LANE_H * lanes[r.id] + 1 }}>
               <span className={`w-2 h-2 rounded-full mr-1.5 ${r.bar}`} />
@@ -408,6 +486,36 @@ export default function StudioLayers({
               .map((s, k) => (
                 <span key={k} className="absolute top-4 bottom-0 bg-neutral-200/70 pointer-events-none" style={{ left: pct(s.t0), width: pct(s.dur) }} />
               ))}
+            {/* r61: the main video; ✂ রেজর puts split points here, a click picks a piece to leave out */}
+            <div className="relative border-b border-neutral-200" style={{ height: LANE_H + 1 }} data-testid="layer-row-main">
+              {(pieces.length ? pieces : [{ from: range.start, to: range.end }]).map((pc, k) => {
+                const a = toOut(pc.from)
+                const b = toOut(pc.to)
+                const on = !!piece && piece.from === pc.from && piece.to === pc.to
+                if (b - a < 0.05) return null
+                return (
+                  <button
+                    type="button"
+                    key={k}
+                    className={`absolute top-[4px] h-[20px] rounded-md text-[10.5px] leading-[20px] px-1.5 overflow-hidden whitespace-nowrap text-left ${on ? 'bg-red-600 text-white ring-2 ring-red-300 z-10' : 'bg-neutral-700/85 text-white hover:bg-neutral-800'}`}
+                    style={{ left: pct(a), width: `max(8px, calc(${pct(b - a)} - 2px))` }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation()
+                      onSel(null)
+                      if (pieces.length) setPiece(on ? null : pc)
+                      onSeek(a + 0.05)
+                    }}
+                    title={pieces.length ? `${bnClock(a, true)}–${bnClock(b, true)} · বেছে নিয়ে "এই অংশ বাদ দিন" বা Delete` : 'প্লে-হেড রেখে ✂ রেজর (S) চাপুন — ভিডিও এখানে দুই ভাগ হবে'}
+                    data-testid={`main-piece-${k}`}
+                  >
+                    {pieces.length ? `অংশ ${bnDigits(k + 1)}` : 'মূল ভিডিও'}
+                  </button>
+                )
+              })}
+              {marks.map((m) => (
+                <span key={m} className="absolute top-0 bottom-0 w-0.5 -ml-px bg-red-500 pointer-events-none z-10" style={{ left: pct(toOut(m)) }} />
+              ))}
+            </div>
             {ROWS.map((r) => (
               <div key={r.id} className="relative border-b border-neutral-100" style={{ height: LANE_H * lanes[r.id] + 1 }} data-testid={`layer-row-${r.id}`} onPointerDown={() => onSel(null)}>
                 {items
@@ -437,7 +545,7 @@ export default function StudioLayers({
         </div>
       </div>
       <p className="mt-1 text-[10.5px] text-neutral-400">
-        {selItem ? `বাছাই: ${selItem.label} · ${bnClock(selItem.a, true)} থেকে · ` : ''}ব্লক টেনে সরান, দুই কিনারা টেনে সময় বদলান · Delete = মুছুন · Ctrl+D = কপি · [ ] = শুরু/শেষ প্লে-হেডে
+        {selItem ? `বাছাই: ${selItem.label} · ${bnClock(selItem.a, true)} থেকে · ` : ''}ব্লক টেনে সরান, দুই কিনারা টেনে সময় বদলান · S = রেজর (কাটা) · Delete = মুছুন · Ctrl+D = কপি · [ ] = শুরু/শেষ প্লে-হেডে
       </p>
     </div>
   )

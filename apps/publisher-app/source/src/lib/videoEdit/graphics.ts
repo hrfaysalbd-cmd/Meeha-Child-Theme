@@ -127,6 +127,21 @@ export function drawGraphic(ctx: Ctx, g: Graphic, v: Rect, t: number) {
     case 'compare':
       compare(ctx, g, r, t, a, u, col)
       break
+    case 'ticker':
+      ticker(ctx, g, r, t, a, u, col)
+      break
+    case 'ltbar':
+      ltBar(ctx, g, r, t, a, u, col)
+      break
+    case 'ltslant':
+      ltSlant(ctx, g, r, t, a, u, col)
+      break
+    case 'ltline':
+      ltLine(ctx, g, r, t, a, u, col)
+      break
+    case 'ltduo':
+      ltDuo(ctx, g, r, t, a, u, col)
+      break
     case 'handle':
       handle(ctx, g, r, t, a, u, col)
       break
@@ -713,6 +728,231 @@ function handle(ctx: Ctx, g: Graphic, r: Rect, t: number, _a: number, u: number,
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
   ctx.fillText(initials, 0, R * 0.06)
+  ctx.restore()
+}
+
+// ---------------------------------------------------------------------------
+// r61: news ticker + four more lower thirds
+// ---------------------------------------------------------------------------
+
+/** A scrolling news strip: label box on the left, the items run right to left, forever. */
+function ticker(ctx: Ctx, g: Graphic, r: Rect, t: number, _a: number, u: number, col: string) {
+  const h = r.h
+  const rise = ease.outCubic(win(t, 0, 0.4))
+  ctx.save()
+  ctx.translate(0, (1 - rise) * h * 1.2)
+  ctx.fillStyle = 'rgba(11,15,25,0.92)'
+  ctx.fillRect(r.x, r.y, r.w, h)
+  ctx.fillStyle = col
+  ctx.fillRect(r.x, r.y, r.w, Math.max(2, 3 * u))
+  const tag = (g.sub.trim() || 'সর্বশেষ').slice(0, 16)
+  ctx.font = display(800, h * 0.5)
+  const tw = ctx.measureText(tag).width + h * 0.9
+  // the running text, clipped to the right of the label
+  const items = g.text.split('|').map((x) => x.trim()).filter(Boolean)
+  const line = (items.length ? items : ['…']).join('     ◆     ') + '     ◆     '
+  const fs = h * 0.46
+  ctx.font = body(700, fs)
+  const lw = Math.max(1, ctx.measureText(line).width)
+  const speed = (clamp(g.value || 5, 1, 10) * 22 + 30) * u * (r.w / Math.max(1, r.w)) // px per second
+  const x0 = r.x + tw
+  const off = ((Math.max(0, t - 0.4) * speed) % lw) || 0
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(x0, r.y, r.x + r.w - x0, h)
+  ctx.clip()
+  ctx.fillStyle = '#FFFFFF'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  for (let x = x0 + h * 0.4 - off; x < r.x + r.w; x += lw) ctx.fillText(line, x, r.y + h / 2 + fs * 0.06)
+  ctx.restore()
+  // label box with a slanted edge
+  ctx.fillStyle = col
+  ctx.beginPath()
+  ctx.moveTo(r.x, r.y)
+  ctx.lineTo(r.x + tw, r.y)
+  ctx.lineTo(r.x + tw - h * 0.3, r.y + h)
+  ctx.lineTo(r.x, r.y + h)
+  ctx.closePath()
+  ctx.fill()
+  ctx.fillStyle = ink(g.color)
+  ctx.font = display(800, h * 0.5)
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(tag, r.x + (tw - h * 0.3) / 2 + h * 0.05, r.y + h / 2 + h * 0.03)
+  ctx.restore()
+}
+
+/** Two tiers: name on a colour bar, role on a white bar under it; both wipe in. */
+function ltBar(ctx: Ctx, g: Graphic, r: Rect, t: number, _a: number, u: number, col: string) {
+  const h1 = r.h * 0.56
+  const h2 = r.h * 0.4
+  const w1 = ease.outCubic(win(t, 0, 0.45))
+  const w2 = ease.outCubic(win(t, 0.2, 0.65))
+  const pad = 22 * u
+  ctx.save()
+  shadow(ctx, u)
+  ctx.font = body(800, h1 * 0.56)
+  const nameW = Math.min(r.w, ctx.measureText(g.text || ' ').width + pad * 2 + 10 * u)
+  fillRoundRect(ctx, r.x, r.y, nameW * w1, h1, 4 * u, col)
+  ctx.font = body(600, h2 * 0.56)
+  const subW = g.sub.trim() ? Math.min(r.w, Math.max(nameW * 0.6, ctx.measureText(g.sub).width + pad * 2)) : 0
+  if (subW) fillRoundRect(ctx, r.x, r.y + h1, subW * w2, h2, 4 * u, '#FFFFFF')
+  shadow(ctx, u, false)
+  // accent notch
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillRect(r.x, r.y, 6 * u * w1, h1)
+  ctx.beginPath()
+  ctx.rect(r.x, r.y, nameW * w1, h1)
+  ctx.clip()
+  const np = fitLine(ctx, g.text || ' ', (x) => body(800, x), nameW - pad * 2, h1 * 0.56)
+  ctx.font = body(800, np)
+  ctx.fillStyle = ink(g.color)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(g.text, r.x + pad, r.y + h1 / 2 + np * 0.06)
+  ctx.restore()
+  if (subW) {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(r.x, r.y + h1, subW * w2, h2)
+    ctx.clip()
+    const sp = fitLine(ctx, g.sub, (x) => body(600, x), subW - pad * 2, h2 * 0.56)
+    ctx.font = body(600, sp)
+    ctx.fillStyle = '#1F2937'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(g.sub, r.x + pad, r.y + h1 + h2 / 2 + sp * 0.06)
+    ctx.restore()
+  }
+}
+
+/** A slanted colour block slides in, the name and role follow on a dark plate. */
+function ltSlant(ctx: Ctx, g: Graphic, r: Rect, t: number, _a: number, u: number, col: string) {
+  const h = r.h
+  const k = ease.outCubic(win(t, 0, 0.45))
+  const p = ease.outCubic(win(t, 0.2, 0.7))
+  const sl = h * 0.35
+  const bw = h * 0.55
+  ctx.save()
+  shadow(ctx, u)
+  // dark plate
+  const pw = (r.w - bw * 0.6) * p
+  ctx.fillStyle = 'rgba(11,15,25,0.9)'
+  ctx.beginPath()
+  ctx.moveTo(r.x + bw * 0.6, r.y)
+  ctx.lineTo(r.x + bw * 0.6 + pw, r.y)
+  ctx.lineTo(r.x + bw * 0.6 + pw - sl, r.y + h)
+  ctx.lineTo(r.x + bw * 0.6 - sl, r.y + h)
+  ctx.closePath()
+  ctx.fill()
+  // colour block
+  const bx = r.x - (1 - k) * bw * 2
+  ctx.fillStyle = col
+  ctx.beginPath()
+  ctx.moveTo(bx + sl, r.y)
+  ctx.lineTo(bx + bw + sl, r.y)
+  ctx.lineTo(bx + bw, r.y + h)
+  ctx.lineTo(bx, r.y + h)
+  ctx.closePath()
+  ctx.fill()
+  shadow(ctx, u, false)
+  ctx.beginPath()
+  ctx.rect(r.x + bw * 0.6, r.y, pw, h)
+  ctx.clip()
+  const x0 = r.x + bw + sl + 14 * u
+  const maxW = r.x + r.w - x0 - sl - 10 * u
+  const np = fitLine(ctx, g.text || ' ', (x) => display(800, x), maxW, h * (g.sub.trim() ? 0.36 : 0.46))
+  ctx.font = display(800, np)
+  ctx.fillStyle = '#FFFFFF'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(g.text, x0, r.y + h * (g.sub.trim() ? 0.38 : 0.52))
+  if (g.sub.trim()) {
+    const sp = fitLine(ctx, g.sub, (x) => body(600, x), maxW, h * 0.24)
+    ctx.font = body(600, sp)
+    ctx.fillStyle = 'rgba(255,255,255,0.82)'
+    ctx.fillText(g.sub, x0, r.y + h * 0.74)
+  }
+  ctx.restore()
+}
+
+/** Minimal: a thin line draws across, the name rises above it, the role drops below. */
+function ltLine(ctx: Ctx, g: Graphic, r: Rect, t: number, _a: number, u: number, col: string) {
+  const h = r.h
+  const line = ease.inOutCubic(win(t, 0, 0.5))
+  const up = ease.outCubic(win(t, 0.3, 0.75))
+  const mid = r.y + h * 0.56
+  ctx.save()
+  ctx.shadowColor = 'rgba(0,0,0,0.55)'
+  ctx.shadowBlur = 10 * u
+  ctx.fillStyle = col
+  ctx.fillRect(r.x, mid - 2 * u, r.w * line, 4 * u)
+  ctx.beginPath()
+  ctx.rect(r.x - 4 * u, r.y - 20 * u, r.w + 8 * u, mid - r.y + 18 * u)
+  ctx.clip()
+  const np = fitLine(ctx, g.text || ' ', (x) => display(800, x), r.w, h * 0.42)
+  ctx.font = display(800, np)
+  ctx.fillStyle = '#FFFFFF'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'alphabetic'
+  ctx.fillText(g.text, r.x, mid - 8 * u + (1 - up) * h * 0.5)
+  ctx.restore()
+  if (g.sub.trim()) {
+    ctx.save()
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'
+    ctx.shadowBlur = 8 * u
+    ctx.beginPath()
+    ctx.rect(r.x - 4 * u, mid + 2 * u, r.w + 8 * u, h)
+    ctx.clip()
+    const sp = fitLine(ctx, g.sub, (x) => body(600, x), r.w, h * 0.3)
+    ctx.font = body(600, sp)
+    ctx.fillStyle = '#F3F4F6'
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    ctx.fillText(g.sub, r.x, mid + 8 * u - (1 - up) * h * 0.4)
+    ctx.restore()
+  }
+}
+
+/** Place box on the left, the headline on a white plate beside it. */
+function ltDuo(ctx: Ctx, g: Graphic, r: Rect, t: number, _a: number, u: number, col: string) {
+  const h = r.h
+  const pop = ease.outBack(win(t, 0, 0.4))
+  const roll = ease.outCubic(win(t, 0.2, 0.7))
+  const place = (g.sub.trim() || 'স্থান').slice(0, 20)
+  ctx.font = display(800, h * 0.4)
+  const pw = ctx.measureText(place).width + h * 0.9
+  ctx.save()
+  shadow(ctx, u)
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(r.x + pw * 0.5, r.y - 10 * u, (r.w - pw * 0.5) * roll, h + 20 * u)
+  ctx.clip()
+  fillRoundRect(ctx, r.x + pw * 0.5, r.y + h * 0.08, r.w - pw * 0.5, h * 0.84, 6 * u, '#FFFFFF')
+  shadow(ctx, u, false)
+  const x0 = r.x + pw + 16 * u
+  const lp = fitLine(ctx, g.text || ' ', (x) => body(800, x), r.x + r.w - x0 - 16 * u, h * 0.42)
+  ctx.font = body(800, lp)
+  ctx.fillStyle = '#0B0F19'
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(g.text, x0, r.y + h / 2 + lp * 0.06)
+  ctx.restore()
+  shadow(ctx, u)
+  ctx.translate(r.x + pw / 2, r.y + h / 2)
+  ctx.scale(pop, pop)
+  fillRoundRect(ctx, -pw / 2, -h / 2, pw, h, 6 * u, col)
+  shadow(ctx, u, false)
+  // a small pin dot before the place
+  ctx.fillStyle = ink(g.color)
+  ctx.beginPath()
+  ctx.arc(-pw / 2 + h * 0.32, 0, h * 0.09, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.font = display(800, h * 0.4)
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(place, -pw / 2 + h * 0.52, h * 0.04)
   ctx.restore()
 }
 

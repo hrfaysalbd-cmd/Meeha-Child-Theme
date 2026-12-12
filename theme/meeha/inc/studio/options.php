@@ -29,7 +29,7 @@ function meeha_studio_types() {
 		),
 		'opinion'    => array(
 			'label'   => 'মতামত',
-			'presets' => array( 'blue' => 'মিহা নীল', 'navy' => 'রাতের নীল', 'paper' => 'সাদা কাগজ', 'kagoj' => 'কাগজের পাতা', 'potrika' => 'খবরের কাগজ', 'moncho' => 'নীল মঞ্চ', 'uddhriti' => 'বড় উদ্ধৃতি' ),
+			'presets' => array( 'blue' => 'মিহা নীল', 'navy' => 'রাতের নীল', 'paper' => 'সাদা কাগজ', 'kagoj' => 'কাগজের পাতা', 'potrika' => 'খবরের কাগজ', 'moncho' => 'নীল মঞ্চ', 'uddhriti' => 'বড় উদ্ধৃতি', 'kolam' => 'কলামের পাতা', 'lalrekha' => 'লাল রেখা', 'shobuj' => 'সবুজ-সোনালি', 'chhobi' => 'ছবিতে লেখক' ),
 			'photo'   => false,
 			'ad'      => true,
 		),

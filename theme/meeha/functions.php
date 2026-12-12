@@ -11,7 +11,7 @@
 defined( 'ABSPATH' ) || exit;
 
 if ( ! defined( 'MEEHA_VERSION' ) ) {
-	define( 'MEEHA_VERSION', '2.8.10' );
+	define( 'MEEHA_VERSION', '2.8.12' );
 }
 if ( ! defined( 'MEEHA_DIR' ) ) {
 	define( 'MEEHA_DIR', untrailingslashit( get_template_directory() ) );
@@ -73,6 +73,7 @@ foreach ( array(
 	'saved',     // r46 পরে পড়ুন
 	'tips',      // r46 গোপন তথ্য পাঠান
 	'interview', // r56 সাক্ষাৎকার
+	'newsblocks', // r61 নিউজ ব্লক (গ্রাফ, টাইমলাইন, FAQ …)
 ) as $meeha_module ) {
 	$meeha_module_file = MEEHA_DIR . '/inc/' . $meeha_module . '/bootstrap.php';
 	if ( ! is_readable( $meeha_module_file ) ) {

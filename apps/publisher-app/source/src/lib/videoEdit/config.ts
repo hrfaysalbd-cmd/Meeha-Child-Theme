@@ -389,7 +389,7 @@ export type StickerKind = 'arrow' | 'circle' | 'box' | 'highlight' | 'cross' | '
  * graphic over the video (graphics.ts). x/y/w are fractions of the video area (not of the
  * picture, so it stays put when the picture is zoomed); the height follows the design.
  */
-export type GraphicKind = 'counter' | 'pin' | 'breaking' | 'live' | 'quote' | 'social' | 'fact' | 'timer' | 'title' | 'progress' | 'compare' | 'handle'
+export type GraphicKind = 'counter' | 'pin' | 'breaking' | 'live' | 'quote' | 'social' | 'fact' | 'timer' | 'title' | 'progress' | 'compare' | 'handle' | 'ticker' | 'ltbar' | 'ltslant' | 'ltline' | 'ltduo'
 export interface Graphic {
   kind: GraphicKind
   x: number
@@ -1037,6 +1037,12 @@ export const GRAPHICS: {
   { id: 'progress', name: 'পর্ব / ধাপ', hint: '"পর্ব ২ / ৫" — ভাগ করা দাগে কোথায় আছেন', aspect: 0.16, place: { x: 0.05, y: 0.05, w: 0.42 }, dur: 4, text: 'কারণ', sub: 'পর্ব', value: 2, value2: 5, color: 'blue', labels: { text: 'এই অংশের নাম', sub: 'শব্দ (পর্ব/ধাপ)', value: 'এটি কততম', value2: 'মোট কয়টি' } },
   { id: 'compare', name: 'তুলনা', hint: 'দুটি সংখ্যা পাশাপাশি দণ্ডে — আগে বনাম এখন', aspect: 0.5, place: { x: 0.06, y: 0.14, w: 0.5 }, dur: 6, text: 'গত বছর', sub: 'এ বছর', value: 65, value2: 90, color: 'navy', labels: { text: 'প্রথমটির নাম', sub: 'দ্বিতীয়টির নাম', value: 'প্রথম সংখ্যা', value2: 'দ্বিতীয় সংখ্যা' } },
   { id: 'handle', name: 'নাম ও পরিচয়', hint: 'গোল ছবির জায়গাসহ আধুনিক নাম-ফলক', aspect: 0.2, place: { x: 0.05, y: 0.72, w: 0.56 }, dur: 5, text: 'আসিফ মাহমুদ', sub: 'নিজস্ব প্রতিবেদক, চট্টগ্রাম', value: 0, value2: 0, color: 'red', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  // r61 (Hafiz: টিকার, আরও লোয়ার থার্ড)
+  { id: 'ticker', name: 'নিউজ টিকার', hint: 'নিচে চলমান খবরের পট্টি — খবরগুলো | দিয়ে আলাদা করুন', aspect: 0.065, place: { x: 0, y: 0.9, w: 1 }, dur: 20, text: 'ঢাকায় বৃষ্টির সম্ভাবনা | পদ্মা সেতুতে যান চলাচল স্বাভাবিক | শেয়ারবাজারে সূচক বেড়েছে', sub: 'সর্বশেষ', value: 0, value2: 0, color: 'red', labels: { text: 'খবরগুলো ( | দিয়ে আলাদা)', sub: 'বাম পাশের লেবেল', value: 'গতি (১–১০, খালি = ৫)' } },
+  { id: 'ltbar', name: 'লোয়ার থার্ড: দুই তলা', hint: 'রঙিন পট্টিতে নাম, নিচে সাদা পট্টিতে পরিচয় — টিভির মতো', aspect: 0.2, place: { x: 0.05, y: 0.72, w: 0.55 }, dur: 5, text: 'ফাতেমা আক্তার', sub: 'জেলা প্রতিনিধি, রংপুর', value: 0, value2: 0, color: 'blue', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  { id: 'ltslant', name: 'লোয়ার থার্ড: তির্যক', hint: 'কোনাকুনি কাটা রঙের ব্লক ঢুকে আসে, পাশে নাম', aspect: 0.18, place: { x: 0.05, y: 0.74, w: 0.6 }, dur: 5, text: 'রাশেদুল ইসলাম', sub: 'প্রত্যক্ষদর্শী', value: 0, value2: 0, color: 'red', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  { id: 'ltline', name: 'লোয়ার থার্ড: চিকন দাগ', hint: 'একটি দাগ টেনে যায়, ওপরে নাম নিচে পরিচয় — সাদামাটা', aspect: 0.2, place: { x: 0.06, y: 0.72, w: 0.5 }, dur: 5, text: 'ড. সেলিনা হোসেন', sub: 'অর্থনীতিবিদ', value: 0, value2: 0, color: 'gold', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  { id: 'ltduo', name: 'লোয়ার থার্ড: খবর + জায়গা', hint: 'বাঁয়ে জায়গার বাক্স, ডানে খবরের শিরোনাম', aspect: 0.14, place: { x: 0.04, y: 0.76, w: 0.8 }, dur: 6, text: 'বন্যায় পানিবন্দী ৩০ হাজার মানুষ', sub: 'কুড়িগ্রাম', value: 0, value2: 0, color: 'navy', labels: { text: 'শিরোনাম', sub: 'জায়গা' } },
 ]
 export const GRAPHIC_COLORS: { id: Graphic['color']; name: string; hex: string }[] = [
   { id: 'red', name: 'লাল', hex: '#CC2A1F' },
