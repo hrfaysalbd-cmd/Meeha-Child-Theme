@@ -41,6 +41,29 @@
 	var STRIP_H = 120;
 	/* 2.4.4 render-time state (set and cleared inside one synchronous draw) */
 	var REG = null, MAINS = null, CUR = null, TSC = 1, LOGO = null;
+	var INK = null; /* r57: boxes (canvas px) of the text and logos drawn on the card, so the QR finds a free corner */
+	function inkBox( ctx, x, y, w, h ) {
+		if ( ! INK || ( CUR && ctx.canvas !== CUR ) || ! ( w > 0 && h > 0 ) ) { return; }
+		var m = ctx.getTransform ? ctx.getTransform() : { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+		var xs = [], ys = [];
+		[ [ x, y ], [ x + w, y ], [ x, y + h ], [ x + w, y + h ] ].forEach( function ( p ) { xs.push( m.a * p[ 0 ] + m.c * p[ 1 ] + m.e ); ys.push( m.b * p[ 0 ] + m.d * p[ 1 ] + m.f ); } );
+		var x0 = Math.min.apply( null, xs ), y0 = Math.min.apply( null, ys );
+		INK.push( [ x0, y0, Math.max.apply( null, xs ) - x0, Math.max.apply( null, ys ) - y0 ] );
+	}
+	/* every fillText on the card's canvas leaves its box in INK (instance property: the prototype stays untouched) */
+	function inkWatch( ctx ) {
+		var ft = ctx.fillText;
+		ctx.fillText = function ( t, x, y, mw ) {
+			try {
+				var mt = this.measureText( t ), w = mw ? Math.min( mw, mt.width ) : mt.width, al = this.textAlign;
+				var asc = mt.actualBoundingBoxAscent || parseFloat( this.font ) * 0.8 || 20, dsc = mt.actualBoundingBoxDescent || 6;
+				var x0 = 'right' === al || 'end' === al ? x - w : ( 'center' === al ? x - w / 2 : x );
+				inkBox( this, x0, y - asc, w, asc + dsc );
+			} catch ( e ) { /* measuring never stops the card */ }
+			return ft.call( this, t, x, y, mw );
+		};
+		return function () { delete ctx.fillText; };
+	}
 	function reg( ctx, k, i, x, y, w, h ) {
 		if ( ! REG || ( CUR && ctx.canvas !== CUR ) ) { return; }
 		var m = ctx.getTransform ? ctx.getTransform() : { a: 1, d: 1, e: 0, f: 0 };
@@ -375,6 +398,7 @@
 		}
 		var s = w / 252, h = 44 * s;
 		if ( 'right' === align ) { x -= w; } else if ( 'center' === align ) { x -= w / 2; }
+		inkBox( ctx, x - 8, top - 8, w + 16, h * 1.2 + 16 );
 		var bl = BRANDP && ! ( A && A.logoImg ) ? cfg().brandLogo : null;
 		if ( bl && bl.d && bl.w > 0 && bl.h > 0 && root.Path2D ) {
 			/* 2.4.14: the real Meeha wordmark (configure({ brandLogo: { d, w, h } })) on the উক্তি কার্ড */
@@ -1797,7 +1821,7 @@
 	}
 	/* 1200 × 630: the text on the right, label + author + logo on the left */
 	function opinionXLand( ctx, W, H, d, o, A, t, label ) {
-		var p = o.preset, light = 'kagoj' === p || 'potrika' === p, ink = 'moncho' === p ? C.ink : t.ink;
+		var p = o.preset, light = !! t.light || 'kagoj' === p || 'potrika' === p, ink = 'moncho' === p ? C.ink : t.ink;
 		var lx = 64, lw = 380, bx = 480, by = 70, bw = 656, bh = H - 140;
 		line( ctx, label, { x: lx, top: 64, lh: 40, size: 30, weight: 700, color: t.acc, maxW: lw } );
 		rect( ctx, lx, 112, 60, 5, t.acc );
@@ -1810,6 +1834,104 @@
 		var r = bigText( ctx, d.title, bw - 90, bh - 100, { maxLines: 5, max: 50, min: 34, lh: 1.32 },
 			{ maxLines: 11, max: 32, min: 20, lh: 1.55, weight: 600, fam: 'kagoj' === p ? 'lit' : 'sans' } );
 		drawFit( ctx, r, { x: bx + 46, y: by + 64, w: bw - 90, h: bh - 100, valign: 'middle', color: ink, hi: t.hi, hiBg: t.hiBg } );
+	}
+
+	/* ---------------------------------------------------------------- মতামত · 2.8.11 (r60): four more designs */
+	var OPY = {
+		kolam: { ink: '#2E2618', sub: '#8C6A2E', acc: '#B4532A', hi: '#B4532A', hiBg: 'rgba(180,83,42,.14)', logo: '#8C6A2E', ring: '#B4532A', light: true },
+		lalrekha: { ink: '#111827', sub: '#6B7280', acc: '#C8102E', hi: '#C8102E', logo: '#C8102E', ring: '#C8102E', light: true, box: '#FFF5F5' },
+		shobuj: { ink: '#F5EBD7', sub: '#C9B98F', acc: '#D9B55B', hi: '#E9CD7A', logo: '#D9B55B', ring: '#D9B55B' },
+		chhobi: { ink: '#FFFFFF', sub: '#BFD7F2', acc: '#FFC20E', hi: '#FFC20E', logo: '#FFFFFF', ring: '#FFC20E' }
+	};
+	function opinionY( ctx, W, H, d, o, A ) {
+		var p = o.preset, t = OPY[ p ], CH = H - ( o.ad ? STRIP_H : 0 ), label = str( d.label ) || 'মতামত', ct = ctaText( d, o ), r, b;
+		var name = str( d.author_name ), role = str( d.author_title ), hasPh = false !== d.show_photo && !! A.authorPhoto;
+		if ( 'kolam' === p ) {
+			paperBg( ctx, W, CH, '#FBF4E6' );
+		} else if ( 'lalrekha' === p ) {
+			rect( ctx, 0, 0, W, CH, '#FFFFFF' );
+		} else if ( 'shobuj' === p ) {
+			shade( ctx, 0, 0, W, CH, [ [ 0, '#12382A' ], [ 1, '#071A12' ] ] );
+		} else {
+			shade( ctx, 0, 0, W, CH, [ [ 0, '#0A3A73' ], [ 1, '#03152E' ] ] );
+		}
+		customFrame( ctx, A, W, H );
+		if ( 1200 === W ) { opinionXLand( ctx, W, H, d, o, A, t, label ); return; }
+		if ( 'kolam' === p ) {
+			/* কলামের পাতা: the writer's round photo at the top, label as a ribbon, the text with a drop rule, the pen line */
+			var D = hasPh ? 220 : 0, y0 = 70;
+			logo( ctx, 64, y0, 170, t.logo, 'left', A );
+			line( ctx, label, { x: W - 64, top: y0 + 4, lh: 44, size: 32, weight: 700, color: t.acc, align: 'right', maxW: 420 } );
+			rect( ctx, 64, y0 + 76, W - 128, 2, hexA( t.sub, 0.5 ) );
+			var ay = y0 + 110;
+			if ( D ) { circleImage( ctx, A.authorPhoto, W / 2 - D / 2, ay, D, { rings: [ [ 6, '#FFFFFF' ], [ 10, t.acc ] ], name: name, monoSize: 90 } ); }
+			var ny = ay + D + ( D ? 24 : 0 );
+			if ( name ) { line( ctx, name, { x: W / 2, top: ny, lh: 56, size: 42, min: 26, weight: 700, fam: 'serif', color: t.ink, align: 'center', maxW: W - 160 } ); ny += 56; }
+			if ( role ) { line( ctx, role, { x: W / 2, top: ny, lh: 40, size: 28, min: 20, color: t.sub, align: 'center', maxW: W - 160 } ); ny += 40; }
+			var top = ny + 40, bot = CH - ( ct ? 170 : 120 );
+			r = bigText( ctx, d.title, 880, bot - top, { maxLines: 6, max: 66, min: 42, lh: 1.34 }, { maxLines: 16, max: 50, min: 24, lh: 1.6, weight: 600, fam: 'lit' } );
+			b = drawFit( ctx, r, { x: 100, y: top, w: 880, h: bot - top, valign: 'middle', color: t.ink, align: 'center', hi: t.hi, hiBg: t.hiBg } );
+			flourish( ctx, W / 2, Math.min( b.bottom + 34, CH - 100 ), 220, t.acc );
+			if ( ! cta( ctx, ct, W / 2, CH - 120, { h: 50, size: 23, align: 'center', fill: t.acc, color: '#FFFFFF', maxW: 700 } ) ) {
+				line( ctx, watermark(), { x: W / 2, top: CH - 70, lh: 30, size: 22, color: t.sub, align: 'center' } );
+			}
+			return;
+		}
+		if ( 'lalrekha' === p ) {
+			/* লাল রেখা: a red label column on the left edge, large serif text, the author at the foot with a red rule */
+			rect( ctx, 0, 0, 120, CH, t.acc );
+			ctx.save(); ctx.translate( 60, CH / 2 ); ctx.rotate( -Math.PI / 2 );
+			line( ctx, label, { x: 0, top: -38, lh: 76, size: 58, min: 26, weight: 700, fam: 'serif', color: '#FFFFFF', align: 'center', maxW: CH - 200 } );
+			ctx.restore();
+			logo( ctx, W - 64, 60, 180, t.logo, 'right', A );
+			line( ctx, '“', { x: 170, top: 90, lh: 200, size: 240, weight: 700, fam: 'georgia', color: hexA( t.acc, 0.22 ) } );
+			var tt = 250, tb = CH - ( ct ? 300 : 250 );
+			r = bigText( ctx, d.title, W - 240, tb - tt, { maxLines: 7, max: 74, min: 44, lh: 1.3 }, { maxLines: 16, max: 54, min: 24, lh: 1.55, weight: 600, fam: 'serif' } );
+			drawFit( ctx, r, { x: 176, y: tt, w: W - 240, h: tb - tt, valign: 'middle', color: t.ink, hi: t.hi } );
+			rect( ctx, 176, CH - ( ct ? 260 : 210 ), W - 240, 4, t.acc );
+			authorRow( ctx, d, A, 176, CH - ( ct ? 230 : 180 ), 120, t.ink, t.sub, t.ring, W - 240 );
+			if ( ! cta( ctx, ct, W - 64, CH - 84, { h: 50, size: 23, align: 'right', fill: t.acc, color: '#FFFFFF', maxW: 520 } ) ) {
+				line( ctx, watermark(), { x: W - 64, top: CH - 60, lh: 30, size: 22, color: t.sub, align: 'right' } );
+			}
+			return;
+		}
+		if ( 'shobuj' === p ) {
+			/* সবুজ-সোনালি: a gold double frame, centred text, the author's photo and name at the foot */
+			ctx.strokeStyle = t.acc; ctx.lineWidth = 3; ctx.strokeRect( 40, 40, W - 80, CH - 80 ); ctx.lineWidth = 1; ctx.strokeRect( 54, 54, W - 108, CH - 108 );
+			logo( ctx, W / 2, 96, 190, t.logo, 'center', A );
+			line( ctx, '— ' + label + ' —', { x: W / 2, top: 190, lh: 40, size: 30, weight: 600, color: t.acc, align: 'center', maxW: 700 } );
+			var top2 = 260, bot2 = CH - ( ct ? 380 : 330 );
+			r = bigText( ctx, d.title, 860, bot2 - top2, { maxLines: 6, max: 72, min: 44, lh: 1.32 }, { maxLines: 16, max: 52, min: 24, lh: 1.58, weight: 600, fam: 'serif' } );
+			b = drawFit( ctx, r, { x: 110, y: top2, w: 860, h: bot2 - top2, valign: 'middle', color: t.ink, align: 'center', hi: t.hi } );
+			rect( ctx, W / 2 - 60, b.bottom + 30, 120, 4, t.acc );
+			var Dd = hasPh ? 110 : 0, fy = CH - ( ct ? 340 : 290 ) + ( hasPh ? 0 : 60 );
+			if ( Dd ) { circleImage( ctx, A.authorPhoto, W / 2 - Dd / 2, fy, Dd, { rings: [ [ 5, t.acc ] ], name: name, monoSize: 50 } ); }
+			if ( name ) { line( ctx, name, { x: W / 2, top: fy + Dd + 12, lh: 50, size: 38, min: 24, weight: 700, fam: 'serif', color: '#E9CD7A', align: 'center', maxW: 800 } ); }
+			if ( role ) { line( ctx, role, { x: W / 2, top: fy + Dd + 62, lh: 36, size: 26, min: 18, color: t.sub, align: 'center', maxW: 800 } ); }
+			if ( ct ) { cta( ctx, ct, W / 2, CH - 130, { h: 50, size: 23, align: 'center', fill: t.acc, color: '#1A1305', maxW: 700 } ); }
+			return;
+		}
+		/* ছবিতে লেখক: the writer's photo fills the top and melts into navy; the text below; name on a yellow tab */
+		var ph = Math.round( CH * 0.44 );
+		if ( hasPh ) {
+			cover( ctx, A.authorPhoto, 0, 0, W, ph, d.author_focus, 1 );
+		} else {
+			shade( ctx, 0, 0, W, ph, [ [ 0, '#0A69C6' ], [ 1, '#0A3A73' ] ] );
+			line( ctx, firstGrapheme( name ) || '“', { x: W / 2, top: ph * 0.18, lh: ph * 0.6, size: Math.round( ph * 0.55 ), weight: 700, fam: 'serif', color: 'rgba(255,255,255,.18)', align: 'center' } );
+		}
+		ctx.fillStyle = cssLinear( ctx, 180, 0, ph * 0.45, W, ph * 0.55 + 2, [ [ 0, 'rgba(10,58,115,0)' ], [ 1, '#0A3A73' ] ] ); ctx.fillRect( 0, ph * 0.45, W, ph * 0.55 + 2 );
+		logo( ctx, 64, 56, 170, '#FFFFFF', 'left', A );
+		ukPill( ctx, label, W - 64, 50, 'right', { fill: t.acc, color: '#1B1400' } );
+		var ny2 = ph - 110;
+		if ( name ) { line( ctx, name, { x: 64, top: ny2, lh: 64, size: 50, min: 28, weight: 700, fam: 'serif', color: '#FFFFFF', maxW: W - 128 } ); }
+		if ( role ) { line( ctx, role, { x: 64, top: ny2 + 64, lh: 40, size: 28, min: 20, color: t.acc, maxW: W - 128 } ); }
+		var top3 = ph + 60, bot3 = CH - ( ct ? 160 : 110 );
+		rect( ctx, 64, top3 - 20, 8, bot3 - top3 + 10, t.acc );
+		r = bigText( ctx, d.title, W - 180, bot3 - top3, { maxLines: 6, max: 66, min: 40, lh: 1.32 }, { maxLines: 16, max: 50, min: 24, lh: 1.55, weight: 600, fam: 'sans' } );
+		drawFit( ctx, r, { x: 100, y: top3, w: W - 180, h: bot3 - top3, valign: 'middle', color: t.ink, hi: t.hi } );
+		if ( ! cta( ctx, ct, W - 64, CH - 110, { h: 50, size: 23, align: 'right', fill: '#FFFFFF', color: '#0A3A73', maxW: 600 } ) ) {
+			line( ctx, watermark(), { x: W - 64, top: CH - 64, lh: 30, size: 22, color: t.sub, align: 'right' } );
+		}
 	}
 
 	/* ---------------------------------------------------------------- সাহিত্য */
@@ -2020,6 +2142,7 @@
 		navy:   { label: 'গভীর নেভি', a: '#06122F', b: '#0D2C6E', deep: '#030A1E', mid: '#16408F', soft: '#3A64B8', acc: '#FFC20E', accInk: '#1B1400', tint: '#C9D6F2' },
 		teal:   { label: 'টিল-নীল', a: '#042F44', b: '#0A6C8C', deep: '#03222F', mid: '#0F86AA', soft: '#4FB3D1', acc: '#FFD166', accInk: '#2A1C00', tint: '#CDEFF8' },
 		indigo: { label: 'নীল-বেগুনি', a: '#1F1266', b: '#5230CF', deep: '#140A45', mid: '#6646E0', soft: '#9B83F2', acc: '#FFC20E', accInk: '#1B1400', tint: '#E1D9FF' },
+		red:    { label: 'লাল (নতুন)', a: '#7E0B10', b: '#C4161C', deep: '#4F0609', mid: '#D9262D', soft: '#F26B70', acc: '#FFC20E', accInk: '#1B1400', tint: '#FFD6D7' },
 		sky:    { label: 'উজ্জ্বল আকাশি', a: '#0039C6', b: '#0098F5', deep: '#002A8F', mid: '#1F72FF', soft: '#7CC8FF', acc: '#FFE14D', accInk: '#1B1400', tint: '#DDF1FF' },
 		shok:   { label: 'শোক', a: '#0B0F18', b: '#1C2536', deep: '#06080D', mid: '#2A3448', soft: '#56617A', acc: '#E8E2D6', accInk: '#111111', tint: '#C9CED8' }
 	};
@@ -2066,7 +2189,9 @@
 				R.long = R.lit = R.center = R.poem = true; break;
 			case 'morning':
 				R.tag = str( dt.weekday ); R.title = str( d.title ) || 'শুভ সকাল'; R.sub = str( d.caption );
-				R.meta = [ dt.gregorian, dt.bangla, dt.hijri ].map( str ).filter( Boolean ).join( '  •  ' ); R.credit = str( d.credit ); break;
+				R.meta = [ dt.gregorian, dt.bangla, dt.hijri ].map( str ).filter( Boolean ).join( '  •  ' ); R.credit = str( d.credit );
+				/* 2.8.4: the short greeting gets big type and the day's message, so the shared layouts no longer look empty */
+				R.big = true; R.msg = moMsg( d ); break;
 			case 'day': R.tag = str( d.subtitle ); R.msg = strKeepNl( d.message ); break;
 			case 'birthday':
 				R.tag = str( d.heading ) || 'শুভ জন্মদিন'; R.title = str( d.name ); R.sub = str( d.role ); R.msg = strKeepNl( d.message );
@@ -2149,7 +2274,7 @@
 		} else if ( R.long ) {
 			r = bigText( ctx, R.title, w, avail, { maxLines: opt.maxLines || 5, max: opt.max || 66, min: 42, lh: 1.32 }, { maxLines: 16, max: 50, min: 26, lh: 1.55, weight: R.lit ? 400 : 600, fam: R.lit ? 'lit' : 'sans' } );
 		} else {
-			r = fit( ctx, R.title, { w: w, h: avail, maxLines: opt.maxLines || 4, max: opt.max || 66, min: opt.min || 40, lh: opt.lh || 1.3 } );
+			r = fit( ctx, R.title, { w: w, h: avail, maxLines: R.big ? 2 : ( opt.maxLines || 4 ), max: R.big ? 124 : ( opt.max || 66 ), min: opt.min || 40, lh: opt.lh || 1.3 } );
 		}
 		var th = r.lines.length * r.lineH;
 		var total = headH + ( headH ? gap : 0 ) + th + ( subH ? gap / 2 + subH : 0 ) + ( msgH ? gap + msgH : 0 ) + ( byH ? gap + 6 + byH : 0 );
@@ -3005,7 +3130,7 @@
 	}
 
 	var XDRAW = {
-		opinion: { kagoj: opinionX, potrika: opinionX, moncho: opinionX, uddhriti: opinionX },
+		opinion: { kagoj: opinionX, potrika: opinionX, moncho: opinionX, uddhriti: opinionX, kolam: opinionY, lalrekha: opinionY, shobuj: opinionY, chhobi: opinionY },
 		literature: { diary: literatureX, split: literatureX, kalo: literatureX },
 		category: { rongpata: categoryX, kona: categoryX, chhapa: categoryX },
 		feature: { dheu: function ( ctx, W, H, d, o, A ) {
@@ -3032,7 +3157,8 @@
 		var q = strKeepNl( d.text ).replace( /^[“"'‘«]+\s*/, '' ).replace( /\s*[”"'’»]+$/, '' );
 		var f = d.speaker_focus && isFinite( d.speaker_focus.x ) ? d.speaker_focus : { x: 50, y: 38 };
 		return { q: q, len: unmark( q ).length, name: str( d.speaker ), role: str( d.role ), src: str( d.source ), tag: str( d.type_label ) || 'উক্তি',
-			img: A.speakerPhoto || null, pf: f, pz: +d.speaker_zoom || 1 };
+			img: A.speakerPhoto || null, pf: f, pz: +d.speaker_zoom || 1,
+			img2: A.secondPhoto || null, pf2: d.second_focus && isFinite( d.second_focus.x ) ? d.second_focus : { x: 50, y: 38 }, pz2: +d.second_zoom || 1 };
 	}
 	/* the quote fitted into w × h: as big as it can be, and never cut — below `min` it keeps stepping down */
 	function ukFit( ctx, text, s ) {
@@ -3486,6 +3612,337 @@
 		ukSite( ctx, W - 64, CH - 60 - 30, 'rgba(255,255,255,.75)', 'right' );
 	}
 
+	/* ---- 2.8.4 (r53): six more উক্তি কার্ড in the style of the cards Hafiz sent — people standing on the
+	   design ("cut out"), a second photo (who the quote is about), red swoosh with a round photo. ---- */
+	var UK_RED = { label: 'লাল', a: '#7E0B10', b: '#C4161C', deep: '#4F0609', mid: '#D9262D', soft: '#F26B70', acc: '#FFC20E', accInk: '#1B1400', tint: '#FFD6D7' };
+	var ALPHA_SEEN = typeof WeakMap === 'function' ? new WeakMap() : null;
+	/* a transparent PNG (already cut out)? looks at the four corners and the top edge */
+	function ukAlpha( img ) {
+		if ( ! img ) { return false; }
+		if ( ALPHA_SEEN && ALPHA_SEEN.has( img ) ) { return ALPHA_SEEN.get( img ); }
+		var out = false;
+		try {
+			var c = doc.createElement( 'canvas' ); c.width = 40; c.height = 40;
+			var x = c.getContext( '2d' ); x.drawImage( img, 0, 0, 40, 40 );
+			var p = x.getImageData( 0, 0, 40, 40 ).data, clear = 0;
+			[ [ 0, 0 ], [ 39, 0 ], [ 0, 20 ], [ 39, 20 ], [ 10, 0 ], [ 20, 0 ], [ 30, 0 ] ].forEach( function ( q ) { if ( p[ ( q[ 1 ] * 40 + q[ 0 ] ) * 4 + 3 ] < 128 ) { clear++; } } );
+			out = clear >= 3;
+		} catch ( e ) { out = false; }
+		if ( ALPHA_SEEN ) { ALPHA_SEEN.set( img, out ); }
+		return out;
+	}
+	/* a person standing on the bottom edge of the box. A cut-out PNG is drawn whole (height fills the box);
+	   an ordinary photo is cropped to the box and its top and sides melt away, so it still sits "on" the design. */
+	function ukPerson( ctx, img, x, y, w, h, focus, zoom, opt ) {
+		opt = opt || {};
+		x = Math.round( x ); y = Math.round( y ); w = Math.round( w ); h = Math.round( h );
+		if ( ! img || w < 4 || h < 4 ) { return false; }
+		var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+		if ( ! iw || ! ih ) { return false; }
+		ctx.save();
+		if ( opt.shadow ) { ctx.shadowColor = opt.shadow; ctx.shadowBlur = 40; ctx.shadowOffsetX = opt.flip ? 12 : -12; }
+		if ( ukAlpha( img ) ) {
+			var z = Math.max( 0.6, Math.min( 2.2, +zoom || 1 ) ), k = h / ih * z, dw = iw * k, dh = ih * k;
+			if ( dw > w * 1.3 ) { k = w * 1.3 / iw; dw = iw * k; dh = ih * k; }
+			var fx = ( focus && isFinite( focus.x ) ? focus.x : 50 ) / 100;
+			var dx = x + w / 2 - fx * dw; dx = Math.max( x + w - dw - w * 0.15, Math.min( x + w * 0.15, dx ) );
+			ctx.drawImage( img, dx, y + h - dh, dw, dh );
+		} else {
+			var c = doc.createElement( 'canvas' ); c.width = w; c.height = h;
+			var cx = c.getContext( '2d' ); cover( cx, img, 0, 0, w, h, focus, zoom );
+			cx.globalCompositeOperation = 'destination-in';
+			var f = opt.fade || { top: 0.22, left: 0.16, right: 0.16 };
+			var gv = cx.createLinearGradient( 0, 0, 0, h ); gv.addColorStop( 0, 'rgba(0,0,0,0)' ); gv.addColorStop( Math.min( 0.9, f.top || 0.001 ), 'rgba(0,0,0,1)' ); gv.addColorStop( 1, 'rgba(0,0,0,1)' );
+			cx.fillStyle = gv; cx.fillRect( 0, 0, w, h );
+			var gh = cx.createLinearGradient( 0, 0, w, 0 ); gh.addColorStop( 0, f.left ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,1)' ); gh.addColorStop( Math.max( 0.001, f.left || 0.001 ), 'rgba(0,0,0,1)' );
+			gh.addColorStop( Math.min( 0.999, 1 - ( f.right || 0.001 ) ), 'rgba(0,0,0,1)' ); gh.addColorStop( 1, f.right ? 'rgba(0,0,0,0)' : 'rgba(0,0,0,1)' );
+			cx.fillStyle = gh; cx.fillRect( 0, 0, w, h );
+			ctx.drawImage( c, x, y );
+		}
+		ctx.restore();
+		return true;
+	}
+	/* two filled "66" quote marks (drawn, not a font glyph, so every card gets the same bold shape) */
+	function ukMarks66( ctx, x, y, s, color ) {
+		ctx.fillStyle = color;
+		[ 0, 1.05 ].forEach( function ( dx ) {
+			var cx = x + dx * s + s * 0.45, cy = y + s * 0.95;
+			ctx.beginPath(); ctx.arc( cx, cy, s * 0.45, 0, Math.PI * 2 ); ctx.fill();
+			ctx.beginPath(); ctx.moveTo( cx - s * 0.45, cy ); ctx.quadraticCurveTo( cx - s * 0.5, cy - s * 0.85, cx + s * 0.3, cy - s * 0.95 );
+			ctx.lineTo( cx + s * 0.34, cy - s * 0.78 ); ctx.quadraticCurveTo( cx - s * 0.12, cy - s * 0.62, cx - s * 0.06, cy - s * 0.3 ); ctx.closePath(); ctx.fill();
+		} );
+	}
+	/* "— নাম" with the পদবি under it (the style of the sample cards) */
+	function ukDash( ctx, R, x, top, maxW, nameC, roleC, s ) {
+		s = s || 1; var y = top;
+		if ( R.name ) { line( ctx, '— ' + R.name, { x: x, top: y, lh: 50 * s, size: Math.round( 36 * s ), min: 22, weight: 700, fam: 'serif', color: nameC, maxW: maxW } ); y += 50 * s; }
+		if ( R.role ) { line( ctx, R.role, { x: x + Math.round( 34 * s ), top: y, lh: 38 * s, size: Math.round( 26 * s ), min: 18, color: roleC, maxW: maxW - 34 * s } ); y += 38 * s; }
+		if ( R.src ) { line( ctx, R.src, { x: x + Math.round( 34 * s ), top: y, lh: 34 * s, size: Math.round( 21 * s ), min: 16, color: roleC, maxW: maxW - 34 * s } ); y += 34 * s; }
+		return y;
+	}
+	function ukDashH( R, s ) { s = s || 1; return Math.round( ( R.name ? 50 : 0 ) * s + ( R.role ? 38 : 0 ) * s + ( R.src ? 34 : 0 ) * s ); }
+
+	/* 19 · দুই ছবি ও রঙিন পাটা — light page, big marks, the quote; at the bottom the speaker (right) and,
+	   if given, the person it is about (left) stand on a dark band with a soft circle behind */
+	function ukDuet( ctx, W, CH, R, P, o, A ) {
+		var bg = mixHex( P.tint, '#FFFFFF', 0.72 ), two = !! R.img2, tall = CH > 1150;
+		rect( ctx, 0, 0, W, CH, bg );
+		var hR = Math.round( CH * ( ukLong( R ) ? 0.4 : ( tall ? 0.5 : 0.46 ) ) ), rTop = CH - hR, bandH = Math.round( hR * 0.42 );
+		ctx.fillStyle = cssLinear( ctx, 100, 0, CH - bandH, W, bandH, [ [ 0, P.b ], [ 1, P.deep ] ] ); ctx.fillRect( 0, CH - bandH, W, bandH );
+		ctx.save(); ctx.globalAlpha = 0.9; ctx.fillStyle = mixHex( P.tint, P.b, 0.18 );
+		ctx.beginPath(); ctx.arc( W * 0.78, CH - bandH - hR * 0.08, hR * 0.62, 0, Math.PI * 2 ); ctx.fill(); ctx.restore();
+		ctx.save(); ctx.beginPath(); ctx.rect( 0, 0, W, CH ); ctx.clip();
+		if ( two ) { ukPerson( ctx, R.img2, 0, CH - Math.round( hR * 0.8 ), Math.round( W * 0.5 ), Math.round( hR * 0.8 ), R.pf2, R.pz2, { fade: { top: 0.2, left: 0, right: 0.22 } } ); }
+		if ( R.img ) { ukPerson( ctx, R.img, Math.round( W * ( two ? 0.42 : 0.4 ) ), rTop, Math.round( W * ( two ? 0.58 : 0.6 ) ), hR, R.pf, R.pz, { fade: { top: 0.18, left: 0.2, right: 0 }, shadow: 'rgba(0,0,0,.18)' } ); }
+		ctx.restore();
+		ukMarks66( ctx, 60, 54, 92, P.b );
+		logo( ctx, W - 60, 74, 170, P.b, 'right', A );
+		ukPill( ctx, R.tag, W - 60, 140, 'right', { border: hexA( P.b, 0.4 ), color: P.b } );
+		var whoH = ukDashH( R ), hi = nHi( P, true, o );
+		var tTop = 236, tBot = rTop - 24 - ( R.img ? 0 : whoH + 20 );
+		ukText( ctx, R, { x: 60, y: tTop, w: W - 120, h: Math.max( 120, tBot - tTop ) }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 62, min: 26, fam: 'sans', weight: 600 } );
+		ukDash( ctx, R, 60, rTop + 2, Math.round( W * 0.38 ), UKI, UKM );
+		ukSite( ctx, 60, CH - 30 - 34, 'rgba(255,255,255,.82)' );
+	}
+
+	/* 20 · লাল বাঁক ও গোল ছবি — a saturated page, a white swoosh round a ringed photo, name on a tab */
+	function ukSwoosh( ctx, W, CH, R, P, o, A ) {
+		var Q = o.palette ? P : Object.assign( {}, UK_RED, hexOk( o.accent ) ? { acc: P.acc, accInk: P.accInk } : {} );
+		var g = ctx.createRadialGradient( W * 0.3, CH * 0.25, 40, W * 0.5, CH * 0.5, CH * 0.95 ); g.addColorStop( 0, Q.mid ); g.addColorStop( 0.55, Q.b ); g.addColorStop( 1, Q.a );
+		ctx.fillStyle = g; ctx.fillRect( 0, 0, W, CH );
+		line( ctx, '“', { x: W * 0.62, top: CH * 0.36, lh: CH * 0.7, size: Math.round( CH * 0.8 ), weight: 700, fam: 'georgia', color: 'rgba(255,255,255,.06)', align: 'center' } );
+		var D = Math.round( W * ( ukLong( R ) ? 0.27 : 0.33 ) ), px = 100, py = CH > 1150 ? 150 : 120, cx = px + D / 2, cy = py + D / 2;
+		/* the swoosh: from the top edge down round the left of the photo, under it and away to the right */
+		ctx.save(); ctx.lineCap = 'round';
+		ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 10;
+		ctx.beginPath(); ctx.moveTo( cx + D * 0.7, -20 ); ctx.bezierCurveTo( cx - D * 0.95, -10, cx - D * 0.98, cy + D * 0.5, cx - D * 0.2, cy + D * 0.66 );
+		ctx.bezierCurveTo( cx + D * 0.3, cy + D * 0.74, cx + D * 0.66, cy + D * 0.66, cx + D * 0.86, cy + D * 0.5 ); ctx.stroke();
+		ctx.strokeStyle = hexA( Q.tint, 0.5 ); ctx.lineWidth = 4;
+		ctx.beginPath(); ctx.moveTo( cx + D * 0.9, -20 ); ctx.bezierCurveTo( cx - D * 1.1, -6, cx - D * 1.12, cy + D * 0.4, cx - D * 0.62, cy + D * 0.62 ); ctx.stroke();
+		ctx.restore();
+		ukCircle( ctx, R, Q, px, py, D, [ [ 9, '#FFFFFF' ], [ 15, Q.deep ] ] );
+		logo( ctx, W - 64, 58, 170, '#FFFFFF', 'right', A );
+		var nx = px + D + 70, nw = W - 100 - nx, ny = cy - ukWhoH( R ) / 2;
+		ukWho( ctx, R, W - 100, ny, nw, { name: '#FFFFFF', role: Q.tint }, 'right' );
+		rfill( ctx, W - 66, ny + 10, 90, 22, 11, '#FFFFFF' );
+		ukPill( ctx, R.tag, nx, ny - 70, 'left', { fill: 'rgba(255,255,255,.16)', color: '#FFFFFF' } );
+		var tTop = Math.round( cy + D * 0.74 + 56 ), tBot = CH - 110;
+		ukText( ctx, R, { x: 84, y: tTop, w: W - 168, h: tBot - tTop }, { ink: '#FFFFFF', hi: Q.acc, max: 62, min: 26, fam: 'sans', weight: 600, valign: 'top' } );
+		ctx.save(); ctx.font = fontStr( 600, 26, 'sans' ); if ( 'letterSpacing' in ctx ) { ctx.letterSpacing = '6px'; }
+		ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'center'; ctx.fillText( watermark(), W / 2, CH - 50 ); ctx.restore();
+	}
+
+	/* 21 · মঞ্চে বক্তা — the quote on a soft page at the top, the speaker standing big at bottom right,
+	   the name on an accent bar at bottom left */
+	function ukStage( ctx, W, CH, R, P, o, A ) {
+		ctx.fillStyle = cssLinear( ctx, 180, 0, 0, W, CH, [ [ 0, '#FFFFFF' ], [ 1, mixHex( P.tint, '#FFFFFF', 0.4 ) ] ] ); ctx.fillRect( 0, 0, W, CH );
+		ukDots( ctx, W, CH, hexA( P.b, 0.06 ), 34 );
+		var hP = Math.round( CH * ( ukLong( R ) ? 0.5 : 0.6 ) ), wP = Math.round( W * 0.5 );
+		ctx.save(); ctx.fillStyle = hexA( P.b, 0.12 ); ctx.beginPath(); ctx.arc( W - wP / 2, CH - hP * 0.42, wP * 0.5, 0, Math.PI * 2 ); ctx.fill(); ctx.restore();
+		nPoly( ctx, [ [ W * 0.52, CH ], [ W, CH - hP * 0.55 ], [ W, CH ] ], hexA( P.acc, 0.9 ) );
+		ukPerson( ctx, R.img, W - wP - 10, CH - hP, wP + 10, hP, R.pf, R.pz, { fade: { top: 0.16, left: 0.18, right: 0 } } );
+		rect( ctx, 0, 0, W, 12, P.b );
+		logo( ctx, 64, 56, 170, P.b, 'left', A );
+		ukPill( ctx, R.tag, W - 64, 46, 'right', { fill: P.b, color: '#FFFFFF' } );
+		ukMarks66( ctx, 58, 140, 60, P.acc );
+		var hi = nHi( P, true, o ), tw = R.img ? W - 128 : W - 128, tBot = R.img ? CH - hP + 40 : CH - 220;
+		ukText( ctx, R, { x: 64, y: 248, w: tw, h: Math.max( 140, tBot - 248 ) }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 62, min: 26, valign: 'top' } );
+		var whoH = ukWhoH( R ), bw = Math.round( W * ( R.img ? 0.5 : 0.9 ) ), by = CH - 70 - whoH - 30;
+		ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 20; rfill( ctx, 40, by, bw, whoH + 30, 14, P.deep ); ctx.restore();
+		rect( ctx, 40, by, 12, whoH + 30, P.acc );
+		ukWho( ctx, R, 76, by + 14, bw - 60, { name: '#FFFFFF', role: P.tint } );
+		ukSite( ctx, 64, CH - 52, P.b );
+	}
+
+	/* 22 · মুখোমুখি — two people at the bottom corners on a dark page (the speaker left, the other right),
+	   the quote on a white card between them */
+	function ukFace( ctx, W, CH, R, P, o, A ) {
+		nGrad( ctx, P, 0, 0, W, CH, 165 ); nGlow( ctx, P, W / 2, CH * 0.8, W * 0.6, 0.35 );
+		var two = !! R.img2, hP = Math.round( CH * 0.42 ), wP = Math.round( W * ( two ? 0.46 : 0.6 ) );
+		ctx.save(); ctx.beginPath(); ctx.rect( 0, 0, W, CH ); ctx.clip();
+		if ( two ) {
+			ukPerson( ctx, R.img, 0, CH - hP, wP, hP, R.pf, R.pz, { fade: { top: 0.2, left: 0, right: 0.26 } } );
+			ukPerson( ctx, R.img2, W - wP, CH - hP, wP, hP, R.pf2, R.pz2, { fade: { top: 0.2, left: 0.26, right: 0 } } );
+			nPoly( ctx, [ [ W / 2 - 14, CH - hP + 40 ], [ W / 2 + 22, CH - hP + 40 ], [ W / 2 - 4, CH - hP * 0.55 ], [ W / 2 + 26, CH - hP * 0.55 ], [ W / 2 - 22, CH - 20 ], [ W / 2 - 2, CH - hP * 0.45 ], [ W / 2 - 30, CH - hP * 0.45 ] ], P.acc );
+		} else {
+			ukPerson( ctx, R.img, ( W - wP ) / 2, CH - hP, wP, hP, R.pf, R.pz, { fade: { top: 0.2, left: 0.22, right: 0.22 } } );
+		}
+		ctx.restore();
+		var cx = 56, cy = 130, cw = W - 112, ch = CH - hP - cy + 10;
+		ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 34; ctx.shadowOffsetY = 10; rfill( ctx, cx, cy, cw, ch, 28, '#FFFFFF' ); ctx.restore();
+		ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.moveTo( cx + ( two ? 140 : cw / 2 - 40 ), cy + ch - 2 ); ctx.lineTo( cx + ( two ? 240 : cw / 2 + 40 ), cy + ch - 2 ); ctx.lineTo( cx + ( two ? 130 : cw / 2 ), cy + ch + 46 ); ctx.closePath(); ctx.fill();
+		logo( ctx, 64, 48, 160, '#FFFFFF', 'left', A );
+		ukPill( ctx, R.tag, W - 64, 40, 'right', { fill: P.acc, color: P.accInk } );
+		ukMarks66( ctx, cx + 34, cy + 26, 44, P.b );
+		var whoH = ukWhoH( R, 0.86 ), hi = nHi( P, true, o );
+		ukText( ctx, R, { x: cx + 40, y: cy + 112, w: cw - 80, h: ch - 112 - whoH - 40 }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 56, min: 24 } );
+		rect( ctx, cx + 40, cy + ch - whoH - 34, 56, 4, P.acc );
+		ukWho( ctx, R, cx + 40, cy + ch - whoH - 22, cw - 80, { name: P.deep, role: UKM }, 'left', 0.86 );
+		ukSite( ctx, W - 64, CH - 46, 'rgba(255,255,255,.75)', 'right' );
+	}
+
+	/* 23 · ছবি থেকে সাদা পাতা — the photo on the left melts into a white page; big marks and the quote on the right */
+	function ukMelt( ctx, W, CH, R, P, o, A ) {
+		rect( ctx, 0, 0, W, CH, '#FFFFFF' );
+		var pw = Math.round( W * 0.5 );
+		if ( ! ukPerson( ctx, R.img, 0, 0, pw + 120, CH, R.pf, R.pz, { fade: { top: 0, left: 0, right: 0.4 } } ) ) { nGrad( ctx, P, 0, 0, pw, CH, 160 ); }
+		rect( ctx, 0, CH - 16, W, 16, P.b ); rect( ctx, 0, CH - 16, Math.round( W * 0.3 ), 16, P.acc );
+		var tx = pw + 10, tw = W - 56 - tx;
+		logo( ctx, W - 56, 54, 160, P.b, 'right', A );
+		ukMarks66( ctx, tx, 136, 56, P.b );
+		line( ctx, R.tag, { x: tx + 150, top: 150, lh: 36, size: 24, weight: 600, color: P.b, maxW: tw - 150 } );
+		var whoH = ukWhoH( R, 0.9 ), wTop = CH - 60 - whoH - 40, hi = nHi( P, true, o );
+		ukText( ctx, R, { x: tx, y: 250, w: tw, h: wTop - 40 - 250 }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 54, min: 22 } );
+		rect( ctx, tx, wTop - 18, 60, 5, P.acc );
+		ukWho( ctx, R, tx, wTop, tw, { name: P.deep, role: UKM }, 'left', 0.9 );
+		ukSite( ctx, W - 56, CH - 16 - 46, P.b, 'right' );
+	}
+
+	/* 24 · ফিতায় মোড়া — a coloured frame with a ribbon at the top, the round photo breaking the ribbon,
+	   the quote on a white panel */
+	function ukRibbon( ctx, W, CH, R, P, o, A ) {
+		var Q = o.palette ? P : Object.assign( {}, UK_RED, hexOk( o.accent ) ? { acc: P.acc, accInk: P.accInk } : {} );
+		ctx.fillStyle = cssLinear( ctx, 160, 0, 0, W, CH, [ [ 0, Q.b ], [ 1, Q.a ] ] ); ctx.fillRect( 0, 0, W, CH );
+		var D = Math.round( W * ( ukLong( R ) ? 0.2 : 0.25 ) ), pTop = 150, panelY = pTop + D * 0.55, m = 44;
+		ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 30; rfill( ctx, m, panelY, W - 2 * m, CH - panelY - 96, 18, '#FFFFFF' ); ctx.restore();
+		nPoly( ctx, [ [ 0, 86 ], [ W, 86 ], [ W, 132 ], [ 0, 132 ] ], hexA( '#000000', 0.18 ) );
+		logo( ctx, 64, 34, 150, '#FFFFFF', 'left', A );
+		ukPill( ctx, R.tag, W - 64, 28, 'right', { fill: Q.acc, color: Q.accInk } );
+		ukCircle( ctx, R, Q, W / 2 - D / 2, pTop - D * 0.2, D, [ [ 8, '#FFFFFF' ], [ 14, Q.acc ] ] );
+		var top = pTop - D * 0.2 + D + 30, whoH = ukWhoH( R ), wTop = CH - 96 - 36 - whoH, hi = nHi( Q, true, o );
+		line( ctx, '“', { x: W / 2, top: panelY + D * 0.5, lh: 300, size: 340, weight: 700, fam: 'georgia', color: hexA( Q.b, 0.07 ), align: 'center' } );
+		ukText( ctx, R, { x: m + 60, y: top, w: W - 2 * m - 120, h: wTop - 30 - top }, { wrap: true, align: 'center', ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 70, min: 24 } );
+		rect( ctx, W / 2 - 30, wTop - 16, 60, 4, Q.b );
+		ukWho( ctx, R, W / 2, wTop, W - 2 * m - 120, { name: Q.deep, role: UKM }, 'center' );
+		ukSite( ctx, W / 2, CH - 64, 'rgba(255,255,255,.85)', 'center' );
+	}
+
+	/* ================================================================== 2.8.11 · r60 — six more উক্তি designs */
+	/* 25 · খবরের পর্দা — the photo fills the top like a TV frame, a red "উক্তি" tab, the quote on a dark band,
+	   the name on a yellow strip (a lower third) */
+	function ukPanel( ctx, W, CH, R, P, o, A ) {
+		var ph = Math.round( CH * ( ukLong( R ) ? 0.36 : 0.46 ) );
+		rect( ctx, 0, 0, W, CH, P.deep );
+		ctx.save(); ctx.beginPath(); ctx.rect( 0, 0, W, ph ); ctx.clip(); ukImg( ctx, R, P, 0, 0, W, ph ); ctx.restore();
+		ctx.fillStyle = cssLinear( ctx, 180, 0, ph - 220, W, 220, [ [ 0, hexA( P.deep, 0 ) ], [ 1, P.deep ] ] ); ctx.fillRect( 0, ph - 220, W, 220 );
+		logo( ctx, W - 56, 44, 160, '#FFFFFF', 'right', A );
+		var whoH = ukWhoH( R ), nameTop = ph - 30, hi = { hi: P.acc };
+		rect( ctx, 0, nameTop, W * 0.86, 84, P.acc ); rect( ctx, 0, nameTop, 18, 84, '#E5252A' );
+		if ( R.name ) { line( ctx, R.name, { x: 56, top: nameTop + 12, lh: 60, size: 44, min: 26, weight: 700, fam: 'serif', color: P.accInk, maxW: W * 0.86 - 90 } ); }
+		var y = nameTop + 84;
+		if ( R.role ) { rect( ctx, 0, y, W * 0.7, 50, 'rgba(0,0,0,.55)' ); line( ctx, R.role, { x: 56, top: y + 8, lh: 34, size: 26, min: 18, color: '#FFFFFF', maxW: W * 0.7 - 90 } ); y += 50; }
+		ukPill( ctx, R.tag, 56, 40, 'left', { fill: '#E5252A', color: '#FFFFFF' } );
+		var top = y + 50, bot = CH - 110 - ( R.src ? 40 : 0 );
+		ukMarks66( ctx, 56, top - 4, 44, P.acc );
+		ukText( ctx, R, { x: 160, y: top, w: W - 216, h: bot - top }, { ink: '#FFFFFF', hi: hi.hi, max: 64, min: 26 } );
+		if ( R.src ) { line( ctx, R.src, { x: 160, top: CH - 140, lh: 32, size: 22, color: P.tint, maxW: W - 220 } ); }
+		rect( ctx, 0, CH - 76, W, 2, hexA( '#FFFFFF', 0.18 ) );
+		ukSite( ctx, 56, CH - 58, P.tint, 'left' );
+		void whoH;
+	}
+
+	/* 26 · তুলির টান — light page, a painted blob behind a round photo at the top-left, the quote large,
+	   a brush-stroke underline under the name */
+	function ukBrush( ctx, W, CH, R, P, o, A ) {
+		var bg = mixHex( P.tint, '#FFFFFF', 0.8 ), hi = nHi( P, true, o ), D = R.img ? 300 : 0, rnd = ukRand( 77 );
+		rect( ctx, 0, 0, W, CH, bg );
+		ctx.fillStyle = hexA( P.acc, 0.9 ); ctx.beginPath();
+		for ( var i = 0; i <= 24; i++ ) {
+			var a = ( i / 24 ) * Math.PI * 2, rr = ( D ? D * 0.62 : 120 ) * ( 0.9 + rnd() * 0.18 );
+			var px = 96 + ( D ? D / 2 : 120 ) + Math.cos( a ) * rr * 1.08, py = 150 + ( D ? D / 2 : 90 ) + Math.sin( a ) * rr;
+			if ( 0 === i ) { ctx.moveTo( px, py ); } else { ctx.lineTo( px, py ); }
+		}
+		ctx.closePath(); ctx.fill();
+		if ( D ) { ukCircle( ctx, R, P, 96, 150, D, [ [ 8, '#FFFFFF' ] ] ); } else { ukMarks66( ctx, 120, 150, 90, P.deep ); }
+		logo( ctx, W - 60, 56, 160, P.b, 'right', A );
+		ukPill( ctx, R.tag, W - 60, 130, 'right', { fill: P.b, color: '#FFFFFF' } );
+		var top = 150 + ( D || 180 ) + 70, whoH = ukWhoH( R ), wTop = CH - 90 - whoH;
+		ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wTop - 50 - top }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 72, min: 26 } );
+		var end = ukWho( ctx, R, 64, wTop, W - 128, { name: P.deep, role: UKM }, 'left' );
+		ctx.strokeStyle = P.acc; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo( 66, wTop - 26 ); ctx.quadraticCurveTo( 140, wTop - 34, 220, wTop - 22 ); ctx.stroke(); ctx.lineCap = 'butt';
+		ukSite( ctx, W - 60, CH - 60, UKM, 'right' );
+		void end;
+	}
+
+	/* 27 · নোটবুকের পাতা — a squared notebook page, the photo taped on at a slight tilt, the quote in a hand of ink */
+	function ukNote( ctx, W, CH, R, P, o, A ) {
+		var hi = nHi( P, true, o );
+		rect( ctx, 0, 0, W, CH, '#FFFEF8' );
+		for ( var x = 0; x < W; x += 40 ) { rect( ctx, x, 0, 1, CH, 'rgba(37,99,235,.08)' ); }
+		for ( var y = 0; y < CH; y += 40 ) { rect( ctx, 0, y, W, 1, 'rgba(37,99,235,.08)' ); }
+		rect( ctx, 96, 0, 3, CH, 'rgba(229,37,42,.35)' );
+		var pw = R.img ? 340 : 0, ph = Math.round( pw * 1.18 );
+		if ( pw ) {
+			ctx.save(); ctx.translate( W - 90 - pw / 2, 90 + ph / 2 ); ctx.rotate( 0.05 );
+			ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8; rect( ctx, -pw / 2 - 16, -ph / 2 - 16, pw + 32, ph + 70, '#FFFFFF' ); ctx.shadowColor = 'transparent';
+			ctx.save(); ctx.beginPath(); ctx.rect( -pw / 2, -ph / 2, pw, ph ); ctx.clip(); ukImg( ctx, R, P, -pw / 2, -ph / 2, pw, ph ); ctx.restore();
+			ctx.rotate( -0.12 ); rect( ctx, -70, -ph / 2 - 36, 140, 40, 'rgba(255,214,90,.75)' );
+			ctx.restore();
+		}
+		logo( ctx, 130, 60, 160, P.b, 'left', A );
+		ukPill( ctx, R.tag, 130, 140, 'left', { fill: P.acc, color: P.accInk } );
+		var top = pw ? 90 + ph + 110 : 260, whoH = ukDashH( R ), wTop = CH - 100 - whoH;
+		if ( ! pw ) { ukMarks66( ctx, 130, 200, 70, P.b ); }
+		ukText( ctx, R, { x: 130, y: top, w: W - 200, h: wTop - 40 - top }, { ink: '#1E2A44', hi: hi.hi, hiBg: hi.hiBg, max: 66, min: 26, fam: 'lit', weight: 400 } );
+		ukDash( ctx, R, 130, wTop, W - 200, P.deep, UKM );
+		ukSite( ctx, W - 60, CH - 60, UKM, 'right' );
+	}
+
+	/* 28 · বড় হরফ — a solid colour page, the quote as giant type (no photo needed); a small round photo with the name at the foot */
+	function ukBold( ctx, W, CH, R, P, o, A ) {
+		var bg = P.acc, ink = P.accInk, dark = lum( bg ) < 0.33;
+		rect( ctx, 0, 0, W, CH, bg );
+		line( ctx, '“', { x: W - 30, top: -60, lh: 520, size: 620, weight: 700, fam: 'georgia', color: hexA( dark ? '#FFFFFF' : '#000000', 0.08 ), align: 'right' } );
+		logo( ctx, 64, 60, 160, dark ? '#FFFFFF' : P.deep, 'left', A );
+		ukPill( ctx, R.tag, W - 64, 56, 'right', { fill: P.deep, color: '#FFFFFF' } );
+		var D = R.img ? 150 : 0, whoH = Math.max( D, ukWhoH( R ) ), wTop = CH - 80 - whoH, top = 190;
+		ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wTop - 60 - top }, { ink: ink, hi: dark ? '#FFFFFF' : P.deep, max: 96, min: 30, fam: 'sans', weight: 700, lh: 1.25 } );
+		rect( ctx, 64, wTop - 30, W - 128, 4, hexA( dark ? '#FFFFFF' : '#000000', 0.25 ) );
+		if ( D ) { ukCircle( ctx, R, P, 64, wTop, D, [ [ 6, dark ? '#FFFFFF' : P.deep ] ] ); }
+		ukWho( ctx, R, 64 + ( D ? D + 30 : 0 ), wTop + Math.max( 0, ( D - ukWhoH( R ) ) / 2 ), W - 128 - D - 220, { name: ink, role: hexA( ink, 0.8 ) }, 'left' );
+		ukSite( ctx, W - 64, CH - 64, hexA( ink, 0.8 ), 'right' );
+	}
+
+	/* 29 · উল্লম্ব নামফলক — the photo on the right side, full height; a dark column on the left with the
+	   speaker's name running up the edge */
+	function ukVert( ctx, W, CH, R, P, o, A ) {
+		var pw = Math.round( W * 0.44 ), px = W - pw;
+		nGrad( ctx, P, 0, 0, W, CH, 160 );
+		ctx.save(); ctx.beginPath(); ctx.rect( px, 0, pw, CH ); ctx.clip(); ukImg( ctx, R, P, px, 0, pw, CH ); ctx.restore();
+		ctx.fillStyle = cssLinear( ctx, 90, px, 0, 160, CH, [ [ 0, P.deep ], [ 1, hexA( P.deep, 0 ) ] ] ); ctx.fillRect( px, 0, 160, CH );
+		rect( ctx, 0, 0, 92, CH, P.acc );
+		if ( R.name ) {
+			ctx.save(); ctx.translate( 46, CH - 60 ); ctx.rotate( -Math.PI / 2 );
+			line( ctx, R.name, { x: 0, top: -30, lh: 60, size: 44, min: 24, weight: 700, fam: 'serif', color: P.accInk, maxW: CH - 300 } );
+			ctx.restore();
+		}
+		logo( ctx, 140, 60, 160, '#FFFFFF', 'left', A );
+		ukPill( ctx, R.tag, 140, 140, 'left', { fill: hexA( '#FFFFFF', 0.14 ), color: '#FFFFFF' } );
+		ukMarks66( ctx, 140, 230, 64, P.acc );
+		var whoH = ukWhoH( R ), wTop = CH - 90 - whoH, top = 340;
+		ukText( ctx, R, { x: 140, y: top, w: px - 140 + 40, h: wTop - 40 - top }, { ink: '#FFFFFF', hi: P.acc, max: 62, min: 24 } );
+		ukWho( ctx, R, 140, wTop, px - 140, { name: P.acc, role: P.tint }, 'left' );
+		ukSite( ctx, W - 40, CH - 56, '#FFFFFF', 'right' );
+	}
+
+	/* 30 · ঢেউ ও ছবি — the photo on top with a wavy lower edge, a white page under it with the quote */
+	function ukWave( ctx, W, CH, R, P, o, A ) {
+		var ph = Math.round( CH * ( ukLong( R ) ? 0.38 : 0.5 ) ), hi = nHi( P, true, o );
+		rect( ctx, 0, 0, W, CH, '#FFFFFF' );
+		var wave = function ( dy ) { ctx.beginPath(); ctx.moveTo( 0, 0 ); ctx.lineTo( W, 0 ); ctx.lineTo( W, ph - 60 + dy ); ctx.bezierCurveTo( W * 0.72, ph + 60 + dy, W * 0.36, ph - 130 + dy, 0, ph - 10 + dy ); ctx.closePath(); };
+		ctx.fillStyle = P.acc; wave( 22 ); ctx.fill();
+		ctx.fillStyle = P.b; wave( 10 ); ctx.fill();
+		ctx.save(); wave( 0 ); ctx.clip(); ukImg( ctx, R, P, 0, 0, W, ph + 70 ); ctx.restore();
+		logo( ctx, 56, 44, 160, '#FFFFFF', 'left', A );
+		ukPill( ctx, R.tag, W - 56, 40, 'right', { fill: P.acc, color: P.accInk } );
+		ukBadge( ctx, W - 130, ph + 10, 56, P.b, '#FFFFFF' );
+		var top = ph + 90, whoH = ukWhoH( R ), wTop = CH - 90 - whoH;
+		ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wTop - 40 - top }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 66, min: 24 } );
+		rect( ctx, 64, wTop - 18, 70, 5, P.acc );
+		ukWho( ctx, R, 64, wTop, W - 128 - 220, { name: P.deep, role: UKM }, 'left' );
+		ukSite( ctx, W - 64, CH - 60, UKM, 'right' );
+	}
+
 	/* লিংক (1200 × 630): one shared layout, the photo cut the design's way (circle or panel), light/dark/gold */
 	function ukLand( ctx, W, CH, R, P, o, A, spec ) {
 		var tone = spec.tone, gold = 'gold' === tone, light = 'light' === tone;
@@ -3532,7 +3989,21 @@
 		ukmag:      [ ukMag, 'ম্যাগাজিন প্রচ্ছদ', { shape: 'full', tone: 'dark', cap: 1, photo: 'need', wants: 'tall' } ],
 		ukmini:     [ ukMini, 'সাদা মিনিমাল ও স্বাক্ষর', { shape: 'circle', tone: 'light', cap: 3, photo: 'opt', wants: 'any' } ],
 		ukgold:     [ ukGold, 'কালো-সোনালি রাজকীয়', { shape: 'circle', tone: 'gold', cap: 2, photo: 'opt', wants: 'any' } ],
-		ukbubble:   [ ukBubble, 'কথার বুদবুদ', { shape: 'circle', tone: 'dark', cap: 2, photo: 'opt', wants: 'any' } ]
+		ukbubble:   [ ukBubble, 'কথার বুদবুদ', { shape: 'circle', tone: 'dark', cap: 2, photo: 'opt', wants: 'any' } ],
+		/* 2.8.4 — two = also uses the second photo (who the quote is about) */
+		ukduet:     [ ukDuet, 'দুই ছবি ও রঙিন পাটা', { shape: 'side', tone: 'light', cap: 2, photo: 'need', wants: 'tall', two: true, isNew: true } ],
+		ukswoosh:   [ ukSwoosh, 'লাল বাঁক ও গোল ছবি', { shape: 'circle', tone: 'dark', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		ukstage:    [ ukStage, 'মঞ্চে বক্তা', { shape: 'side', tone: 'light', cap: 2, photo: 'need', wants: 'tall', isNew: true } ],
+		ukface:     [ ukFace, 'মুখোমুখি দুজন', { shape: 'side', tone: 'dark', cap: 2, photo: 'need', wants: 'tall', two: true, isNew: true } ],
+		ukmelt:     [ ukMelt, 'ছবি থেকে সাদা পাতা', { shape: 'side', tone: 'light', cap: 2, photo: 'need', wants: 'tall', isNew: true } ],
+		ukribbon:   [ ukRibbon, 'ফিতা ও গোল ছবি', { shape: 'circle', tone: 'light', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		/* 2.8.11 (r60) */
+		ukpanel:    [ ukPanel, 'খবরের পর্দা ও নামফলক', { shape: 'top', tone: 'dark', cap: 2, photo: 'need', wants: 'wide', isNew: true } ],
+		ukbrush:    [ ukBrush, 'তুলির টান', { shape: 'circle', tone: 'light', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		uknote:     [ ukNote, 'নোটবুকের পাতা', { shape: 'top', tone: 'light', cap: 2, photo: 'opt', wants: 'tall', isNew: true } ],
+		ukbold:     [ ukBold, 'বড় হরফ', { shape: 'circle', tone: 'light', cap: 1, photo: 'opt', wants: 'any', isNew: true } ],
+		ukvert:     [ ukVert, 'উল্লম্ব নামফলক', { shape: 'side', tone: 'dark', cap: 2, photo: 'need', wants: 'tall', isNew: true } ],
+		ukwave:     [ ukWave, 'ঢেউ ও ছবি', { shape: 'top', tone: 'light', cap: 2, photo: 'need', wants: 'any', isNew: true } ]
 	};
 	function ukDraw( id, ctx, W, H, d, o, A ) {
 		var CH = H - ( o.ad ? STRIP_H : 0 ), R = ukRoles( d, A ), P = ukPal( d, o ), spec = UK[ id ];
@@ -3544,7 +4015,7 @@
 	var templates = {
 		morning:    { label: 'শুভ সকাল', ad: true, photo: true, presets: { bhor: 'মিহা ভোর', nilpar: 'নীল পাড়', side: 'পার্শ্ব-ফিতা' },
 			fields: [ 'title', 'caption', 'credit', 'image', 'focus', 'zoom', 'dates{weekday,gregorian,bangla,hijri}' ], draw: morning },
-		opinion:    { label: 'মতামত', ad: true, photo: false, presets: { blue: 'মিহা নীল', navy: 'রাতের নীল', paper: 'সাদা কাগজ', kagoj: 'কাগজের পাতা', potrika: 'খবরের কাগজ', moncho: 'নীল মঞ্চ', uddhriti: 'বড় উদ্ধৃতি' },
+		opinion:    { label: 'মতামত', ad: true, photo: false, presets: { blue: 'মিহা নীল', navy: 'রাতের নীল', paper: 'সাদা কাগজ', kagoj: 'কাগজের পাতা', potrika: 'খবরের কাগজ', moncho: 'নীল মঞ্চ', uddhriti: 'বড় উদ্ধৃতি', kolam: 'কলামের পাতা', lalrekha: 'লাল রেখা', shobuj: 'সবুজ-সোনালি', chhobi: 'ছবিতে লেখক' },
 			fields: [ 'title', 'author_name', 'author_title', 'author_photo', 'show_photo', 'label' ], draw: opinion },
 		feature:    { label: 'ফিচার', ad: true, photo: true, presets: { shade: 'ছায়া', vf2: 'দুই কোণ', band: 'নীল পাটাতন', dheu: 'মিহা ঢেউ' },
 			fields: [ 'kicker', 'title', 'image', 'focus', 'zoom', 'byline' ], draw: function ( c, W, H, d, o, A ) { feature( c, W, H, d, o, A, false ); } },
@@ -3626,6 +4097,236 @@
 		var g = OLD_GROUP[ type ] && OLD_GROUP[ type ][ preset ];
 		return g || 'classic';
 	}
+	/* ================================================================== 2.8.4 (r53) · শুভ সকাল, new designs
+	   Hafiz: only the minimal ones were usable, the rest looked empty. These fill the card: a big greeting,
+	   the weekday, all three dates, a short message for the day (data.message; when empty one of MO_MSG is
+	   picked by the date, so it changes every day), the photo and its credit. */
+	var MO_MSG = [
+		'নতুন দিন, নতুন আশা। দিনটি ভালো কাটুক।',
+		'সঠিক খবরের সঙ্গে শুরু হোক আপনার সকাল।',
+		'এক কাপ চা আর মিহা নিউজ—সকালটা হোক সুন্দর।',
+		'আজকের দিনটি হোক কল্যাণের, সাফল্যের।',
+		'সুস্থ থাকুন, সচেতন থাকুন।',
+		'ভোরের আলোয় ভরে উঠুক আপনার দিন।',
+		'হাসিমুখে শুরু হোক দিনের পথচলা।',
+		'পরিবারের সবাইকে নিয়ে কাটুক একটি সুন্দর দিন।',
+		'আজও থাকুক সততা, সাহস আর ভালোবাসা।',
+		'রোদ্দুরের মতো উজ্জ্বল হোক আজকের দিন।'
+	];
+	function moMsg( d ) {
+		var m = strKeepNl( d.message );
+		if ( m ) { return m; }
+		if ( false === d.auto_message ) { return ''; }
+		var k = str( ( d.dates || {} ).gregorian ) || str( ( d.dates || {} ).weekday ), h = 0;
+		for ( var i = 0; i < k.length; i++ ) { h = ( h * 31 + k.charCodeAt( i ) ) % 100003; }
+		return MO_MSG[ h % MO_MSG.length ];
+	}
+	function moParts( d ) {
+		var dt = d.dates || {}, g = str( dt.gregorian ).split( /\s+/ );
+		return { wd: str( dt.weekday ), day: g[ 0 ] || '', month: g.slice( 1 ).join( ' ' ), greg: str( dt.gregorian ), bn: str( dt.bangla ), hj: str( dt.hijri ),
+			title: str( d.title ) || 'শুভ সকাল', msg: moMsg( d ), credit: str( d.credit ), cap: str( d.caption ) };
+	}
+	/* a rising sun: disc + rays (r = disc radius) */
+	function moSun( ctx, cx, cy, r, color, rays ) {
+		ctx.save(); ctx.fillStyle = color; ctx.beginPath(); ctx.arc( cx, cy, r, 0, Math.PI * 2 ); ctx.fill();
+		if ( rays ) {
+			ctx.strokeStyle = color; ctx.lineWidth = Math.max( 3, r * 0.08 ); ctx.lineCap = 'round';
+			for ( var i = 0; i < 12; i++ ) { var a = Math.PI * 2 * i / 12; ctx.beginPath(); ctx.moveTo( cx + Math.cos( a ) * r * 1.28, cy + Math.sin( a ) * r * 1.28 ); ctx.lineTo( cx + Math.cos( a ) * r * 1.55, cy + Math.sin( a ) * r * 1.55 ); ctx.stroke(); }
+		}
+		ctx.restore();
+	}
+	function moBirds( ctx, x, y, s, color, n ) {
+		ctx.save(); ctx.strokeStyle = color; ctx.lineWidth = Math.max( 2, s * 0.12 ); ctx.lineCap = 'round';
+		var pos = [ [ 0, 0, 1 ], [ 1.6, -0.7, 0.8 ], [ 3.1, 0.3, 0.9 ], [ 0.9, 1.3, 0.65 ], [ 4.2, -1.1, 0.6 ] ].slice( 0, n || 4 );
+		pos.forEach( function ( p ) {
+			var bx = x + p[ 0 ] * s, by = y + p[ 1 ] * s, k = s * p[ 2 ];
+			ctx.beginPath(); ctx.moveTo( bx - k * 0.6, by - k * 0.15 ); ctx.quadraticCurveTo( bx - k * 0.3, by - k * 0.45, bx, by ); ctx.quadraticCurveTo( bx + k * 0.3, by - k * 0.45, bx + k * 0.6, by - k * 0.15 ); ctx.stroke();
+		} );
+		ctx.restore();
+	}
+	/* the three dates as a row of chips; returns the bottom */
+	function moDates( ctx, M, x, top, w, c ) {
+		var rows = [ [ 'খ্রিষ্টাব্দ', M.greg ], [ 'বঙ্গাব্দ', M.bn ], [ 'হিজরি', M.hj ] ].filter( function ( r ) { return r[ 1 ]; } );
+		if ( ! rows.length ) { return top; }
+		var gap = 14, cw = ( w - gap * ( rows.length - 1 ) ) / rows.length, h = 92;
+		rows.forEach( function ( r, i ) {
+			var cx = x + i * ( cw + gap );
+			rfill( ctx, cx, top, cw, h, 16, c.fill );
+			if ( c.edge ) { rect( ctx, cx, top + 16, 5, h - 32, c.edge ); }
+			line( ctx, r[ 0 ], { x: cx + cw / 2, top: top + 10, lh: 30, size: 21, color: c.label, align: 'center', maxW: cw - 20 } );
+			line( ctx, r[ 1 ], { x: cx + cw / 2, top: top + 40, lh: 42, size: 29, min: 18, weight: 600, color: c.ink, align: 'center', maxW: cw - 20 } );
+		} );
+		return top + h;
+	}
+	function moGreeting( ctx, text, x, top, maxW, size, color, align, shadow ) {
+		ctx.save();
+		if ( shadow ) { ctx.shadowColor = shadow; ctx.shadowBlur = 24; ctx.shadowOffsetY = 4; }
+		line( ctx, text, { x: x, top: top, lh: Math.round( size * 1.25 ), size: size, min: Math.round( size * 0.55 ), weight: 700, fam: 'serif', color: color, align: align || 'left', maxW: maxW } );
+		ctx.restore();
+	}
+	function moMessage( ctx, msg, box, c ) {
+		if ( ! msg ) { return 0; }
+		var r = fit( ctx, msg, { w: box.w, h: box.h, maxLines: 3, max: c.max || 34, min: 22, lh: 1.42, weight: c.weight || 400, fam: c.fam || 'sans' } );
+		drawFit( ctx, r, { x: box.x, y: box.y, w: box.w, h: box.h, valign: c.valign || 'top', align: c.align || 'left', color: c.ink } );
+		return r.lines.length * r.lineH;
+	}
+
+	/* ১ · সূর্যোদয় — the photo full bleed, a warm dawn glow, a huge greeting over a rising sun, frosted date bar */
+	function moSunrise( ctx, W, CH, M, A, d, o ) {
+		if ( ! cover( ctx, A.image, 0, 0, W, CH, d.focus, d.zoom ) ) { ctx.fillStyle = cssLinear( ctx, 180, 0, 0, W, CH, [ [ 0, '#2B1B5A' ], [ 0.55, '#D9577A' ], [ 1, '#F7B267' ] ] ); ctx.fillRect( 0, 0, W, CH ); }
+		shade( ctx, 0, 0, W, CH, [ [ 0, 'rgba(20,10,40,.35)' ], [ 0.35, 'rgba(20,10,40,0)' ], [ 0.55, 'rgba(60,20,10,.15)' ], [ 1, 'rgba(40,12,4,.85)' ] ] );
+		var gy = CH - 470;
+		ctx.save(); var sg = ctx.createRadialGradient( W * 0.74, gy + 40, 10, W * 0.74, gy + 40, 260 ); sg.addColorStop( 0, 'rgba(255,214,102,.95)' ); sg.addColorStop( 0.35, 'rgba(255,170,60,.55)' ); sg.addColorStop( 1, 'rgba(255,140,40,0)' );
+		ctx.fillStyle = sg; ctx.fillRect( 0, 0, W, CH ); ctx.restore();
+		logo( ctx, 60, 56, 180, '#FFFFFF', 'left', A );
+		ukPill( ctx, M.wd, W - 60, 48, 'right', { fill: 'rgba(255,255,255,.18)', color: '#FFFFFF' } );
+		moGreeting( ctx, M.title, 60, gy - 30, W - 120, 150, '#FFFFFF', 'left', 'rgba(0,0,0,.35)' );
+		var my = gy + 160;
+		my += moMessage( ctx, M.msg, { x: 64, y: my, w: W - 128, h: 110 }, { ink: '#FFE9C7', max: 36 } );
+		ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.14)'; rrect( ctx, 40, CH - 150, W - 80, 112, 22 ); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.restore();
+		moDates( ctx, M, 56, CH - 140, W - 112, { fill: 'rgba(0,0,0,0)', label: 'rgba(255,255,255,.75)', ink: '#FFFFFF' } );
+		if ( M.credit ) { line( ctx, 'ছবি: ' + M.credit, { x: W - 60, top: CH - 190, lh: 30, size: 20, color: 'rgba(255,255,255,.7)', align: 'right', maxW: 420 } ); }
+	}
+	/* ২ · ক্যালেন্ডার পাতা — a torn-off calendar page with the big date beside the photo */
+	function moCalendar( ctx, W, CH, M, A, d, o ) {
+		rect( ctx, 0, 0, W, CH, '#FFF8EC' );
+		var ph = Math.max( 400, CH - 620 );
+		if ( ! cover( ctx, A.image, 0, 0, W, ph, d.focus, d.zoom ) ) { placeholder( ctx, 0, 0, W, ph ); }
+		shade( ctx, 0, 0, W, 220, [ [ 0, 'rgba(0,0,0,.45)' ], [ 1, 'rgba(0,0,0,0)' ] ] );
+		logo( ctx, 60, 50, 180, '#FFFFFF', 'left', A );
+		if ( M.credit ) { line( ctx, 'ছবি: ' + M.credit, { x: W - 60, top: ph - 44, lh: 30, size: 20, color: 'rgba(255,255,255,.85)', align: 'right', maxW: 400 } ); }
+		/* the page */
+		var cw = 350, chh = 400, cx = 60, cy = ph - 150;
+		ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12; rfill( ctx, cx, cy, cw, chh, 20, '#FFFFFF' ); ctx.restore();
+		ctx.save(); ctx.beginPath(); rrect( ctx, cx, cy, cw, chh, 20 ); ctx.clip(); rect( ctx, cx, cy, cw, 96, C.red ); ctx.restore();
+		[ 0.28, 0.72 ].forEach( function ( k ) { rfill( ctx, cx + cw * k - 9, cy - 22, 18, 46, 9, '#3B4250' ); } );
+		line( ctx, M.wd, { x: cx + cw / 2, top: cy + 22, lh: 56, size: 38, min: 24, weight: 700, color: '#FFFFFF', align: 'center', maxW: cw - 30 } );
+		line( ctx, M.day, { x: cx + cw / 2, top: cy + 104, lh: 170, size: 150, min: 80, weight: 700, fam: 'serif', color: C.ink, align: 'center', maxW: cw - 30 } );
+		line( ctx, M.month, { x: cx + cw / 2, top: cy + 280, lh: 48, size: 32, min: 20, weight: 600, color: C.muted, align: 'center', maxW: cw - 30 } );
+		var tx = cx + cw + 50, tw = W - 60 - tx;
+		sunMark( ctx, tx, ph + 40 );
+		moGreeting( ctx, M.title, tx + 90, ph + 14, tw - 90, 96, C.blue );
+		var y = ph + 150;
+		y += moMessage( ctx, M.msg, { x: tx, y: y, w: tw, h: 130 }, { ink: C.text, max: 36, weight: 600 } ) + 26;
+		[ [ 'বঙ্গাব্দ', M.bn ], [ 'হিজরি', M.hj ] ].forEach( function ( r ) {
+			if ( ! r[ 1 ] ) { return; }
+			line( ctx, r[ 0 ], { x: tx, top: y, lh: 30, size: 21, color: C.muted } );
+			line( ctx, r[ 1 ], { x: tx, top: y + 28, lh: 42, size: 31, min: 20, weight: 600, color: C.ink, maxW: tw } ); y += 82;
+		} );
+		rect( ctx, 0, CH - 14, W, 14, C.blue );
+		line( ctx, watermark(), { x: W - 60, top: CH - 64, lh: 36, size: 22, weight: 600, color: C.blue, align: 'right' } );
+	}
+	/* ৩ · চায়ের কাপ — warm cream page, a drawn cup with steam, the photo in a round window */
+	function moTea( ctx, W, CH, M, A, d, o ) {
+		ctx.fillStyle = cssLinear( ctx, 160, 0, 0, W, CH, [ [ 0, '#FFF4E0' ], [ 1, '#F8DDB5' ] ] ); ctx.fillRect( 0, 0, W, CH );
+		ukDots( ctx, W, CH, 'rgba(150,90,30,.08)', 30 );
+		var D = A.image ? Math.round( Math.min( 420, CH * 0.32 ) ) : 0, px = W - 60 - D, py = 120;
+		if ( D ) { circleImage( ctx, A.image, px, py, D, { rings: [ [ 10, '#FFFFFF' ], [ 18, '#E7A54B' ] ], focus: d.focus, zoom: d.zoom } ); }
+		logo( ctx, 60, 54, 180, '#7A3E0E', 'left', A );
+		/* cup */
+		var ux = 60, uy = 236, uw = 200, uh = 150;
+		ctx.save(); ctx.strokeStyle = 'rgba(122,62,14,.55)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+		[ 0.3, 0.5, 0.7 ].forEach( function ( k, i ) { var sx = ux + uw * k; ctx.beginPath(); ctx.moveTo( sx, uy - 10 ); ctx.bezierCurveTo( sx - 22, uy - 40 - i * 4, sx + 22, uy - 70, sx, uy - 100 - i * 6 ); ctx.stroke(); } );
+		ctx.restore();
+		ctx.fillStyle = '#C0392B'; ctx.beginPath(); ctx.moveTo( ux, uy ); ctx.lineTo( ux + uw, uy ); ctx.quadraticCurveTo( ux + uw - 6, uy + uh, ux + uw / 2, uy + uh ); ctx.quadraticCurveTo( ux + 6, uy + uh, ux, uy ); ctx.fill();
+		ctx.strokeStyle = '#C0392B'; ctx.lineWidth = 16; ctx.beginPath(); ctx.arc( ux + uw + 4, uy + 52, 34, -Math.PI / 2, Math.PI / 2 ); ctx.stroke();
+		rfill( ctx, ux - 30, uy + uh - 6, uw + 60, 18, 9, '#8E2A1F' );
+		rect( ctx, ux + 30, uy + 30, uw - 60, 10, 'rgba(255,255,255,.35)' );
+		var ty = Math.max( uy + uh + 60, py + D + 50 );
+		moGreeting( ctx, M.title, 60, ty, W - 120, 132, '#7A3E0E' );
+		ty += 170;
+		if ( M.wd ) { line( ctx, M.wd, { x: 64, top: ty, lh: 56, size: 44, min: 28, weight: 700, fam: 'serif', color: '#C0392B', maxW: W - 128 } ); ty += 70; }
+		ty += moMessage( ctx, M.msg, { x: 64, y: ty, w: W - 128, h: 110 }, { ink: '#5A3412', max: 34 } ) + 20;
+		moDates( ctx, M, 60, Math.max( ty, CH - 60 - 92 - 50 ), W - 120, { fill: 'rgba(255,255,255,.7)', label: '#9A6A3A', ink: '#5A3412', edge: '#E7A54B' } );
+		line( ctx, watermark(), { x: W - 60, top: CH - 54, lh: 32, size: 22, weight: 600, color: '#9A6A3A', align: 'right' } );
+	}
+	/* ৪ · ভোরের আকাশ — a drawn dawn sky with hills, the sun and birds; the photo (if any) as a tilted print */
+	function moSky( ctx, W, CH, M, A, d, o ) {
+		ctx.fillStyle = cssLinear( ctx, 180, 0, 0, W, CH, [ [ 0, '#1B2A6B' ], [ 0.45, '#7A4FA0' ], [ 0.7, '#F28C6B' ], [ 1, '#FFD27A' ] ] ); ctx.fillRect( 0, 0, W, CH );
+		var hz = Math.round( CH * 0.78 ), tall = CH > 1150;
+		moSun( ctx, W * ( tall ? 0.5 : 0.8 ), hz, tall ? 150 : 110, 'rgba(255,224,130,.95)', true );
+		ctx.fillStyle = '#3D2C5E'; ctx.beginPath(); ctx.moveTo( 0, hz - 30 ); ctx.quadraticCurveTo( W * 0.25, hz - 120, W * 0.52, hz - 20 ); ctx.quadraticCurveTo( W * 0.78, hz + 60, W, hz - 60 ); ctx.lineTo( W, CH ); ctx.lineTo( 0, CH ); ctx.fill();
+		ctx.fillStyle = '#271C40'; ctx.beginPath(); ctx.moveTo( 0, hz + 60 ); ctx.quadraticCurveTo( W * 0.4, hz - 10, W * 0.7, hz + 70 ); ctx.quadraticCurveTo( W * 0.88, hz + 110, W, hz + 50 ); ctx.lineTo( W, CH ); ctx.lineTo( 0, CH ); ctx.fill();
+		moBirds( ctx, W * 0.62, CH * 0.2, 46, 'rgba(255,255,255,.8)', 5 );
+		logo( ctx, 60, 56, 180, '#FFFFFF', 'left', A );
+		if ( A.image ) {
+			var pw = 360, ph = 270, px = W - 60 - pw, py = 150;
+			ctx.save(); ctx.translate( px + pw / 2, py + ph / 2 ); ctx.rotate( 0.05 );
+			ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 26; rfill( ctx, -pw / 2 - 14, -ph / 2 - 14, pw + 28, ph + 64, 6, '#FFFFFF' ); ctx.shadowColor = 'transparent';
+			cover( ctx, A.image, -pw / 2, -ph / 2, pw, ph, d.focus, d.zoom );
+			if ( M.cap ) { line( ctx, M.cap, { x: 0, top: ph / 2 + 4, lh: 40, size: 22, color: C.muted, align: 'center', maxW: pw } ); }
+			ctx.restore();
+		}
+		var ty = A.image ? ( tall ? 470 : 380 ) : ( tall ? 220 : 170 );
+		moGreeting( ctx, M.title, 60, ty, W - 120, 140, '#FFFFFF', 'left', 'rgba(0,0,0,.25)' );
+		if ( M.wd ) { line( ctx, M.wd, { x: 64, top: ty + 176, lh: 56, size: 44, min: 28, weight: 700, color: '#FFE3A3', maxW: W - 128 } ); }
+		moMessage( ctx, M.msg, { x: 64, y: ty + 246, w: W * ( tall ? 0.7 : 0.55 ), h: 100 }, { ink: '#FFFFFF', max: 32 } );
+		moDates( ctx, M, 56, CH - 140, W - 112, { fill: 'rgba(255,255,255,.12)', label: 'rgba(255,255,255,.7)', ink: '#FFFFFF' } );
+	}
+	/* ৫ · ফুলের ফ্রেম — the photo in an arch window on a soft page, painted petals in the corners */
+	function moArch( ctx, W, CH, M, A, d, o ) {
+		ctx.fillStyle = cssLinear( ctx, 150, 0, 0, W, CH, [ [ 0, '#FDF2F5' ], [ 1, '#EAF4FF' ] ] ); ctx.fillRect( 0, 0, W, CH );
+		var petal = function ( x, y, r, rot, col ) { ctx.save(); ctx.translate( x, y ); ctx.rotate( rot ); ctx.fillStyle = col; for ( var i = 0; i < 5; i++ ) { ctx.rotate( Math.PI * 2 / 5 ); ctx.beginPath(); ctx.ellipse( 0, -r * 0.6, r * 0.34, r * 0.6, 0, 0, Math.PI * 2 ); ctx.fill(); } ctx.fillStyle = '#F6C344'; ctx.beginPath(); ctx.arc( 0, 0, r * 0.22, 0, Math.PI * 2 ); ctx.fill(); ctx.restore(); };
+		petal( 70, 70, 90, 0.2, 'rgba(240,120,150,.55)' ); petal( 170, 30, 50, 0.9, 'rgba(250,170,190,.6)' ); petal( W - 60, CH - 90, 100, 0.5, 'rgba(120,170,240,.45)' ); petal( W - 170, CH - 30, 54, 1.1, 'rgba(240,120,150,.5)' );
+		var aw = Math.round( W * 0.44 ), ah = Math.round( CH * 0.66 ), ax = W - 70 - aw, ay = 120;
+		ctx.save(); ctx.shadowColor = 'rgba(40,40,80,.2)'; ctx.shadowBlur = 30; ukPathArch( ctx, ax - 12, ay - 12, aw + 24, ah + 24 ); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.restore();
+		ctx.save(); ukPathArch( ctx, ax, ay, aw, ah ); ctx.clip(); if ( ! cover( ctx, A.image, ax, ay, aw, ah, d.focus, d.zoom ) ) { placeholder( ctx, ax, ay, aw, ah ); } ctx.restore();
+		logo( ctx, 64, 140, 190, C.blue, 'left', A );
+		var tx = 64, tw = ax - 40 - tx;
+		moGreeting( ctx, 'শুভ', tx, 230, tw, 128, '#D6336C' );
+		moGreeting( ctx, M.title.replace( /^শুভ\s*/, '' ) || 'সকাল', tx, 380, tw, 128, C.blue );
+		var y = 560;
+		if ( M.wd ) { line( ctx, M.wd, { x: tx, top: y, lh: 54, size: 42, min: 26, weight: 700, color: C.ink, maxW: tw } ); y += 66; }
+		y += moMessage( ctx, M.msg, { x: tx, y: y, w: tw, h: 150 }, { ink: C.text, max: 30 } ) + 18;
+		[ [ 'খ্রিষ্টাব্দ', M.greg ], [ 'বঙ্গাব্দ', M.bn ], [ 'হিজরি', M.hj ] ].forEach( function ( r ) {
+			if ( ! r[ 1 ] || y > CH - 120 ) { return; }
+			rect( ctx, tx, y + 12, 8, 8, '#D6336C' );
+			line( ctx, r[ 1 ], { x: tx + 22, top: y, lh: 38, size: 26, min: 18, weight: 600, color: C.ink, maxW: tw - 22 } ); y += 44;
+		} );
+		if ( M.credit ) { line( ctx, 'ছবি: ' + M.credit, { x: ax + aw, top: ay + ah + 22, lh: 30, size: 20, color: C.muted, align: 'right', maxW: aw } ); }
+		line( ctx, watermark(), { x: 64, top: CH - 64, lh: 32, size: 22, weight: 600, color: C.blue } );
+	}
+	/* ৬ · নীল দিনপঞ্জি — the photo on top with a curved edge, the greeting on a blue page, three date chips */
+	function moBlueDay( ctx, W, CH, M, A, d, o ) {
+		var P = npal( d, o, 'royal' );
+		ctx.fillStyle = cssLinear( ctx, 160, 0, 0, W, CH, [ [ 0, P.b ], [ 1, P.deep ] ] ); ctx.fillRect( 0, 0, W, CH );
+		var ph = Math.round( CH * 0.5 );
+		ctx.save(); ctx.beginPath(); ctx.moveTo( 0, 0 ); ctx.lineTo( W, 0 ); ctx.lineTo( W, ph - 60 ); ctx.quadraticCurveTo( W / 2, ph + 70, 0, ph - 60 ); ctx.closePath(); ctx.clip();
+		if ( ! cover( ctx, A.image, 0, 0, W, ph + 40, d.focus, d.zoom ) ) { placeholder( ctx, 0, 0, W, ph + 40 ); }
+		shade( ctx, 0, 0, W, 200, [ [ 0, 'rgba(0,0,0,.4)' ], [ 1, 'rgba(0,0,0,0)' ] ] );
+		ctx.restore();
+		ctx.strokeStyle = P.acc; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo( 0, ph - 56 ); ctx.quadraticCurveTo( W / 2, ph + 74, W, ph - 56 ); ctx.stroke();
+		logo( ctx, 60, 50, 180, '#FFFFFF', 'left', A );
+		ukPill( ctx, M.wd, W - 60, 48, 'right', { fill: P.acc, color: P.accInk } );
+		moSun( ctx, W / 2, ph + 30, 34, P.acc, true );
+		moGreeting( ctx, M.title, W / 2, ph + 90, W - 120, 130, '#FFFFFF', 'center' );
+		var y = ph + 260;
+		y += moMessage( ctx, M.msg, { x: 90, y: y, w: W - 180, h: 100 }, { ink: P.tint, max: 32, align: 'center' } );
+		moDates( ctx, M, 56, CH - 60 - 92 - 40, W - 112, { fill: 'rgba(255,255,255,.1)', label: P.tint, ink: '#FFFFFF', edge: P.acc } );
+		if ( M.credit ) { line( ctx, 'ছবি: ' + M.credit, { x: W - 60, top: ph - 110, lh: 30, size: 20, color: 'rgba(255,255,255,.8)', align: 'right', maxW: 400 } ); }
+		line( ctx, watermark(), { x: W / 2, top: CH - 54, lh: 32, size: 22, weight: 600, color: 'rgba(255,255,255,.7)', align: 'center' } );
+	}
+	var MO = {
+		surjo: [ moSunrise, 'সূর্যোদয় (নতুন)' ],
+		calendar: [ moCalendar, 'ক্যালেন্ডার পাতা (নতুন)' ],
+		cha: [ moTea, 'চায়ের কাপ (নতুন)' ],
+		akash: [ moSky, 'ভোরের আকাশ (নতুন)' ],
+		phul: [ moArch, 'ফুলের খিলান (নতুন)' ],
+		dinponji: [ moBlueDay, 'নীল দিনপঞ্জি (নতুন)' ]
+	};
+	( function () {
+		XDRAW.morning = XDRAW.morning || {};
+		Object.keys( MO ).forEach( function ( id ) {
+			templates.morning.presets[ id ] = MO[ id ][ 1 ];
+			XDRAW.morning[ id ] = function ( ctx, W, H, d, o, A ) {
+				var CH = H - ( o.ad ? STRIP_H : 0 ), M = moParts( d );
+				if ( 1200 === W ) { landscape( 'morning', ctx, W, H, d, Object.assign( {}, o, { preset: 'bhor' } ), A ); return; }
+				MO[ id ][ 0 ]( ctx, W, CH, M, A, d, o );
+			};
+		} );
+		templates.morning.fields = templates.morning.fields.concat( [ 'message', 'auto_message' ] );
+	}() );
+
 	/* 2.4.14 উক্তি কার্ড: after every older quote design, in their own section */
 	( function () {
 		var pr = Object.assign( {}, templates.quote.presets );
@@ -3635,13 +4336,511 @@
 			XDRAW.quote[ id ] = function ( c, W, H, d, o, A ) { ukDraw( id, c, W, H, d, o, A ); };
 		} );
 		templates.quote.presets = pr;
-		templates.quote.fields = templates.quote.fields.concat( [ 'source', 'speaker_focus{x,y}', 'speaker_zoom' ] );
+		templates.quote.fields = templates.quote.fields.concat( [ 'source', 'speaker_focus{x,y}', 'speaker_zoom', 'second_photo', 'second_focus{x,y}', 'second_zoom' ] );
+	}() );
+
+	/* ================================================================== 2.8.6 (r54) · সাপ্তাহিক উক্তি
+	   The week's quotes for a carousel or a single card. data: { title, range, cta, items: [ { text, speaker, role,
+	   photo, focus{x,y}, type_label, poll: { a, b, ca, cb, total, closed } } ] }. A running poll shows only its total
+	   (the site keeps the split hidden until the poll closes, and so do these cards). */
+	function wkItems( d, A ) {
+		var imgs = A.people || [];
+		return ( Array.isArray( d.items ) ? d.items : [] ).slice( 0, 6 ).map( function ( it, i ) {
+			it = it || {};
+			var p = it.poll && 'object' === typeof it.poll ? it.poll : null;
+			var q = strKeepNl( it.text ).replace( /^[“"'‘«]+\s*/, '' ).replace( /\s*[”"'’»]+$/, '' ).replace( /\s*\n+\s*/g, ' ' );
+			return { q: q, name: str( it.speaker ), role: str( it.role ), tag: str( it.type_label ), img: imgs[ i ] || null,
+				focus: it.focus && isFinite( it.focus.x ) ? it.focus : { x: 50, y: 35 },
+				poll: p && ( +p.total > 0 || p.a ) ? { a: str( p.a ) || 'একমত', b: str( p.b ) || 'দ্বিমত', ca: Math.max( 0, +p.ca || 0 ), cb: Math.max( 0, +p.cb || 0 ), total: Math.max( 0, +p.total || 0 ), closed: !! p.closed } : null };
+		} );
+	}
+	function wkPal( o ) { return o.palette && NP[ o.palette ] && 'shok' !== o.palette ? NP[ o.palette ] : UK_BLUE; }
+	function wkNum( n ) { return bnDigits( String( Math.round( n ) ).replace( /\B(?=(\d{3})+(?!\d))/g, ',' ) ); }
+	/* a vote line: the split of a closed poll, or "ভোট চলছে · N ভোট" while it runs */
+	function wkVote( ctx, p, x, top, w, c ) {
+		if ( ! p ) { return 0; }
+		if ( ! p.closed || ! p.total ) {
+			var t = p.closed ? 'ভোট শেষ · কোনো ভোট পড়েনি' : 'ভোট চলছে' + ( p.total ? ' · ' + wkNum( p.total ) + ' ভোট' : '' );
+			line( ctx, t, { x: x, top: top, lh: 34, size: 23, min: 17, weight: 600, color: c.muted, maxW: w } );
+			return 34;
+		}
+		var pa = Math.round( p.ca * 100 / p.total ), pb = 100 - pa, bh = 16, by = top + 40;
+		line( ctx, p.a + ' ' + bnDigits( pa ) + '%', { x: x, top: top, lh: 34, size: 23, min: 16, weight: 700, color: c.a, maxW: w * 0.5 } );
+		line( ctx, bnDigits( pb ) + '% ' + p.b, { x: x + w, top: top, lh: 34, size: 23, min: 16, weight: 700, color: c.b, maxW: w * 0.5, align: 'right' } );
+		rfill( ctx, x, by, w, bh, bh / 2, c.b );
+		if ( pa > 0 ) { ctx.save(); ctx.beginPath(); rrect( ctx, x, by, w, bh, bh / 2 ); ctx.clip(); rect( ctx, x, by, Math.round( w * pa / 100 ), bh, c.a ); ctx.restore(); }
+		line( ctx, 'মোট ' + wkNum( p.total ) + ' ভোট', { x: x + w, top: by + bh + 6, lh: 28, size: 19, color: c.muted, align: 'right' } );
+		return 40 + bh + 36;
+	}
+	function wkVoteLine( p ) {
+		if ( ! p.closed ) { return 'ভোট চলছে' + ( p.total ? ' · ' + wkNum( p.total ) + ' ভোট' : '' ); }
+		if ( ! p.total ) { return 'ভোট শেষ · কোনো ভোট পড়েনি'; }
+		var pa = Math.round( p.ca * 100 / p.total );
+		return 'রায়: ' + p.a + ' ' + bnDigits( pa ) + '% · ' + p.b + ' ' + bnDigits( 100 - pa ) + '% · ' + wkNum( p.total ) + ' ভোট';
+	}
+	function wkHead( ctx, W, P, d, A, h, sub ) {
+		ctx.fillStyle = cssLinear( ctx, 120, 0, 0, W, h, [ [ 0, P.deep ], [ 1, P.b ] ] ); ctx.fillRect( 0, 0, W, h );
+		ctx.save(); ctx.globalAlpha = 0.12; ukMarks66( ctx, W - 250, h - 190, 100, '#FFFFFF' ); ctx.restore();
+		logo( ctx, 56, 42, 170, '#FFFFFF', 'left', A );
+		line( ctx, str( d.title ) || 'সপ্তাহের আলোচিত উক্তি', { x: 56, top: h - 128, lh: 76, size: 58, min: 34, weight: 700, fam: 'serif', color: '#FFFFFF', maxW: W - 112 } );
+		if ( sub ) { line( ctx, sub, { x: 58, top: h - 56, lh: 40, size: 27, min: 18, weight: 600, color: P.acc, maxW: W - 116 } ); }
+	}
+	/* ১ · এক কার্ডে সপ্তাহের সেরা উক্তি — a header, then one row per quote: face, the quote, who, the vote */
+	function wkList( ctx, W, CH, d, o, A ) {
+		var P = wkPal( o ), its = wkItems( d, A ), tall = CH > 1150, n = Math.min( its.length, tall ? 5 : 4 );
+		rect( ctx, 0, 0, W, CH, '#F7F9FC' );
+		var hh = 250; wkHead( ctx, W, P, d, A, hh, str( d.range ) );
+		var top = hh + 26, foot = 70, rowH = n ? ( CH - top - foot ) / n : 0;
+		its.slice( 0, n ).forEach( function ( R, i ) {
+			var y = Math.round( top + i * rowH ), h = Math.round( rowH ) - 14, D = Math.min( 132, h - 30 );
+			rfill( ctx, 36, y, W - 72, h, 22, '#FFFFFF' );
+			ctx.save(); ctx.strokeStyle = '#E3E8EF'; ctx.lineWidth = 2; rrect( ctx, 37, y + 1, W - 74, h - 2, 21 ); ctx.stroke(); ctx.restore();
+			rect( ctx, 36, y + 18, 8, h - 36, P.b );
+			circleImage( ctx, R.img, 66, y + ( h - D ) / 2, D, { focus: R.focus, rings: [ [ 5, P.tint ] ], name: R.name, monoBg: P.tint, monoInk: P.b } );
+			line( ctx, bnDigits( i + 1 ), { x: 66 + D - 8, top: y + ( h - D ) / 2 - 10, lh: 46, size: 30, weight: 700, color: P.b, align: 'center' } );
+			var tx = 66 + D + 30, tw = W - 72 - tx - 24, vote = R.poll ? 34 : 0, nameH = R.name ? 36 : 0, th = h - 28 - nameH - vote;
+			/* a long quote is cut with … here (the quote's own slide carries it whole) */
+			var r = fit( ctx, '“' + R.q + '”', { w: tw, h: th, max: 34, min: 25, maxLines: Math.max( 1, Math.floor( th / 32 ) ), lh: 1.26, fam: 'serif', weight: 700 } );
+			var b = drawFit( ctx, r, { x: tx, y: y + 14, w: tw, h: th, valign: 'top', color: C.ink } );
+			var ny = b.bottom + 2;
+			if ( R.name ) { line( ctx, '— ' + R.name + ( R.role ? ', ' + R.role : '' ), { x: tx, top: ny, lh: 34, size: 23, min: 17, weight: 600, color: P.b, maxW: tw } ); ny += nameH; }
+			if ( R.poll ) { line( ctx, wkVoteLine( R.poll ), { x: tx, top: ny, lh: 32, size: 21, min: 16, weight: 600, color: C.muted, maxW: tw } ); }
+		} );
+		if ( ! n ) { line( ctx, 'এই সপ্তাহে কোনো উক্তি বাছা হয়নি', { x: W / 2, top: CH / 2 - 20, lh: 50, size: 34, color: C.muted, align: 'center' } ); }
+		line( ctx, str( d.cta ) || 'প্রতিটি উক্তিতে আপনার মত দিন', { x: 48, top: CH - 58, lh: 40, size: 24, min: 18, weight: 600, color: C.text, maxW: W - 360 } );
+		line( ctx, watermark(), { x: W - 48, top: CH - 58, lh: 40, size: 24, weight: 700, color: P.b, align: 'right' } );
+	}
+	/* ২ · ক্যারোসেল প্রচ্ছদ — the first slide: the title, the week, the faces in a row, "সোয়াইপ করুন" */
+	function wkCover( ctx, W, CH, d, o, A ) {
+		var P = wkPal( o ), its = wkItems( d, A ), tall = CH > 1150;
+		ctx.fillStyle = cssLinear( ctx, 160, 0, 0, W, CH, [ [ 0, P.deep ], [ 0.6, P.a ], [ 1, P.b ] ] ); ctx.fillRect( 0, 0, W, CH );
+		ctx.save(); ctx.globalAlpha = 0.08; ukMarks66( ctx, W - 470, 120, 210, '#FFFFFF' ); ctx.restore();
+		ctx.save(); ctx.globalAlpha = 0.18; ctx.fillStyle = P.soft; ctx.beginPath(); ctx.arc( W * 0.1, CH * 0.92, W * 0.42, 0, Math.PI * 2 ); ctx.fill(); ctx.restore();
+		logo( ctx, 64, 56, 190, '#FFFFFF', 'left', A );
+		var y = tall ? 250 : 190;
+		ukPill( ctx, str( d.kicker ) || 'সাপ্তাহিক সংকলন', 64, y, 'left', { fill: P.acc, color: P.accInk } );
+		y += 80;
+		var r = fit( ctx, str( d.title ) || 'সপ্তাহের আলোচিত উক্তি', { w: W - 128, h: tall ? 300 : 250, max: tall ? 108 : 96, min: 56, maxLines: 3, lh: 1.18, fam: 'serif', weight: 700 } );
+		var b = drawFit( ctx, r, { x: 64, y: y, w: W - 128, h: tall ? 300 : 250, valign: 'top', color: '#FFFFFF' } );
+		if ( str( d.range ) ) { line( ctx, d.range, { x: 66, top: b.bottom + 18, lh: 46, size: 34, min: 22, weight: 600, color: P.acc, maxW: W - 130 } ); }
+		/* the faces, overlapping, at the bottom */
+		var faces = its.filter( function ( R ) { return R.img || R.name; } ).slice( 0, 5 ), k = faces.length;
+		if ( k ) {
+			var D = Math.min( 230, Math.round( ( W - 128 ) / ( k * 0.78 + 0.22 ) ) ), step = Math.round( D * 0.78 ), fy = CH - D - ( tall ? 200 : 150 );
+			var fx = Math.round( ( W - ( step * ( k - 1 ) + D ) ) / 2 );
+			faces.forEach( function ( R, i ) { circleImage( ctx, R.img, fx + i * step, fy, D, { focus: R.focus, rings: [ [ 8, '#FFFFFF' ] ], name: R.name, monoBg: P.tint, monoInk: P.b } ); } );
+			var names = faces.map( function ( R ) { return R.name; } ).filter( Boolean ).join( ' · ' );
+			if ( names ) { line( ctx, names, { x: W / 2, top: fy + D + 22, lh: 40, size: 26, min: 17, weight: 600, color: 'rgba(255,255,255,.85)', align: 'center', maxW: W - 120 } ); }
+		}
+		line( ctx, 'সোয়াইপ করুন  →', { x: W - 64, top: CH - 78, lh: 44, size: 28, weight: 700, color: '#FFFFFF', align: 'right' } );
+		line( ctx, watermark(), { x: 64, top: CH - 78, lh: 44, size: 26, weight: 600, color: 'rgba(255,255,255,.8)' } );
+	}
+	/* ৩ · পাঠকের রায় — every poll of the week: closed ones with their split, running ones with the count */
+	function wkResult( ctx, W, CH, d, o, A ) {
+		var P = wkPal( o ), its = wkItems( d, A ).filter( function ( R ) { return R.poll; } ), tall = CH > 1150, n = Math.min( its.length, tall ? 5 : 4 );
+		rect( ctx, 0, 0, W, CH, '#FFFFFF' );
+		var hh = 230; wkHead( ctx, W, P, { title: str( d.result_title ) || 'পাঠকের রায়' }, A, hh, str( d.range ) );
+		var top = hh + 24, foot = 70, rowH = n ? ( CH - top - foot ) / n : 0;
+		its.slice( 0, n ).forEach( function ( R, i ) {
+			var y = Math.round( top + i * rowH ), h = Math.round( rowH ) - 12, D = Math.min( 96, h - 40 ), tx = 48 + D + 26, tw = W - 48 - tx;
+			if ( i ) { rect( ctx, 48, y - 6, W - 96, 2, '#E6EAF0' ); }
+			circleImage( ctx, R.img, 48, y + 14, D, { focus: R.focus, rings: [ [ 4, P.tint ] ], name: R.name, monoBg: P.tint, monoInk: P.b } );
+			var qh = Math.max( 40, h - 150 );
+			var r = ukFit( ctx, '“' + R.q + '”', { w: tw, h: qh, max: 28, min: 19, maxLines: 2, lh: 1.3 } );
+			var b = drawFit( ctx, r, { x: tx, y: y + 10, w: tw, h: qh, valign: 'top', color: C.ink } );
+			var ny = b.bottom + 2;
+			if ( R.name ) { line( ctx, '— ' + R.name, { x: tx, top: ny, lh: 32, size: 21, min: 16, weight: 600, color: C.muted, maxW: tw } ); ny += 36; }
+			wkVote( ctx, R.poll, tx, ny, tw, { a: P.b, b: UK_RED.b, muted: C.muted } );
+		} );
+		if ( ! n ) { line( ctx, 'এই সপ্তাহের উক্তিগুলোতে ভোট ছিল না', { x: W / 2, top: CH / 2 - 20, lh: 50, size: 32, color: C.muted, align: 'center' } ); }
+		line( ctx, 'চলমান ভোটের ফল ভোট শেষে প্রকাশ হয়', { x: 48, top: CH - 58, lh: 40, size: 21, min: 16, color: C.muted, maxW: W - 360 } );
+		line( ctx, watermark(), { x: W - 48, top: CH - 58, lh: 40, size: 24, weight: 700, color: P.b, align: 'right' } );
+	}
+	/* ৪ · শেষ পাতা — the last slide: a call to vote and follow */
+	function wkEnd( ctx, W, CH, d, o, A ) {
+		var P = wkPal( o );
+		ctx.fillStyle = cssLinear( ctx, 200, 0, 0, W, CH, [ [ 0, P.b ], [ 1, P.deep ] ] ); ctx.fillRect( 0, 0, W, CH );
+		ctx.save(); ctx.globalAlpha = 0.1; ukMarks66( ctx, W / 2 - 230, CH * 0.12, 210, '#FFFFFF' ); ctx.restore();
+		var cy = CH * 0.42;
+		var r = fit( ctx, str( d.end_title ) || 'আপনি কোন উক্তির সঙ্গে একমত?', { w: W - 160, h: 300, max: 84, min: 48, maxLines: 3, lh: 1.2, fam: 'serif', weight: 700 } );
+		var b = drawFit( ctx, r, { x: 80, y: cy - 150, w: W - 160, h: 300, valign: 'middle', align: 'center', color: '#FFFFFF' } );
+		line( ctx, str( d.cta ) || 'প্রতিটি উক্তিতে ভোট দিন, মত জানান', { x: W / 2, top: b.bottom + 34, lh: 50, size: 34, min: 22, weight: 600, color: P.acc, align: 'center', maxW: W - 140 } );
+		pill( ctx, watermark(), W / 2, b.bottom + 130, { align: 'center', fill: '#FFFFFF', color: P.b, size: 32, h: 70, weight: 700 } );
+		logo( ctx, W / 2, CH - 170, 220, '#FFFFFF', 'center', A );
+	}
+	templates.weekly = { label: 'সাপ্তাহিক উক্তি', ad: true, photo: false, presets: { list: 'এক কার্ডে সেরা উক্তি', cover: 'ক্যারোসেল প্রচ্ছদ', result: 'পাঠকের রায়', end: 'শেষ পাতা' },
+		fields: [ 'title', 'kicker', 'range', 'cta', 'result_title', 'end_title', 'items[{text,speaker,role,photo,focus{x,y},type_label,poll{a,b,ca,cb,total,closed}}]' ],
+		draw: function ( c, W, H, d, o, A ) { wkList( c, W, H - ( o.ad ? STRIP_H : 0 ), d, o, A ); } };
+	( function () {
+		var WK = { list: wkList, cover: wkCover, result: wkResult, end: wkEnd };
+		XDRAW.weekly = {};
+		Object.keys( WK ).forEach( function ( id ) {
+			XDRAW.weekly[ id ] = function ( c, W, H, d, o, A ) {
+				/* the link size has no room for a list: it gets the cover's look */
+				var f = 1200 === W ? wkCover : WK[ id ];
+				f( c, W, H - ( o.ad ? STRIP_H : 0 ), d, o, A );
+			};
+		} );
+	}() );
+
+	/* ================================================================== 2.8.7 (r55) · ক্যারোসেল
+	   Slides cut from one article (মতামত, উপসম্পাদকীয়) or a set of quotes. One look runs through every slide;
+	   data.kind = cover | line | end, data.n / data.total number them. data: { kind, n, total, kicker, title,
+	   author, author_role, author_photo, author_focus, image, focus, zoom, text (** marks a highlight), url_text, cta } */
+	var CR = {
+		nil:   { label: 'মিহা নীল', dark: true },
+		kagoj: { label: 'কাগজের পাতা', dark: false },
+		lal:   { label: 'লাল', dark: true },
+		sada:  { label: 'সাদা ও নীল', dark: false },
+		kalo:  { label: 'কালো ও হলুদ', dark: true }
+	};
+	function crTheme( id, o ) {
+		var P = o.palette && NP[ o.palette ] && 'shok' !== o.palette ? NP[ o.palette ] : ( 'lal' === id ? UK_RED : UK_BLUE );
+		var T = {
+			nil:   { bg: [ [ 0, P.deep ], [ 0.65, P.a ], [ 1, P.b ] ], ink: '#FFFFFF', sub: 'rgba(255,255,255,.78)', acc: P.acc, accInk: P.accInk, hi: P.acc, mark: 'rgba(255,255,255,.16)', logo: '#FFFFFF', pill: 'rgba(255,255,255,.16)', line: 'rgba(255,255,255,.22)' },
+			lal:   { bg: [ [ 0, P.deep ], [ 0.6, P.a ], [ 1, P.b ] ], ink: '#FFFFFF', sub: 'rgba(255,255,255,.8)', acc: '#FFC20E', accInk: '#1B1400', hi: '#FFE08A', mark: 'rgba(255,255,255,.16)', logo: '#FFFFFF', pill: 'rgba(255,255,255,.16)', line: 'rgba(255,255,255,.25)' },
+			kalo:  { bg: [ [ 0, '#0E1116' ], [ 1, '#1D232C' ] ], ink: '#FFFFFF', sub: 'rgba(255,255,255,.7)', acc: '#FFC20E', accInk: '#1B1400', hi: '#FFC20E', mark: 'rgba(255,194,14,.22)', logo: '#FFFFFF', pill: 'rgba(255,255,255,.1)', line: 'rgba(255,255,255,.15)' },
+			kagoj: { bg: [ [ 0, '#FBF7EE' ], [ 1, '#F1E9D8' ] ], ink: '#1F2A37', sub: '#5B6676', acc: '#C4161C', accInk: '#FFFFFF', hi: '#C4161C', hiBg: 'rgba(242,163,58,.28)', mark: 'rgba(196,22,28,.16)', logo: C.blue, pill: 'rgba(31,42,55,.07)', line: 'rgba(31,42,55,.14)' },
+			sada:  { bg: [ [ 0, '#FFFFFF' ], [ 1, '#EEF4FB' ] ], ink: C.ink, sub: C.muted, acc: P.b, accInk: '#FFFFFF', hi: P.b, hiBg: 'rgba(255,194,14,.35)', mark: 'rgba(2,90,178,.13)', logo: P.b, pill: 'rgba(2,90,178,.08)', line: C.line, bar: P.b }
+		}[ id ] || null;
+		return T || crTheme( 'nil', o );
+	}
+	var CR_STORY = 0;
+	function crBg( ctx, W, H, T, id ) {
+		if ( CR_STORY ) { return; }
+		ctx.fillStyle = cssLinear( ctx, 160, 0, 0, W, H, T.bg ); ctx.fillRect( 0, 0, W, H );
+		if ( 'kagoj' === id ) { /* faint ruled lines, like a page */
+			ctx.save(); ctx.strokeStyle = 'rgba(31,42,55,.05)'; ctx.lineWidth = 2;
+			for ( var y = 140; y < H; y += 64 ) { ctx.beginPath(); ctx.moveTo( 0, y ); ctx.lineTo( W, y ); ctx.stroke(); }
+			ctx.restore(); rect( ctx, 0, 0, 14, H, T.acc );
+		} else if ( 'sada' === id ) { rect( ctx, 0, 0, W, 12, T.bar ); }
+		else { ctx.save(); ctx.globalAlpha = 0.07; ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc( W * 0.95, H * 0.08, W * 0.34, 0, Math.PI * 2 ); ctx.fill(); ctx.restore(); }
+	}
+	/* "২/৭" in the top corner, and a thin progress line along the bottom */
+	function crPage( ctx, W, H, T, d, onPhoto ) {
+		var n = Math.max( 1, +d.n || 1 ), t = Math.max( n, +d.total || 1 );
+		if ( t > 1 ) {
+			var s = bnDigits( n ) + '/' + bnDigits( t );
+			ctx.font = fontStr( 700, 28, 'sans' ); var w = Math.round( width( ctx, s ) ) + 44;
+			rfill( ctx, W - 56 - w, 46, w, 54, 27, onPhoto ? 'rgba(0,0,0,.45)' : T.pill );
+			line( ctx, s, { x: W - 56 - w / 2, top: 46, lh: 54, size: 28, weight: 700, color: onPhoto ? '#FFFFFF' : T.ink, align: 'center' } );
+			rect( ctx, 0, H - 10, W, 10, T.line ); rect( ctx, 0, H - 10, Math.round( W * n / t ), 10, T.acc );
+		}
+	}
+	function crWho( ctx, x, y, maxW, T, d, A, D ) {
+		D = D || 92; var name = str( d.author ), role = str( d.author_role ), img = A.authorPhoto || null;
+		if ( ! name && ! img ) { return 0; }
+		var tx = x;
+		if ( img || name ) { circleImage( ctx, img, x, y, D, { focus: d.author_focus, rings: [ [ 4, T.acc ] ], name: name, monoBg: T.pill, monoInk: T.ink } ); tx = x + D + 24; }
+		if ( name ) { line( ctx, name, { x: tx, top: y + ( role ? D / 2 - 44 : D / 2 - 24 ), lh: 46, size: 32, min: 22, weight: 700, color: T.ink, maxW: maxW - ( tx - x ) } ); }
+		if ( role ) { line( ctx, role, { x: tx, top: y + D / 2 + 4, lh: 36, size: 24, min: 17, color: T.sub, maxW: maxW - ( tx - x ) } ); }
+		return D;
+	}
+	function crSwipe( ctx, W, y, T, d ) {
+		if ( ( +d.n || 1 ) >= ( +d.total || 1 ) ) { return; }
+		var col = T.swipe || T.acc, ax = W - 64, ay = y + 22;
+		/* the arrow is drawn, not typed: Bengali fonts often lack the → glyph */
+		ctx.save(); ctx.strokeStyle = col; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+		ctx.beginPath(); ctx.moveTo( ax - 44, ay ); ctx.lineTo( ax, ay ); ctx.moveTo( ax - 16, ay - 14 ); ctx.lineTo( ax, ay ); ctx.lineTo( ax - 16, ay + 14 ); ctx.stroke(); ctx.restore();
+		line( ctx, 'সোয়াইপ করুন', { x: ax - 62, top: y, lh: 44, size: 27, weight: 700, color: col, align: 'right' } );
+	}
+	function crCover( ctx, W, H, d, o, A, id ) {
+		var T = crTheme( id, o ), tall = H > 1150;
+		crBg( ctx, W, H, T, id );
+		var ph = A.image ? Math.round( H * ( tall ? 0.46 : 0.42 ) ) : 0;
+		if ( ph ) {
+			if ( ! CR_STORY ) { cover( ctx, A.image, 0, 0, W, ph, d.focus, d.zoom ); }
+			shade( ctx, 0, -CR_STORY, W, ph + CR_STORY, [ [ 0, 'rgba(0,0,0,.45)' ], [ 0.4, 'rgba(0,0,0,0)' ], [ 1, 'rgba(0,0,0,.15)' ] ] );
+			rect( ctx, 0, ph, W, 8, T.acc );
+		} else { ctx.save(); ctx.globalAlpha = 1; ukMarks66( ctx, W - 330, tall ? 220 : 170, 120, T.mark ); ctx.restore(); }
+		logo( ctx, 64, 54, 180, ph ? '#FFFFFF' : T.logo, 'left', A );
+		crPage( ctx, W, H, T, d, !! ph );
+		var y = ph ? ph + 52 : ( tall ? 300 : 230 );
+		if ( str( d.kicker ) ) { pill( ctx, d.kicker, 64, y, { fill: T.acc, color: T.accInk, size: 30, h: 58, weight: 700 } ); y += 90; }
+		var bh = H - y - ( tall ? 250 : 210 );
+		var r = fit( ctx, str( d.title ) || 'শিরোনাম', { w: W - 128, h: bh, max: ph ? ( tall ? 96 : 84 ) : 104, min: 40, maxLines: ph ? 4 : 5, lh: 1.24, fam: 'serif', weight: 700 } );
+		var b = drawFit( ctx, r, { x: 64, y: y, w: W - 128, h: bh, valign: ph ? 'top' : 'middle', color: T.ink } );
+		var wy = Math.max( b.bottom + 36, H - ( tall ? 220 : 190 ) );
+		crWho( ctx, 64, wy, W - 128 - 260, T, d, A, 96 );
+		crSwipe( ctx, W, H - 92, T, d );
+	}
+	function crLine( ctx, W, H, d, o, A, id ) {
+		var T = crTheme( id, o ), tall = H > 1150;
+		crBg( ctx, W, H, T, id );
+		logo( ctx, 64, 54, 160, T.logo, 'left', A );
+		crPage( ctx, W, H, T, d );
+		var y = 128;
+		var tag = [ str( d.kicker ), str( d.title ) ].filter( Boolean ).join( ' · ' );
+		if ( tag ) { line( ctx, tag, { x: 64, top: y, lh: 40, size: 24, min: 18, weight: 600, color: T.sub, maxW: W - 128 } ); }
+		rect( ctx, 64, y + 52, 90, 6, T.acc );
+		ukMarks66( ctx, 60, y + 96, tall ? 96 : 80, T.mark );
+		var top = y + ( tall ? 200 : 180 ), foot = tall ? 210 : 180, bh = H - top - foot;
+		var len = unmark( str( d.text ) ).length;
+		var mx = len < 70 ? 84 : len < 130 ? 72 : len < 200 ? 62 : 54;
+		var r = ukFit( ctx, strKeepNl( d.text ), { w: W - 144, h: bh, max: mx, min: 30, lh: 1.36 } );
+		drawFit( ctx, r, { x: 72, y: top, w: W - 144, h: bh, valign: 'middle', color: T.ink, hi: T.hi, hiBg: T.hiBg } );
+		rect( ctx, 64, H - foot + 10, W - 128, 2, T.line );
+		crWho( ctx, 64, H - foot + 40, W - 128 - 280, T, d, A, 84 );
+		crSwipe( ctx, W, H - foot + 60, T, d );
+	}
+	function crEnd( ctx, W, H, d, o, A, id ) {
+		var T = crTheme( id, o ), tall = H > 1150;
+		crBg( ctx, W, H, T, id );
+		crPage( ctx, W, H, T, d );
+		/* measure first, then centre the block between the page number and the logo */
+		var cta = str( d.cta ) || 'পুরো লেখাটি পড়ুন', tr = null, D = tall ? 150 : 120, who = str( d.author );
+		if ( str( d.title ) ) { tr = fit( ctx, '“' + str( d.title ) + '”', { w: W - 200, h: tall ? 260 : 200, max: 52, min: 30, maxLines: 4, lh: 1.3, fam: 'serif', weight: 600 } ); }
+		var trH = tr ? tr.lines.length * tr.lineH : 0, hCta = 128, hT = tr ? trH + 50 : 0, hU = 70 + 70, hW = who ? D + 16 + 46 + ( str( d.author_role ) ? 40 : 0 ) : 0;
+		var top = 130, bottom = H - 170, y = top + Math.max( 0, ( bottom - top - ( hCta + hT + hU + hW ) ) / 2 );
+		line( ctx, cta, { x: W / 2, top: y, lh: 100, size: 80, min: 44, weight: 700, fam: 'serif', color: T.ink, align: 'center', maxW: W - 140 } );
+		y += hCta;
+		if ( tr ) { var b = drawFit( ctx, tr, { x: 100, y: y, w: W - 200, h: trH, valign: 'top', align: 'center', color: T.sub } ); y = b.bottom + 50; }
+		var ut = str( d.url_text ) || watermark(), us = 32;
+		ctx.font = fontStr( 700, us, 'sans' );
+		while ( us > 20 && width( ctx, ut ) > W - 260 ) { us -= 2; ctx.font = fontStr( 700, us, 'sans' ); } /* a long link shrinks, then is cut */
+		if ( width( ctx, ut ) > W - 260 ) { ut = ellipsize( ctx, ut, W - 260 ); }
+		pill( ctx, ut, W / 2, y, { align: 'center', fill: T.acc, color: T.accInk, size: us, h: 72, weight: 700 } );
+		y += hU;
+		if ( who ) {
+			circleImage( ctx, A.authorPhoto || null, W / 2 - D / 2, y, D, { focus: d.author_focus, rings: [ [ 5, T.acc ] ], name: who, monoBg: T.pill, monoInk: T.ink } );
+			line( ctx, who, { x: W / 2, top: y + D + 16, lh: 46, size: 34, min: 22, weight: 700, color: T.ink, align: 'center', maxW: W - 160 } );
+			if ( str( d.author_role ) ) { line( ctx, d.author_role, { x: W / 2, top: y + D + 62, lh: 36, size: 25, min: 17, color: T.sub, align: 'center', maxW: W - 160 } ); }
+		}
+		logo( ctx, W / 2, H - 120, 210, T.logo, 'center', A );
+	}
+	templates.carousel = { label: 'ক্যারোসেল', ad: false, photo: true, presets: ( function () { var p = {}; Object.keys( CR ).forEach( function ( k ) { p[ k ] = CR[ k ].label; } ); return p; }() ),
+		fields: [ 'kind(cover|line|end)', 'n', 'total', 'kicker', 'title', 'text', 'author', 'author_role', 'author_photo', 'author_focus{x,y}', 'image', 'focus', 'zoom', 'url_text', 'cta' ],
+		draw: function ( c, W, H, d, o, A ) { crLine( c, W, H, d, o, A, 'nil' ); } };
+	( function () {
+		XDRAW.carousel = {};
+		Object.keys( CR ).forEach( function ( id ) {
+			XDRAW.carousel[ id ] = function ( c, W, H, d, o, A ) {
+				var k = str( d.kind ), f = 'cover' === k ? crCover : ( 'end' === k ? crEnd : crLine );
+				if ( H < 1800 ) { f( c, W, H, d, o, A, id ); return; }
+				/* 9:16 story/reel: the same slide inside the safe zone (Facebook/Instagram bars cover about 250 px on top and
+				   300 px at the bottom); the background runs edge to edge, the cover photo reaches the top edge */
+				var top = 220, ih = H - top - 280, T = crTheme( id, o );
+				crBg( c, W, H, T, id );
+				if ( 'cover' === k && A.image ) { cover( c, A.image, 0, 0, W, top + Math.round( ih * 0.46 ), d.focus, d.zoom ); }
+				c.save(); c.translate( 0, top ); CR_STORY = top;
+				try { f( c, W, ih, d, o, A, id ); } finally { CR_STORY = 0; c.restore(); }
+			};
+		} );
 	}() );
 
 	function frameUrl( key, W, H ) {
 		var c = cfg(), sfx = 1080 === W && 1080 === H ? '' : '-' + W + 'x' + H;
 		if ( c.frames && c.frames[ key + sfx ] ) { return c.frames[ key + sfx ]; }
 		return base() + 'assets/frames/quote-' + key + sfx + '.svg';
+	}
+
+	/* ================================================================== r57 · যাচাই QR
+	   A small QR in a corner of every card made from a news / উক্তি (data.qr = the post's signed /v/ link from
+	   meeha_card_verify_url()). Scanning it opens the news, which then shows "যাচাইকৃত ফটোকার্ড".
+	   Encoder: QR model 2, ECC level M (or L when that gives a smaller grid), byte or alphanumeric mode, versions 1–10 (after Project Nayuki's MIT
+	   reference). The link stays in small letters (byte mode): a few phone cameras do not offer to open a link
+	   written in capitals, so the smaller alphanumeric code is not used for it. */
+	var QR = ( function () {
+		/* per version 1–10: error-correction codewords per block and number of blocks, for level M and level L */
+		var T = {
+			M: { ecc: [ 0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26 ], blk: [ 0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5 ], fb: 0 },
+			L: { ecc: [ 0, 7, 10, 15, 20, 26, 18, 20, 24, 30, 18 ], blk: [ 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 4 ], fb: 1 }
+		}, ECC, BLK, FB;
+		var AN = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+		function raw( v ) { var r = ( 16 * v + 128 ) * v + 64; if ( v >= 2 ) { var n = Math.floor( v / 7 ) + 2; r -= ( 25 * n - 10 ) * n - 55; if ( v >= 7 ) { r -= 36; } } return r; }
+		function dataCw( v ) { return Math.floor( raw( v ) / 8 ) - ECC[ v ] * BLK[ v ]; }
+		function mul( x, y ) { var z = 0, i; for ( i = 7; i >= 0; i-- ) { z = ( z << 1 ) ^ ( ( z >>> 7 ) * 0x11D ); z ^= ( ( y >>> i ) & 1 ) * x; } return z; }
+		function rsDiv( d ) { var r = [], i, j, root = 1; for ( i = 0; i < d - 1; i++ ) { r.push( 0 ); } r.push( 1 ); for ( i = 0; i < d; i++ ) { for ( j = 0; j < r.length; j++ ) { r[ j ] = mul( r[ j ], root ); if ( j + 1 < r.length ) { r[ j ] ^= r[ j + 1 ]; } } root = mul( root, 2 ); } return r; }
+		function rsRem( data, div ) { var r = div.map( function () { return 0; } ); data.forEach( function ( b ) { var f = b ^ r.shift(); r.push( 0 ); div.forEach( function ( c, i ) { r[ i ] ^= mul( c, f ); } ); } ); return r; }
+		function utf8( s ) { var out = [], i, b = unescape( encodeURIComponent( s ) ); for ( i = 0; i < b.length; i++ ) { out.push( b.charCodeAt( i ) ); } return out; }
+		function encode( text, level ) {
+			var t = T[ level ] || T.M; ECC = t.ecc; BLK = t.blk; FB = t.fb;
+			var alnum = /^[0-9A-Z $%*+\-./:]*$/.test( text ), bytes = alnum ? null : utf8( text ), n = alnum ? text.length : bytes.length, v, bits = [], i;
+			var push = function ( val, len ) { for ( var k = len - 1; k >= 0; k-- ) { bits.push( ( val >>> k ) & 1 ); } };
+			for ( v = 1; v <= 10; v++ ) {
+				var cc = alnum ? ( v < 10 ? 9 : 11 ) : ( v < 10 ? 8 : 16 ), need = 4 + cc + ( alnum ? 11 * Math.floor( n / 2 ) + 6 * ( n % 2 ) : 8 * n );
+				if ( need <= dataCw( v ) * 8 ) { break; }
+			}
+			if ( v > 10 ) { return null; }
+			push( alnum ? 2 : 4, 4 ); push( n, alnum ? ( v < 10 ? 9 : 11 ) : ( v < 10 ? 8 : 16 ) );
+			if ( alnum ) { for ( i = 0; i + 1 < n; i += 2 ) { push( AN.indexOf( text[ i ] ) * 45 + AN.indexOf( text[ i + 1 ] ), 11 ); } if ( n % 2 ) { push( AN.indexOf( text[ n - 1 ] ), 6 ); } } else { bytes.forEach( function ( b ) { push( b, 8 ); } ); }
+			var cap = dataCw( v ) * 8;
+			push( 0, Math.min( 4, cap - bits.length ) ); push( 0, ( 8 - bits.length % 8 ) % 8 );
+			for ( i = 0xEC; bits.length < cap; i ^= 0xEC ^ 0x11 ) { push( i, 8 ); }
+			var data = [];
+			for ( i = 0; i < bits.length; i += 8 ) { data.push( parseInt( bits.slice( i, i + 8 ).join( '' ), 2 ) ); }
+			/* blocks + error correction, interleaved */
+			var nb = BLK[ v ], ec = ECC[ v ], rc = Math.floor( raw( v ) / 8 ), nShort = nb - rc % nb, sLen = Math.floor( rc / nb ), div = rsDiv( ec ), blocks = [], k = 0;
+			for ( i = 0; i < nb; i++ ) {
+				var dat = data.slice( k, k + sLen - ec + ( i < nShort ? 0 : 1 ) ); k += dat.length;
+				var blk = dat.concat( rsRem( dat, div ) ); if ( i < nShort ) { blk.splice( sLen - ec, 0, 0 ); }
+				blocks.push( blk );
+			}
+			var all = [];
+			for ( i = 0; i < blocks[ 0 ].length; i++ ) { blocks.forEach( function ( b, j ) { if ( i !== sLen - ec || j >= nShort ) { all.push( b[ i ] ); } } ); }
+			return matrix( v, all );
+		}
+		function matrix( v, cw ) {
+			var size = v * 4 + 17, M = [], F = [], x, y, i, j;
+			for ( y = 0; y < size; y++ ) { M.push( new Array( size ).fill( false ) ); F.push( new Array( size ).fill( false ) ); }
+			var set = function ( x, y, d ) { M[ y ][ x ] = d; F[ y ][ x ] = true; };
+			for ( i = 0; i < size; i++ ) { set( 6, i, i % 2 === 0 ); set( i, 6, i % 2 === 0 ); }
+			[ [ 3, 3 ], [ size - 4, 3 ], [ 3, size - 4 ] ].forEach( function ( c ) {
+				for ( var dy = -4; dy <= 4; dy++ ) { for ( var dx = -4; dx <= 4; dx++ ) { var d = Math.max( Math.abs( dx ), Math.abs( dy ) ), xx = c[ 0 ] + dx, yy = c[ 1 ] + dy; if ( xx >= 0 && xx < size && yy >= 0 && yy < size ) { set( xx, yy, 2 !== d && 4 !== d ); } } }
+			} );
+			if ( v > 1 ) {
+				var na = Math.floor( v / 7 ) + 2, step = Math.ceil( ( v * 4 + 4 ) / ( na * 2 - 2 ) ) * 2, pos = [ 6 ], p;
+				for ( p = size - 7; pos.length < na; p -= step ) { pos.splice( 1, 0, p ); }
+				for ( i = 0; i < na; i++ ) { for ( j = 0; j < na; j++ ) {
+					if ( ( 0 === i && 0 === j ) || ( 0 === i && j === na - 1 ) || ( i === na - 1 && 0 === j ) ) { continue; }
+					for ( var ay = -2; ay <= 2; ay++ ) { for ( var ax = -2; ax <= 2; ax++ ) { set( pos[ i ] + ax, pos[ j ] + ay, 1 !== Math.max( Math.abs( ax ), Math.abs( ay ) ) ); } }
+				} }
+			}
+			var fmt = function ( mask ) {
+				var d = ( FB << 3 ) | mask, r = d, b, k; /* level bits: L = 1, M = 0 */
+				for ( k = 0; k < 10; k++ ) { r = ( r << 1 ) ^ ( ( r >>> 9 ) * 0x537 ); }
+				b = ( ( d << 10 ) | r ) ^ 0x5412;
+				var bit = function ( k ) { return 1 === ( ( b >>> k ) & 1 ); };
+				for ( k = 0; k <= 5; k++ ) { set( 8, k, bit( k ) ); }
+				set( 8, 7, bit( 6 ) ); set( 8, 8, bit( 7 ) ); set( 7, 8, bit( 8 ) );
+				for ( k = 9; k < 15; k++ ) { set( 14 - k, 8, bit( k ) ); }
+				for ( k = 0; k < 8; k++ ) { set( size - 1 - k, 8, bit( k ) ); }
+				for ( k = 8; k < 15; k++ ) { set( 8, size - 15 + k, bit( k ) ); }
+				set( 8, size - 8, true );
+			};
+			fmt( 0 );
+			if ( v >= 7 ) {
+				var r = v, bits, k;
+				for ( k = 0; k < 12; k++ ) { r = ( r << 1 ) ^ ( ( r >>> 11 ) * 0x1F25 ); }
+				bits = ( v << 12 ) | r;
+				for ( k = 0; k < 18; k++ ) { var bt = 1 === ( ( bits >>> k ) & 1 ), a = size - 11 + k % 3, c = Math.floor( k / 3 ); set( a, c, bt ); set( c, a, bt ); }
+			}
+			/* data, zig-zag from the bottom right */
+			var n = 0;
+			for ( var right = size - 1; right >= 1; right -= 2 ) {
+				if ( 6 === right ) { right = 5; }
+				for ( var vert = 0; vert < size; vert++ ) { for ( j = 0; j < 2; j++ ) {
+					x = right - j; y = 0 === ( ( right + 1 ) & 2 ) ? size - 1 - vert : vert;
+					if ( ! F[ y ][ x ] && n < cw.length * 8 ) { M[ y ][ x ] = 1 === ( ( cw[ n >>> 3 ] >>> ( 7 - ( n & 7 ) ) ) & 1 ); n++; }
+				} }
+			}
+			var inv = function ( m, x, y ) {
+				switch ( m ) {
+					case 0: return ( x + y ) % 2 === 0;
+					case 1: return y % 2 === 0;
+					case 2: return x % 3 === 0;
+					case 3: return ( x + y ) % 3 === 0;
+					case 4: return ( Math.floor( x / 3 ) + Math.floor( y / 2 ) ) % 2 === 0;
+					case 5: return x * y % 2 + x * y % 3 === 0;
+					case 6: return ( x * y % 2 + x * y % 3 ) % 2 === 0;
+					default: return ( ( x + y ) % 2 + x * y % 3 ) % 2 === 0;
+				}
+			};
+			var mask = function ( m ) { for ( var yy = 0; yy < size; yy++ ) { for ( var xx = 0; xx < size; xx++ ) { if ( ! F[ yy ][ xx ] && inv( m, xx, yy ) ) { M[ yy ][ xx ] = ! M[ yy ][ xx ]; } } } };
+			var penalty = function () {
+				var s = 0, dark = 0, a, b, run, prev, row, col;
+				for ( a = 0; a < size; a++ ) {
+					for ( var dir = 0; dir < 2; dir++ ) {
+						run = 0; prev = null; var line = [];
+						for ( b = 0; b < size; b++ ) {
+							var cur = dir ? M[ b ][ a ] : M[ a ][ b ]; line.push( cur ? 1 : 0 );
+							if ( cur === prev ) { run++; if ( 5 === run ) { s += 3; } else if ( run > 5 ) { s++; } } else { run = 1; prev = cur; }
+						}
+						var str2 = '0000' + line.join( '' ) + '0000', idx = -1;
+						while ( ( idx = str2.indexOf( '1011101', idx + 1 ) ) !== -1 ) { if ( '0000' === str2.substr( idx - 4, 4 ) || '0000' === str2.substr( idx + 7, 4 ) ) { s += 40; } }
+					}
+				}
+				for ( row = 0; row < size - 1; row++ ) { for ( col = 0; col < size - 1; col++ ) { var c0 = M[ row ][ col ]; if ( c0 === M[ row ][ col + 1 ] && c0 === M[ row + 1 ][ col ] && c0 === M[ row + 1 ][ col + 1 ] ) { s += 3; } } }
+				for ( row = 0; row < size; row++ ) { for ( col = 0; col < size; col++ ) { if ( M[ row ][ col ] ) { dark++; } } }
+				s += ( Math.ceil( Math.abs( dark * 20 - size * size * 10 ) / ( size * size ) ) - 1 ) * 10;
+				return s;
+			};
+			var best = 0, low = Infinity;
+			for ( i = 0; i < 8; i++ ) { mask( i ); fmt( i ); var pe = penalty(); if ( pe < low ) { low = pe; best = i; } mask( i ); }
+			mask( best ); fmt( best );
+			return M;
+		}
+		return { encode: encode };
+	}() );
+	var QR_CACHE = {};
+	function qrMatrix( url ) {
+		url = String( url || '' );
+		var t = url; /* kept as is: some phone scanners do not open a link written in capitals */
+		if ( ! QR_CACHE[ t ] ) {
+			/* level M (15 % repair), unless level L (7 %) needs a smaller grid: fewer, bigger dots scan better on a small
+			   plate, and a card picture has no dirt or tears to repair */
+			try { var m = QR.encode( t, 'M' ), l = QR.encode( t, 'L' ); QR_CACHE[ t ] = m && l && l.length < m.length ? l : ( m || l ); } catch ( e ) { QR_CACHE[ t ] = null; }
+		}
+		return QR_CACHE[ t ];
+	}
+	/* the plate's measures for a wanted width S (px): whole-pixel dots (sharp edges scan best), a quiet edge of at
+	   least 1.5 dots, and the "স্ক্যান করে যাচাই" line under it only when the plate is big enough to read it */
+	function qrMeasure( n, S ) {
+		var cell = Math.max( 2, Math.floor( S / ( n + 3 ) ) ), w = Math.max( S, n * cell + 3 * cell );
+		var lab = w >= 120 ? Math.round( w * 0.12 ) : 0;
+		return { cell: cell, w: w, q: ( w - n * cell ) / 2, lab: lab, h: w + lab };
+	}
+	/* the plate: white rounded square, navy dots, "স্ক্যান করে যাচাই" under them. Returns its box. */
+	function qrPlate( ctx, x, y, url, S ) {
+		var M = qrMatrix( url );
+		if ( ! M ) { return null; }
+		var n = M.length, g = qrMeasure( n, S ), cell = g.cell, q = g.q, w = g.w, h = g.h, qs = n * cell;
+		var ox = Math.round( x + q ), oy = Math.round( y + q );
+		ctx.save();
+		ctx.shadowColor = 'rgba(0,0,0,.28)'; ctx.shadowBlur = Math.max( 6, w * 0.08 ); ctx.shadowOffsetY = 2;
+		rfill( ctx, x, y, w, h, Math.round( Math.max( 6, w * 0.075 ) ), '#FFFFFF' );
+		ctx.restore();
+		ctx.save();
+		ctx.fillStyle = '#0B2746';
+		for ( var r = 0; r < n; r++ ) { for ( var c = 0; c < n; c++ ) { if ( M[ r ][ c ] ) { ctx.fillRect( ox + c * cell, oy + r * cell, cell, cell ); } } }
+		ctx.restore();
+		if ( g.lab ) { line( ctx, 'স্ক্যান করে যাচাই', { x: x + w / 2, top: oy + qs + Math.round( q * 0.15 ), lh: g.lab, size: Math.round( g.lab * 0.62 ), weight: 700, color: '#0B2746', align: 'center', maxW: w - 8 } ); }
+		return [ x, y, w, h ];
+	}
+	/* where it goes: the right corner of the card's content area (bottom, or top when the logo sits bottom right);
+	   on a 9:16 slide inside the safe zone (the apps' bars cover about 280 px at the bottom). */
+	function qrCorner( ctx, W, CH, url, o ) {
+		o = o || {};
+		var M = qrMatrix( url );
+		if ( ! M ) { return; }
+		/* the size from settings (plate width on a 1080 card, 70–220; publisher › সেটিংস or the theme's ফটোকার্ড tab) */
+		var S0 = Math.max( 70, Math.min( 220, +( o.size || cfg().qrSize ) || 100 ) ), S = Math.round( S0 * Math.min( W / 1080, CH < 800 ? 0.8 : 1 ) );
+		var g = qrMeasure( M.length, S ), w = g.w, h = g.h, m = Math.round( 60 * W / 1080 ); /* inside the studio's 60 px safe line */
+		var top = 1920 === CH ? 230 : 0, bot = 1920 === CH ? 270 : 0, x = W - m - w;
+		var yB = CH - m - h - bot, yT = m + top;
+		/* the free right corner: bottom first (top when the logo was put bottom right), else the one that covers the
+		   least text / logo; when both are covered it slides up / down the right edge to the first free place */
+		var t = ctx.getTransform ? ctx.getTransform() : { a: 1, d: 1, e: 0, f: 0 }, fa = null;
+		if ( o.frame && o.frameH ) {
+			try {
+				var fc = doc.createElement( 'canvas' ), fw = Math.ceil( W / 4 ), fh = Math.ceil( o.frameH / 4 );
+				fc.width = fw; fc.height = fh; fc.getContext( '2d' ).drawImage( o.frame, 0, 0, fw, fh );
+				fa = { w: fw, h: fh, d: fc.getContext( '2d' ).getImageData( 0, 0, fw, fh ).data };
+			} catch ( e ) { fa = null; /* a frame from another site cannot be read: text only */ }
+		}
+		var hit = function ( y ) {
+			var X = x * t.a + t.e - 8, Y = y * t.d + t.f - 18, Wd = w * t.a + 16, Hd = h * t.d + 36, a = 0;
+			( INK || [] ).forEach( function ( b ) { var ix = Math.min( X + Wd, b[ 0 ] + b[ 2 ] ) - Math.max( X, b[ 0 ] ), iy = Math.min( Y + Hd, b[ 1 ] + b[ 3 ] ) - Math.max( Y, b[ 1 ] ); if ( ix > 0 && iy > 0 ) { a += ix * iy; } } );
+			if ( fa ) { /* a রেডিমেড frame's own tags and corners (opaque pixels of the frame picture) */
+				for ( var yy = Math.max( 0, Math.floor( ( y - 10 ) / 4 ) ); yy < Math.min( fa.h, Math.ceil( ( y + h + 10 ) / 4 ) ); yy++ ) {
+					for ( var xx = Math.max( 0, Math.floor( ( x - 6 ) / 4 ) ); xx < Math.min( fa.w, Math.ceil( ( x + w + 6 ) / 4 ) ); xx++ ) { if ( fa.d[ ( yy * fa.w + xx ) * 4 + 3 ] > 60 ) { a += 16; } }
+				}
+			}
+			return a;
+		};
+		var order = 'tr' === o.pos || ( 'br' !== o.pos && 'br' === o.logoPos ) ? [ yT, yB ] : [ yB, yT ], y = order[ 0 ];
+		if ( 'tr' !== o.pos && 'br' !== o.pos ) {
+			var best = null;
+			order.forEach( function ( c ) { var a = hit( c ); if ( ! best || a < best[ 1 ] ) { best = [ c, a ]; } } );
+			if ( best[ 1 ] > 0 ) {
+				for ( var k = 1; k * 24 < ( yB - yT ) / 2; k++ ) {
+					[ yB - k * 24, yT + k * 24 ].forEach( function ( c ) { if ( best[ 1 ] > 0 ) { var a = hit( c ); if ( a < best[ 1 ] ) { best = [ c, a ]; } } } );
+				}
+			}
+			y = best[ 0 ];
+		}
+		var bb = qrPlate( ctx, x, y, url, S );
+		if ( bb ) { reg( ctx, 'qr', 0, bb[ 0 ], bb[ 1 ], bb[ 2 ], bb[ 3 ] ); }
 	}
 
 	/**
@@ -3664,7 +4863,7 @@
 			if ( 'day' === type ) { data = Object.assign( {}, data, { theme: dz[ 0 ] } ); }
 		}
 		var sz = SIZES[ opts.size ] || SIZES[ '1080x1080' ], W = sz[ 0 ], H = sz[ 1 ];
-		if ( 1920 === H && ! soloMode( type, opts ) ) { return story( type, data, opts ); }
+		if ( 1920 === H && ! soloMode( type, opts ) && 'carousel' !== type ) { return story( type, data, opts ); } /* carousel has its own 9:16 layout */
 		var land = 1200 === W;
 		var o = { preset: opts.preset, ad: !! opts.ad && t.ad && ! land, cta: opts.cta, type: type, palette: opts.palette, hiStyle: opts.hiStyle, accent: opts.accent };
 		var solo = soloMode( type, opts ); /* own frame on a full-artwork type → the frame is the whole design */
@@ -3681,6 +4880,8 @@
 			image: loadImage( data.image_fallback ? [ data.image, data.image_fallback ] : data.image ),
 			authorPhoto: false !== data.show_photo ? loadImage( data.author_photo ) : Promise.resolve( null ),
 			speakerPhoto: loadImage( data.speaker_photo ),
+			secondPhoto: 'quote' === type && data.second_photo ? loadImage( data.second_photo ) : Promise.resolve( null ),
+			people: 'weekly' === type && Array.isArray( data.items ) ? Promise.all( data.items.slice( 0, 6 ).map( function ( it ) { return loadImage( it && it.photo ); } ) ) : Promise.resolve( [] ),
 			gallery: Array.isArray( data.gallery ) && data.gallery.length ? Promise.all( data.gallery.slice( 0, 3 ).map( function ( g ) { return loadImage( g && g.image ); } ) ) : Promise.resolve( [] ),
 			frameImg: loadImage( opts.frame ),
 			adImg: botAd ? loadImage( adSrc( opts.ad ) ) : Promise.resolve( null ),
@@ -3711,9 +4912,11 @@
 			var off = topAd ? STRIP_H : 0, DH = H - ( topAd && botAd ? STRIP_H : 0 ), CH = DH - ( o.ad ? STRIP_H : 0 );
 			var pos = { tl: 1, tr: 1, bl: 1, br: 1, tc: 1, bc: 1, hide: 1 }[ opts.logoPos ] ? opts.logoPos : 'auto', lsc = Math.max( 0.5, Math.min( 1.8, +opts.logoScale || 1 ) );
 			REG = []; CUR = cv; MAINS = [ A.image ].concat( A.gallery || [] ).filter( Boolean );
+			INK = data.qr && false !== opts.qr ? [] : null;
+			var unwatch = INK ? inkWatch( ctx ) : null;
 			TSC = Math.max( 0.6, Math.min( 1.5, +opts.titleScale || 1 ) );
 			LOGO = 'auto' !== pos || 1 !== lsc ? { pos: pos, scale: lsc, seen: null, style: opts.logoStyle } : null;
-			BRANDP = 'quote' === type && !! UK[ o.preset ];
+			BRANDP = ( 'quote' === type && !! UK[ o.preset ] ) || 'weekly' === type || 'carousel' === type;
 			try {
 				ctx.save();
 				if ( off ) { ctx.beginPath(); ctx.rect( 0, off, W, H - off - ( botAd ? STRIP_H : 0 ) ); ctx.clip(); ctx.translate( 0, off ); }
@@ -3730,11 +4933,13 @@
 				photoCredit( ctx, opts.credit );
 				drawLayers( ctx, W, CH, layers, A.layerImgs );
 				frameBorder( ctx, W, CH, opts.border );
+				if ( data.qr && false !== opts.qr ) { qrCorner( ctx, W, CH, data.qr, { pos: opts.qrPos, size: opts.qrSize, logoPos: pos, frame: A.frameImg, frameH: DH } ); } /* r57 */
 				ctx.restore();
 				if ( topAd ) { adStrip( ctx, W, 0, A.adTopImg, adTopDesc ); }
 				if ( botAd ) { adStrip( ctx, W, H - STRIP_H, A.adImg, opts.ad ); }
 				cv.__regions = REG; cv.__content = { x: 0, y: off, w: W, h: CH };
-			} finally { REG = null; CUR = null; MAINS = null; TSC = 1; LOGO = null; BRANDP = false; }
+				if ( INK ) { cv.__ink = INK.slice(); }
+			} finally { REG = null; CUR = null; MAINS = null; TSC = 1; LOGO = null; BRANDP = false; INK = null; if ( unwatch ) { unwatch(); } }
 			cv.setAttribute( 'data-card-type', type );
 			if ( solo ) { cv.setAttribute( 'data-frame-mode', 'standalone' ); cv.setAttribute( 'data-ink', ink ); } else { cv.removeAttribute( 'data-frame-mode' ); cv.removeAttribute( 'data-ink' ); }
 			return cv;
@@ -3901,6 +5106,8 @@
 			doc.body.appendChild( a ); a.click(); setTimeout( function () { a.remove(); }, 1000 );
 			pv.status.textContent = 'ছবি ডাউনলোড হচ্ছে।'; flash( pv.dl, 'ডাউনলোড হয়েছে' );
 			if ( c.onDownload ) { try { c.onDownload(); } catch ( e ) { /* ignore */ } }
+			// r50 — the page's ad script counts a download that carries an advertiser's strip.
+			try { doc.dispatchEvent( new root.CustomEvent( 'meeha:card-download', { detail: { type: c.type, ad: !! c.ad } } ) ); } catch ( e ) { /* old browsers */ }
 		} );
 		pv.copyImg.addEventListener( 'click', function () {
 			var c = pv.cur; if ( ! c || ! c.blob ) { return; }
@@ -3924,7 +5131,7 @@
 		pl = pl || {}; po = po || {};
 		if ( pl.config ) { configure( pl.config ); }
 		var P = previewDialog(), d = P.el;
-		var cur = { opener: po.opener || doc.activeElement, onDownload: po.onDownload, filename: pl.filename || filename( pl.type || 'card', pl.title || ( pl.data && pl.data.title ) ), caption: str( pl.caption ) ? strKeepNl( pl.caption ) : '' };
+		var cur = { type: pl.type, ad: !! ( pl.opts && pl.opts.ad ), opener: po.opener || doc.activeElement, onDownload: po.onDownload, filename: pl.filename || filename( pl.type || 'card', pl.title || ( pl.data && pl.data.title ) ), caption: str( pl.caption ) ? strKeepNl( pl.caption ) : '' };
 		if ( P.cur && P.cur.url ) { URL.revokeObjectURL( P.cur.url ); }
 		P.cur = cur;
 		P.title.textContent = 'quote' === pl.type ? 'উক্তির ছবি' : 'ফটোকার্ড';
@@ -3985,6 +5192,7 @@
 		marks: MARKS,
 		collageNeed: function ( type, preset ) { var n = NIL[ preset ]; if ( n && 'collage' === n[ 0 ] ) { return NK_NEED[ n[ 3 ].k ] || 4; } return 'news' === ( ALIASES[ type ] || type ) && 'collage' === preset ? 4 : 0; },
 		standaloneText: SOLO_TEXT,
+		qrMatrix: qrMatrix,
 		_fit: fit
 	};
 	if ( doc && doc.dispatchEvent && root.CustomEvent ) { try { doc.dispatchEvent( new CustomEvent( 'meeha:cards-ready' ) ); } catch ( e ) { /* ignore */ } }

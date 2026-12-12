@@ -110,6 +110,16 @@ class NROS_Upload_Sessions {
 				'permission_callback' => array( 'NROS_Core', 'require_app_user' ),
 			)
 		);
+		// 1.38.0 (r58) — the phone says where an HD original stands before/without bytes
+		register_rest_route(
+			NROS_API_NS,
+			'/media/hd-status',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( __CLASS__, 'hd_status' ),
+				'permission_callback' => array( 'NROS_Core', 'require_app_user' ),
+			)
+		);
 		register_rest_route(
 			NROS_API_NS,
 			'/media/upload-session',
@@ -502,6 +512,18 @@ class NROS_Upload_Sessions {
 		if ( $parallel ) {
 			wp_mkdir_p( self::pieces_dir( $id ) );
 		}
+		if ( $hd_for > 0 ) {
+			self::hd_track(
+				$hd_for,
+				array(
+					'state'    => 'sending',
+					'size'     => $size,
+					'received' => 0,
+					'session'  => $id,
+					'note'     => '',
+				)
+			);
+		}
 
 		return new WP_REST_Response(
 			array(
@@ -567,6 +589,9 @@ class NROS_Upload_Sessions {
 		$s = self::session( $request );
 		if ( is_wp_error( $s ) ) {
 			return $s;
+		}
+		if ( ! empty( $s['hd_for'] ) ) {
+			self::hd_touch( $s );
 		}
 		if ( isset( $s['mode'] ) && 'p' === $s['mode'] ) {
 			return self::chunk_parallel( $request, $s );
@@ -821,6 +846,15 @@ class NROS_Upload_Sessions {
 		if ( ! empty( $s['hd_for'] ) ) {
 			update_post_meta( (int) $s['hd_for'], '_nros_hd_id', (int) $attachment_id );
 			update_post_meta( (int) $attachment_id, '_nros_hd_of', (int) $s['hd_for'] );
+			self::hd_track(
+				(int) $s['hd_for'],
+				array(
+					'state'    => 'done',
+					'size'     => (int) $s['size'],
+					'received' => (int) $s['size'],
+					'note'     => '',
+				)
+			);
 		}
 		$result = array(
 			'id'   => (int) $attachment_id,
@@ -853,7 +887,11 @@ class NROS_Upload_Sessions {
 			}
 			$path  = self::part_path( $sid );
 			$state = get_transient( 'nros_upsess_' . $sid );
-			$idle  = ! file_exists( $path ) || filemtime( $path ) < time() - 1800;
+			// 1.38.0 (r58): an HD original waits on the phone for hours (app asleep, no
+			// Wi-Fi); throwing its pieces away after 30 minutes made it start from zero
+			// every time. HD sessions are kept as long as the phone remembers them (20 h).
+			$idle_for = ( is_array( $state ) && ! empty( $state['hd_for'] ) ) ? 20 * HOUR_IN_SECONDS : 1800;
+			$idle     = ! file_exists( $path ) || filemtime( $path ) < time() - $idle_for;
 			$done  = is_array( $state ) && ! empty( $state['result'] );
 			if ( $done || ( $idle && ! self::finishing( $sid ) ) ) {
 				if ( file_exists( $path ) ) {
@@ -868,6 +906,141 @@ class NROS_Upload_Sessions {
 			$keep[] = $sid;
 		}
 		update_user_meta( $uid, 'nros_upsess_open', $keep );
+	}
+
+	// ------------------------------------------------------------------
+	// 1.38.0 (r58) — where an HD original stands, for the desk
+	// ------------------------------------------------------------------
+
+	/**
+	 * Merges into the quick copy's `_nros_hd_track` meta:
+	 * { state: phone|wifi|sending|done|cancelled|failed, size, received, session,
+	 *   seen (last word from the phone), started, note }.
+	 *
+	 * @param int   $for    Quick copy attachment id.
+	 * @param array $fields Fields to set.
+	 */
+	public static function hd_track( $for, $fields ) {
+		$t = get_post_meta( (int) $for, '_nros_hd_track', true );
+		$t = is_array( $t ) ? $t : array();
+		if ( empty( $t['started'] ) ) {
+			$t['started'] = time();
+		}
+		$t         = array_merge( $t, $fields );
+		$t['seen'] = time();
+		update_post_meta( (int) $for, '_nros_hd_track', $t );
+	}
+
+	/**
+	 * Bytes the server holds for a session (pieces summed in parallel mode).
+	 * HD notes are written at most every 15 s, so a fast upload does not write
+	 * the database on every piece.
+	 *
+	 * @param array $s Session state (with id).
+	 * @return int
+	 */
+	protected static function got( $s ) {
+		$have = self::received( $s['id'] );
+		if ( isset( $s['mode'] ) && 'p' === $s['mode'] ) {
+			// pieces until the finish joins them into the .part file
+			return max( $have, (int) array_sum( self::pieces( $s['id'] ) ) );
+		}
+		return $have;
+	}
+
+	/**
+	 * A piece of an HD session arrived (see hd_track).
+	 *
+	 * @param array $s Session state (with id).
+	 */
+	protected static function hd_touch( $s ) {
+		$for = (int) $s['hd_for'];
+		$t   = get_post_meta( $for, '_nros_hd_track', true );
+		if ( is_array( $t ) && ! empty( $t['seen'] ) && time() - (int) $t['seen'] < 15 && ( $t['session'] ?? '' ) === $s['id'] ) {
+			return;
+		}
+		self::hd_track(
+			$for,
+			array(
+				'state'    => 'sending',
+				'size'     => (int) $s['size'],
+				'received' => min( (int) $s['size'], (int) self::got( $s ) ),
+				'session'  => $s['id'],
+			)
+		);
+	}
+
+	/**
+	 * POST /media/hd-status { for, state: phone|wifi|cancelled|failed, size, note? }
+	 * — the phone's own word about an HD original that is not (or no longer) sending.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function hd_status( $request ) {
+		$user  = NROS_Auth::get_user_from_request( $request );
+		$for   = (int) $request->get_param( 'for' );
+		$state = (string) $request->get_param( 'state' );
+		if ( ! in_array( $state, array( 'phone', 'wifi', 'cancelled', 'failed' ), true ) ) {
+			return new WP_Error( 'nros_bad_request', 'অজানা অবস্থা।', array( 'status' => 400 ) );
+		}
+		if ( $for <= 0 || 0 !== strpos( (string) get_post_mime_type( $for ), 'video/' ) || ( ! user_can( $user, 'edit_others_posts' ) && ! NROS_Media::uploaded_by( $for, $user->ID ) ) ) {
+			return new WP_Error( 'nros_bad_request', 'ভিডিওটি পাওয়া যায়নি।', array( 'status' => 400 ) );
+		}
+		$t = get_post_meta( $for, '_nros_hd_track', true );
+		// the HD is already here: nothing the phone says changes that
+		if ( (int) get_post_meta( $for, '_nros_hd_id', true ) > 0 || ( is_array( $t ) && 'done' === ( $t['state'] ?? '' ) ) ) {
+			return new WP_REST_Response( array( 'ok' => true, 'done' => true ), 200 );
+		}
+		$fields = array(
+			'state' => $state,
+			'size'  => max( 0, (int) $request->get_param( 'size' ) ),
+			'note'  => sanitize_text_field( wp_html_excerpt( (string) $request->get_param( 'note' ), 120, '' ) ),
+		);
+		// "waiting on the phone" after some pieces arrived: keep what the server has
+		if ( ! is_array( $t ) || empty( $t['received'] ) ) {
+			$fields['received'] = 0;
+		}
+		self::hd_track( $for, $fields );
+		return new WP_REST_Response( array( 'ok' => true ), 200 );
+	}
+
+	/**
+	 * The desk's view of an HD original: null when there is nothing to say.
+	 *
+	 * @param int $for Quick copy attachment id.
+	 * @return array|null { state, size, received, percent, seen, seen_ago, started, note }
+	 */
+	public static function hd_info( $for ) {
+		$for = (int) $for;
+		if ( $for <= 0 ) {
+			return null;
+		}
+		$t = get_post_meta( $for, '_nros_hd_track', true );
+		if ( ! is_array( $t ) || empty( $t['state'] ) ) {
+			return null;
+		}
+		$size     = (int) ( $t['size'] ?? 0 );
+		$received = (int) ( $t['received'] ?? 0 );
+		// a live session may be further than the last note
+		if ( 'sending' === $t['state'] && ! empty( $t['session'] ) ) {
+			$sid = preg_replace( '/[^a-f0-9]/', '', (string) $t['session'] );
+			$live = '' !== $sid ? get_transient( 'nros_upsess_' . $sid ) : false;
+			if ( is_array( $live ) ) {
+				$received = max( $received, (int) self::got( array_merge( $live, array( 'id' => $sid ) ) ) );
+			}
+		}
+		$seen = (int) ( $t['seen'] ?? 0 );
+		return array(
+			'state'    => (string) $t['state'],
+			'size'     => $size,
+			'received' => min( $received, $size ? $size : $received ),
+			'percent'  => $size > 0 ? (int) floor( min( 1, $received / $size ) * 100 ) : 0,
+			'seen'     => $seen ? gmdate( 'c', $seen ) : null,
+			'seen_ago' => $seen ? max( 0, time() - $seen ) : null,
+			'started'  => ! empty( $t['started'] ) ? gmdate( 'c', (int) $t['started'] ) : null,
+			'note'     => (string) ( $t['note'] ?? '' ),
+		);
 	}
 
 	/**

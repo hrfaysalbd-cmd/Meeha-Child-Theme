@@ -32,15 +32,25 @@ import Inbox from './pages/Inbox'
 
 // Round 21 — the video editor pulls in the encoder (mediabunny): its own chunk.
 const VideoStudio = lazy(() => import('./pages/VideoStudio'))
+const QuotePolls = lazy(() => import('./pages/QuotePolls'))
+const QuoteWeekly = lazy(() => import('./pages/QuoteWeekly'))
+const CarouselStudio = lazy(() => import('./pages/CarouselStudio'))
+// r52 (Hafiz): build a video from pictures, newspaper cuttings and footage under a voice
+const CreateVideo = lazy(() => import('./pages/CreateVideo'))
 // Round 24 — ফটোকার্ড স্টুডিও (its renderer loads only when it opens).
 const PhotocardStudio = lazy(() => import('./pages/PhotocardStudio'))
 // r43 — স্টেশনারি (designs + PDF writer in its own chunk).
 const Stationery = lazy(() => import('./pages/Stationery'))
+const DesignStudio = lazy(() => import('./pages/DesignStudio'))
 const IdCards = lazy(() => import('./pages/IdCards'))
 // r44 — মাঠ ডেস্ক: paid jobs, field safety, coverage
 const FieldDesk = lazy(() => import('./pages/FieldDesk'))
 // r46 — টিপস: গোপন তথ্য from the website's tipline
 const Tips = lazy(() => import('./pages/Tips'))
+// r54 (site r56) — সাক্ষাৎকার
+const Interviews = lazy(() => import('./pages/Interviews'))
+const InterviewEdit = lazy(() => import('./pages/InterviewEdit'))
+const InterviewSession = lazy(() => import('./pages/InterviewSession'))
 // r47 — বিজ্ঞাপন ব্যবস্থাপনা: the website's ad slots managed here
 const AdsManager = lazy(() => import('./pages/AdsManager'))
 // r47 — নিউজ এলার্ট: visitor web-push settings
@@ -120,6 +130,14 @@ export default function App() {
         <Route path="posts" element={<Posts />} />
         <Route path="videos" element={<Videos />} />
         <Route path="videos/new" element={<VideoEditor />} />
+        <Route
+          path="videos/create"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <CreateVideo />
+            </Suspense>
+          }
+        />
         <Route path="videos/:id" element={<VideoEditor />} />
         <Route
           path="videos/:id/edit-video"
@@ -130,6 +148,30 @@ export default function App() {
           }
         />
         <Route path="quotes" element={<Quotes />} />
+        <Route
+          path="quotes/polls"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <QuotePolls />
+            </Suspense>
+          }
+        />
+        <Route
+          path="quotes/weekly"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <QuoteWeekly />
+            </Suspense>
+          }
+        />
+        <Route
+          path="carousel"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <CarouselStudio />
+            </Suspense>
+          }
+        />
         <Route path="live" element={<Live />} />
         <Route path="live/:id" element={<LiveConsole />} />
         <Route path="deshchitro" element={<Deshchitro />} />
@@ -140,6 +182,14 @@ export default function App() {
           element={
             <Suspense fallback={<Spinner className="mt-10" />}>
               <PhotocardStudio />
+            </Suspense>
+          }
+        />
+        <Route
+          path="design"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <DesignStudio />
             </Suspense>
           }
         />
@@ -156,6 +206,38 @@ export default function App() {
           element={
             <Suspense fallback={<Spinner className="mt-10" />}>
               <FieldDesk />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <Interviews />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews/new"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <InterviewEdit />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews/session/:id"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <InterviewSession />
+            </Suspense>
+          }
+        />
+        <Route
+          path="interviews/:id"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <InterviewEdit />
             </Suspense>
           }
         />

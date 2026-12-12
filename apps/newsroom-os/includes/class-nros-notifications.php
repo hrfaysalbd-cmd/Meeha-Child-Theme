@@ -494,6 +494,9 @@ class NROS_Notifications {
 		if ( class_exists( 'NROS_Tips' ) ) {
 			$counts['tips'] = NROS_Tips::badge(); // r46 — unread tips
 		}
+		if ( class_exists( 'NROS_Interviews' ) ) {
+			$counts['interviews'] = NROS_Interviews::badge(); // r56 — interviews handed in / ended, not opened yet
+		}
 		if ( NROS_Core::financial_visible_to( $user ) ) {
 			$counts['withdrawals'] = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status = 'pending'" );
 		}

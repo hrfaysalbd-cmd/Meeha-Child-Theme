@@ -16,7 +16,8 @@ import { drawOutputFrame, sfxCues } from './draw'
 import { playSfx, voiceChain, type VoiceTrack } from './audio'
 import { musicBuffer } from './music'
 import type { MusicChoice } from './config'
-import { pipActive, pipClipTime, segSource, segmentAt, type ClipKey, type Segment } from './timeline'
+import { bleepLevel, bleepSpans, pipActive, pipClipTime, segSource, segmentAt, type ClipKey, type Segment } from './timeline'
+import { scheduleBleep } from './bleep'
 
 export interface PreviewState {
   time: number
@@ -49,6 +50,9 @@ export class PreviewPlayer {
   private muted = false
   private voices: VoiceTrack[] = []
   private voiceNodes: AudioScheduledSourceNode[] = []
+  private bleeps: ReturnType<typeof bleepSpans> = []
+  private bleepKey = ''
+  private bleepNodes: AudioScheduledSourceNode[] = []
 
   constructor(canvas: HTMLCanvasElement, onState: (s: PreviewState) => void) {
     this.canvas = canvas
@@ -68,6 +72,13 @@ export class PreviewPlayer {
     }
     if (this.T > env.tl.duration) this.T = Math.max(0, env.tl.duration - 0.05)
     this.loadMusic(env.cfg.audio.music)
+    // r52: the bad-word sounds (re-planned only when they or the timeline change)
+    this.bleeps = bleepSpans(env.tl, env.cfg)
+    const key = JSON.stringify(this.bleeps)
+    if (key !== this.bleepKey) {
+      this.bleepKey = key
+      if (this.playing) this.startBleeps()
+    }
     // the segment layout may have changed under the playhead
     if (this.playing) this.enter(this.T)
     this.dirty = true
@@ -155,6 +166,7 @@ export class PreviewPlayer {
     this.enter(this.T)
     this.startMusic()
     this.startVoices()
+    this.startBleeps()
     this.report(true)
   }
 
@@ -165,9 +177,11 @@ export class PreviewPlayer {
     if (m) {
       this.stopMusic()
       this.stopVoices()
+      this.stopBleeps()
     } else if (this.playing) {
       this.startMusic()
       this.startVoices()
+      this.startBleeps()
     }
   }
 
@@ -279,6 +293,30 @@ export class PreviewPlayer {
     this.voiceNodes = []
   }
 
+  /** r52: the covering sounds from the playhead on, in step with the preview. */
+  private startBleeps() {
+    this.stopBleeps()
+    const ctx = this.audio
+    if (!ctx || this.muted || !this.playing || !this.bleeps.length) return
+    for (const x of this.bleeps) {
+      if (x.b <= this.T) continue
+      const wait = x.a - this.T
+      this.bleepNodes.push(...scheduleBleep(ctx, ctx.destination, x.sound, ctx.currentTime + Math.max(0, wait), x.b - x.a, x.vol, Math.max(0, -wait)))
+    }
+  }
+
+  private stopBleeps() {
+    for (const n of this.bleepNodes) {
+      try {
+        n.stop()
+      } catch {
+        // already stopped
+      }
+      n.disconnect()
+    }
+    this.bleepNodes = []
+  }
+
   /** How loud the rest stays at T (the lowest duck of the voices speaking). */
   private voiceDuck() {
     let d = 1
@@ -289,6 +327,7 @@ export class PreviewPlayer {
   pause() {
     this.playing = false
     this.stopVoices()
+    this.stopBleeps()
     this.stopMusic()
     this.els.get('pip')?.pause()
     for (const el of this.els.values()) el.pause()
@@ -310,6 +349,7 @@ export class PreviewPlayer {
       this.enter(this.T)
       this.startMusic()
       this.startVoices()
+      this.startBleeps()
     } else if (seg.clip) {
       const el = this.els.get(seg.clip)
       if (el) el.currentTime = segSource(seg, this.T - seg.t0)
@@ -353,7 +393,7 @@ export class PreviewPlayer {
       }
       this.playCues(env)
       this.syncPip()
-      if (el && this.voices.length) el.volume = this.volumeFor(seg) * this.voiceDuck()
+      if (el && (this.voices.length || this.bleeps.length)) el.volume = this.volumeFor(seg) * this.voiceDuck() * (seg.kind === 'main' ? Math.min(bleepLevel(this.bleeps, env.cfg.bleepKeep, this.T), bleepLevel(this.bleeps, env.cfg.bleepKeep, this.T + 0.04)) : 1)
       this.updateMusicGain()
       this.draw()
       this.report()
@@ -418,6 +458,7 @@ export class PreviewPlayer {
     this.els.clear()
     this.stopMusic()
     this.stopVoices()
+    this.stopBleeps()
     this.audio?.close().catch(() => undefined)
   }
 }

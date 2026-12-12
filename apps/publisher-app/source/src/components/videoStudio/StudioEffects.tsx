@@ -56,6 +56,7 @@ export default function EffectsPanel({
   selectedSticker,
   onSelectSticker,
   onPickPip,
+  ar = 16 / 9,
 }: {
   cfg: EditConfig
   set: Setter
@@ -64,6 +65,8 @@ export default function EffectsPanel({
   selectedSticker: number | null
   onSelectSticker: (i: number | null) => void
   onPickPip: () => void
+  /** r59: width / height of the picture area, so square shapes stay square in every format */
+  ar?: number
 }) {
   const here = () => {
     const p = playhead() ?? range.start
@@ -77,16 +80,37 @@ export default function EffectsPanel({
   const pip = cfg.pip
 
   function addSticker(kind: Sticker['kind']) {
-    const square = kind === 'circle' || kind === 'check' || kind === 'cross'
+    // [width as a fraction of the picture, height / width in real pixels] — turned into a height
+    // fraction with the picture's own shape, so a circle stays round on 9:16 and 16:9 alike
+    const SIZE: Partial<Record<Sticker['kind'], [number, number]>> = {
+      arrow: [0.22, 1.13],
+      highlight: [0.4, 0.45],
+      circle: [0.24, 0.84],
+      check: [0.24, 0.84],
+      cross: [0.24, 0.84],
+      number: [0.12, 1],
+      star: [0.16, 1],
+      bubble: [0.3, 0.75],
+      underline: [0.35, 0.13],
+      bracket: [0.3, 0.6],
+      dashed: [0.3, 0.6],
+    }
+    const [w0, k] = SIZE[kind] ?? [0.24, 0.7]
+    const portrait = ar < 1
+    const w = portrait ? Math.min(0.9, w0 * 1.8) : w0
+    const h = Math.min(0.9, w * k * ar)
+    // each new shape lands a little apart, so they do not hide one another
+    const n = cfg.stickers.length % 4
+    const COLOR: Partial<Record<Sticker['kind'], string>> = { highlight: '#FACC15', check: '#22C55E', star: '#FACC15', underline: '#FACC15', bubble: '#025AB2' }
     const st: Sticker = {
       kind,
-      x: 0.38,
-      y: 0.32,
-      w: kind === 'arrow' ? 0.22 : kind === 'highlight' ? 0.4 : 0.24,
-      h: kind === 'arrow' ? 0.14 : kind === 'highlight' ? 0.1 : square ? 0.36 : 0.3,
+      x: Math.min(1 - w, 0.38 - (portrait ? 0.2 : 0) + n * 0.05),
+      y: Math.min(1 - h, 0.32 + n * 0.06),
+      w,
+      h,
       angle: 0,
-      color: kind === 'highlight' ? '#FACC15' : kind === 'check' ? '#22C55E' : '#EF4444',
-      label: '',
+      color: COLOR[kind] ?? '#EF4444',
+      label: kind === 'number' ? String(cfg.stickers.filter((x) => x.kind === 'number').length + 1).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[+d]) : kind === 'bubble' ? 'এখানে!' : '',
       at: here(),
       dur: 4,
     }

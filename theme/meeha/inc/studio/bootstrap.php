@@ -17,6 +17,7 @@ require_once __DIR__ . '/options.php';
 require_once __DIR__ . '/frames.php';
 require_once __DIR__ . '/rest.php';
 require_once __DIR__ . '/assets.php';
+require_once __DIR__ . '/verify.php';
 if ( is_admin() ) {
 	require_once __DIR__ . '/admin.php';
 }

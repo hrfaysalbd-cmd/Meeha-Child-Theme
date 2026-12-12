@@ -13,6 +13,7 @@
  */
 import { ApiError, MediaApi, formatBytes, videoTooLargeMessage, type UploadProgress } from './api'
 import { canShrink, etaText, hdPref, onWifi, quickPlan } from './videoTarget'
+import { hdKeepAlive } from './native'
 
 export interface ClipStep {
   phase: 'check' | 'shrink' | 'send' | 'done'
@@ -130,15 +131,19 @@ export interface HdJob {
   percent: number
   state: 'waiting' | 'sending' | 'done' | 'error' | 'paused'
   error?: string
-  /** How many times it has failed (retries stop after MAX_TRIES). */
+  /** How many times it has failed in a row. */
   tries?: number
+  /** r39: a failure that will not get better by trying again (file refused by the server). */
+  final?: boolean
 }
 
 type Listener = () => void
 
 const HD_DB = 'nros-hd'
 const HD_STORE = 'jobs'
-const MAX_TRIES = 6
+// r39 (site r58): a waiting HD is never given up because the line was bad; it keeps
+// trying, at most every 10 minutes, while the phone keeps the app awake (HdUploadService)
+const MAX_WAIT = 10 * 60_000
 const KEEP_DAYS = 4
 
 interface StoredHd {
@@ -212,6 +217,7 @@ class HdQueue {
     this.emit()
     // keep a copy on the phone first, so the HD survives the app being closed
     void hdTx('readwrite', (st) => st.put({ key, name: file.name, type: file.type, forId, size: file.size, added: Date.now(), blob: file } satisfies StoredHd))
+    void MediaApi.hdStatus(forId, 'phone', file.size)
     void this.run()
   }
   /**
@@ -235,6 +241,7 @@ class HdQueue {
       if (this.jobs.some((j) => j.key === r.key)) continue
       const file = new File([r.blob], r.name, { type: r.type || 'video/mp4' })
       this.jobs.push({ key: r.key, name: r.name, forId: r.forId, size: r.size, percent: 0, state: 'waiting', file, tries: 0 })
+      void MediaApi.hdStatus(r.forId, 'phone', r.size)
     }
     this.emit()
     void this.run()
@@ -246,6 +253,7 @@ class HdQueue {
   remove(key: string) {
     const j = this.jobs.find((x) => x.key === key)
     if (j?.state === 'sending') this.ctrl?.abort()
+    if (j && j.state !== 'done') void MediaApi.hdStatus(j.forId, 'cancelled', j.size)
     this.jobs = this.jobs.filter((x) => x.key !== key)
     this.forget(key)
     this.emit()
@@ -256,14 +264,27 @@ class HdQueue {
       j.state = 'waiting'
       j.error = undefined
       j.tries = 0
+      j.final = false
       this.emit()
       void this.run()
     }
   }
+  /** r39: a push from the desk ("HD পাঠান") or the app coming back: try every stopped one now. */
+  kick() {
+    void this.restore()
+    for (const j of this.jobs) {
+      if (j.state === 'error' && !j.final) {
+        j.state = 'waiting'
+        j.error = undefined
+      }
+    }
+    this.emit()
+    void this.run()
+  }
   private retryFailed() {
     let any = false
     for (const j of this.jobs) {
-      if (j.state === 'error') {
+      if (j.state === 'error' && !j.final) {
         j.state = 'waiting'
         j.error = undefined
         any = true
@@ -280,6 +301,7 @@ class HdQueue {
   private async run() {
     if (this.busy) return
     this.busy = true
+    let lastNote = 0
     try {
       for (;;) {
         const j = this.jobs.find((x) => x.state === 'waiting')
@@ -287,6 +309,7 @@ class HdQueue {
         if (hdPref() === 'wifi' && onWifi() === false) {
           j.state = 'paused'
           j.error = 'Wi-Fi পেলে পাঠানো হবে'
+          void MediaApi.hdStatus(j.forId, 'wifi', j.size)
           this.emit()
           const again = () => {
             if (onWifi() !== false) {
@@ -300,12 +323,20 @@ class HdQueue {
         j.state = 'sending'
         this.emit()
         this.ctrl = new AbortController()
+        const left = this.jobs.filter((x) => x !== j && (x.state === 'waiting' || x.state === 'paused')).length
+        const note = (pc: number) => `${j.name} · ${pc}%${left ? ` · আরও ${left}টি অপেক্ষায়` : ''}`
+        void hdKeepAlive.start(note(j.percent), j.percent)
         try {
           await MediaApi.uploadVideo(
             j.file,
             (p) => {
               j.percent = p.percent
               this.emit()
+              const now = Date.now()
+              if (now - lastNote > 3000) {
+                lastNote = now
+                void hdKeepAlive.update(note(p.percent), p.percent)
+              }
             },
             { signal: this.ctrl.signal, hdFor: j.forId },
           )
@@ -317,10 +348,14 @@ class HdQueue {
           j.tries = (j.tries ?? 0) + 1
           j.state = 'error'
           j.error = err instanceof Error ? err.message : 'HD পাঠানো যায়নি'
-          if (j.tries < MAX_TRIES) {
-            // try again by itself: 15 s, 30 s, 1 min, 2 min, 4 min
-            const wait = 15000 * Math.pow(2, j.tries - 1)
-            j.error = `${j.error} — ${Math.round(wait / 1000)} সেকেন্ড পর আবার চেষ্টা হবে`
+          // the server refused this file (not found, too big, not allowed): trying again won't help
+          j.final = err instanceof ApiError && err.kind === 'client' && err.status !== 408 && err.status !== 429
+          if (j.final) {
+            void MediaApi.hdStatus(j.forId, 'failed', j.size, j.error)
+          } else {
+            // try again by itself: 15 s, 30 s, 1 min, 2 min … then every 10 minutes
+            const wait = Math.min(MAX_WAIT, 15000 * Math.pow(2, Math.min(j.tries, 8) - 1))
+            j.error = `${j.error} — ${wait >= 60_000 ? `${Math.round(wait / 60_000)} মিনিট` : `${Math.round(wait / 1000)} সেকেন্ড`} পর আবার চেষ্টা হবে`
             if (this.timer) clearTimeout(this.timer)
             this.timer = setTimeout(() => this.retryFailed(), wait)
           }
@@ -330,6 +365,10 @@ class HdQueue {
     } finally {
       this.busy = false
       this.ctrl = null
+      // keep the phone awake while a retry is still due; otherwise let it sleep
+      const due = this.jobs.some((x) => x.state === 'error' && !x.final)
+      if (due) void hdKeepAlive.update('নেট ঠিক হলে আবার পাঠানো হবে', -1)
+      else void hdKeepAlive.stop()
     }
   }
 }

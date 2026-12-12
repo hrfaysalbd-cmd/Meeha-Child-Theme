@@ -56,6 +56,7 @@ import {
 import MediaGallery from '../components/MediaGallery'
 import VideoLibraryPicker from '../components/videoStudio/VideoLibraryPicker'
 import FootageJoin from '../components/videoStudio/FootageJoin'
+import HdStatus from '../components/videoStudio/HdStatus'
 import FootagePanel from '../components/videoStudio/FootagePanel'
 import type { LibraryVideo } from '../lib/api'
 import { DeleteConfirmModal, PublishInfoCard } from '../components/PostManagement'
@@ -96,6 +97,22 @@ function FieldError({ children }: { children?: string }) {
   return children ? <p className="text-[12px] text-red-600 mt-1.5">{children}</p> : null
 }
 
+/** r56 (site r58): the typed fields kept while the studio is open (see stashForm). */
+interface FormSnap {
+  title: string
+  excerpt: string
+  categoryId: number
+  thumb: [number | null, string | null]
+  slug: string
+  seoTitle: string
+  seoDescription: string
+  focusKeyword: string
+  dateInput: string
+  authorId: number | null
+  author: AuthorValue | null
+}
+const FORM_KEY = (id: number) => `meeha-video-form-${id}`
+
 export default function VideoEditor() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -119,6 +136,8 @@ export default function VideoEditor() {
   })
   const localUrlRef = useRef<string | null>(null)
   const justCreatedId = useRef<number | null>(null)
+  // r56 (site r58): the form as it came from the server, to tell what was typed here
+  const startForm = useRef<FormSnap | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const sourceRef = useRef<HTMLDivElement>(null)
 
@@ -240,6 +259,85 @@ export default function VideoEditor() {
     setClearEdit(false)
     syncPublishInfo(v)
     setFieldErrors({})
+    startForm.current = v ? snapOf(v) : null
+  }
+
+  // r56 (site r58) — Hafiz: "সব ফিল্ড পূরণ করে এডিটে গিয়ে ফিরে এলে আগের লেখা থাকে না,
+  // প্রতিনিধির পাঠানো লেখাই থাকে।" Opening the studio went to another page without saving the
+  // form, and coming back loaded the post from the server again. Now what was changed here is
+  // kept in this tab while the studio is open and put back on return (nothing is saved for you).
+  function snapOf(v: Video): FormSnap {
+    const d = initialDateInput(v)
+    return {
+      title: v.title ?? '',
+      excerpt: v.excerpt ?? '',
+      categoryId: v.category_id ?? 0,
+      thumb: [v.thumbnail_id ?? null, v.thumbnail ?? null],
+      slug: decodeSlug(v.slug),
+      seoTitle: v.seo.title ?? '',
+      seoDescription: v.seo.description ?? '',
+      focusKeyword: v.seo.focus_keyword ?? '',
+      dateInput: d,
+      authorId: v.author.id,
+      author: { id: v.author.id, name: v.author.name, avatar: v.author.avatar },
+    }
+  }
+  function currentSnap(): FormSnap {
+    return {
+      title,
+      excerpt,
+      categoryId,
+      thumb: [thumbnailId, thumbnailUrl],
+      slug,
+      seoTitle,
+      seoDescription,
+      focusKeyword,
+      dateInput,
+      authorId: author?.id ?? null,
+      author,
+    }
+  }
+  function stashForm(videoId: number) {
+    const start = startForm.current
+    const cur = currentSnap()
+    const changed: Partial<FormSnap> = {}
+    for (const k of Object.keys(cur) as (keyof FormSnap)[]) {
+      if (k === 'author') continue
+      if (!start || JSON.stringify(cur[k]) !== JSON.stringify(start[k])) (changed as Record<string, unknown>)[k] = cur[k]
+    }
+    if ('authorId' in changed) changed.author = cur.author
+    try {
+      if (Object.keys(changed).length) sessionStorage.setItem(FORM_KEY(videoId), JSON.stringify({ at: Date.now(), changed }))
+      else sessionStorage.removeItem(FORM_KEY(videoId))
+    } catch {
+      // private mode: nothing kept
+    }
+  }
+  /** Puts back what was typed before the studio was opened. True when anything came back. */
+  function unstashForm(videoId: number): boolean {
+    let got: { at: number; changed: Partial<FormSnap> } | null = null
+    try {
+      got = JSON.parse(sessionStorage.getItem(FORM_KEY(videoId)) || 'null')
+      sessionStorage.removeItem(FORM_KEY(videoId))
+    } catch {
+      return false
+    }
+    if (!got || Date.now() - got.at > 12 * 3600_000) return false
+    const c = got.changed
+    if (c.title !== undefined) setTitle(c.title)
+    if (c.excerpt !== undefined) setExcerpt(c.excerpt)
+    if (c.categoryId !== undefined) setCategoryId(c.categoryId)
+    if (c.thumb) {
+      setThumbnailId(c.thumb[0])
+      setThumbnailUrl(c.thumb[1])
+    }
+    if (c.slug !== undefined) setSlug(c.slug)
+    if (c.seoTitle !== undefined) setSeoTitle(c.seoTitle)
+    if (c.seoDescription !== undefined) setSeoDescription(c.seoDescription)
+    if (c.focusKeyword !== undefined) setFocusKeyword(c.focusKeyword)
+    if (c.dateInput !== undefined) setDateInput(c.dateInput)
+    if (c.author !== undefined) setAuthor(c.author)
+    return Object.keys(c).length > 0
   }
 
   function syncPublishInfo(v: Video | null) {
@@ -278,12 +376,12 @@ export default function VideoEditor() {
     AdminVideosApi.get(Number(id))
       .then((v) => {
         populate(v)
+        const back = unstashForm(v.id)
         // A message handed over by the video editor ("এডিট করা ভিডিও বসানো হয়েছে").
         const handed = (location.state as { notice?: string } | null)?.notice
-        if (handed) {
-          setNotice(handed)
-          navigate(location.pathname, { replace: true, state: null })
-        }
+        const kept = back ? 'এডিটে যাওয়ার আগে যা লিখেছিলেন তা ফিরিয়ে আনা হয়েছে — সংরক্ষণ করতে ভুলবেন না।' : ''
+        if (handed || kept) setNotice([handed, kept].filter(Boolean).join(' '))
+        if (handed) navigate(location.pathname, { replace: true, state: null })
       })
       .catch((err) => setLoadError(describeError(err).message))
       .finally(() => setLoading(false))
@@ -510,6 +608,7 @@ export default function VideoEditor() {
     setError('')
     setNotice('')
     if (fileIsSaved && video) {
+      stashForm(video.id)
       navigate(`/app/videos/${video.id}/edit-video`)
       return
     }
@@ -529,6 +628,8 @@ export default function VideoEditor() {
             ...(video.edit ? { edit: null } : {}),
           })
         : await AdminVideosApi.create(body('draft'))
+      // an existing post only got its file saved here: keep the typed fields for the return
+      if (video) stashForm(saved.id)
       navigate(`/app/videos/${saved.id}/edit-video`)
     } catch (err) {
       setError(describeError(err).message)
@@ -868,13 +969,32 @@ export default function VideoEditor() {
                     </p>
                   ) : (
                     !video.edit &&
-                    previewDims?.src === previewSrc &&
-                    previewDims.w > 0 &&
-                    Math.min(previewDims.w, previewDims.h) <= 720 &&
-                    (!video.footage?.length || video.footage.some((f) => f.id === video.video_attachment_id)) && (
-                      <p className="mt-2 inline-flex items-center gap-1 text-[11.5px] text-amber-800 bg-amber-50 border border-amber-100 rounded-full px-2.5 py-0.5" data-testid="hd-pending">
-                        HD ফাইল এখনো আসছে — এখনকার কপি ৭২০p
-                      </p>
+                    // r56 (site r58): the server knows the HD is on its way, or the file is a 720p quick copy
+                    (video.hd_state ||
+                      (previewDims?.src === previewSrc &&
+                        previewDims.w > 0 &&
+                        Math.min(previewDims.w, previewDims.h) <= 720 &&
+                        (!video.footage?.length || video.footage.some((f) => f.id === video.video_attachment_id)))) && (
+                      <HdStatus
+                        video={video}
+                        onUpdate={(fresh) =>
+                          // only the HD fields: the form keeps whatever is being typed
+                          setVideo((v) =>
+                            v && v.id === fresh.id
+                              ? {
+                                  ...v,
+                                  hd_attachment_id: fresh.hd_attachment_id,
+                                  hd_url: fresh.hd_url,
+                                  hd_state: fresh.hd_state,
+                                  footage: v.footage?.map((f) => {
+                                    const n = fresh.footage?.find((x) => x.id === f.id)
+                                    return n ? { ...f, hd_id: n.hd_id, hd_url: n.hd_url, hd_state: n.hd_state } : f
+                                  }),
+                                }
+                              : v,
+                          )
+                        }
+                      />
                     )
                   ))}
 

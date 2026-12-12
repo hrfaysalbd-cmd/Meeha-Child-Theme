@@ -1,0 +1,7 @@
+{
+	"_comment": "r56 সাক্ষাৎকার (inc/interview): [meeha_interview] inside a news (live ones keep updating) and the guest's link page [meeha_interview_form] (/interview/?t=CODE).",
+	"interview": {
+		"css": [ "assets/css/interview.css" ],
+		"js": [ "assets/js/interview.js" ]
+	}
+}

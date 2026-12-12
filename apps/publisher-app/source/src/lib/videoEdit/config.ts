@@ -345,11 +345,70 @@ export interface Freeze {
   text: string
 }
 
+/**
+ * r52 (Hafiz) — a bad word in the main video, covered by a sound effect: while it plays the
+ * speaker's own voice drops to `keep` (about 5%), so only the effect is heard (source seconds).
+ */
+export type BleepSound = 'beep' | 'beep-low' | 'buzz' | 'horn' | 'whistle' | 'cuckoo' | 'mute'
+export const BLEEP_SOUNDS: { id: BleepSound; name: string; hint: string }[] = [
+  { id: 'beep', name: 'টিভি বিপ', hint: 'চেনা ১০০০ হার্জের টুউউ শব্দ' },
+  { id: 'beep-low', name: 'নরম বিপ', hint: 'একটু নিচু ও কম কড়া' },
+  { id: 'buzz', name: 'বাজার', hint: 'কুইজ শোর ভুল উত্তরের মতো' },
+  { id: 'horn', name: 'হর্ন', hint: 'গাড়ির হর্নের মতো, একটু মজার' },
+  { id: 'whistle', name: 'বাঁশি', hint: 'রেফারির বাঁশির মতো তীক্ষ্ণ' },
+  { id: 'cuckoo', name: 'কু-কু', hint: 'হালকা মজার, বিনোদন ভিডিওতে' },
+  { id: 'mute', name: 'শুধু চুপ', hint: 'কোনো শব্দ নেই, কণ্ঠ নেমে যায়' },
+]
+export interface Bleep {
+  from: number
+  to: number
+  sound: BleepSound
+  /** Loudness of the effect, 0..1.5. */
+  vol: number
+}
+
+/**
+ * r52 (Hafiz) — a highlight brought to the front: a few seconds of the main video (source
+ * seconds) copied to the very start, before the news begins, with a quick animated join.
+ */
+export interface Teaser {
+  from: number
+  to: number
+}
+
 /** Round 46: branded stingers between segments (pack.ts). */
 export type StingerId = 'st-tri' | 'st-logo' | 'st-nil' | 'st-breaking' | 'st-glitch' | 'st-ink' | 'st-shutter'
 export type TransitionId = 'none' | 'fade' | 'slide' | 'zoom' | 'wipe' | 'flash' | 'dip' | StingerId
 
 export type StickerKind = 'arrow' | 'circle' | 'box' | 'highlight' | 'cross' | 'check' | 'focus'
+  // r59: more pre-made shapes
+  | 'underline' | 'number' | 'star' | 'bubble' | 'bracket' | 'dashed'
+
+/**
+ * r59 (Hafiz: "প্রিমেইড এ্যানিমেশান, লোয়ার থার্ড, প্রি-ডিজাইন শেপ") — a ready-made animated
+ * graphic over the video (graphics.ts). x/y/w are fractions of the video area (not of the
+ * picture, so it stays put when the picture is zoomed); the height follows the design.
+ */
+export type GraphicKind = 'counter' | 'pin' | 'breaking' | 'live' | 'quote' | 'social' | 'fact' | 'timer' | 'title' | 'progress' | 'compare' | 'handle' | 'ticker' | 'ltbar' | 'ltslant' | 'ltline' | 'ltduo'
+export interface Graphic {
+  kind: GraphicKind
+  x: number
+  y: number
+  w: number
+  /** Main text (number label, place, quote, headline…). */
+  text: string
+  /** Second line (unit, district, speaker…). */
+  sub: string
+  /** counter: the number; timer: seconds; progress: this step; compare: first value. */
+  value: number
+  /** progress: number of steps; compare: second value. */
+  value2: number
+  /** compare: the two labels are text | sub; counter: prefix/suffix is in sub. */
+  color: 'red' | 'blue' | 'navy' | 'gold' | 'green'
+  /** Source seconds, like captions. */
+  at: number
+  dur: number
+}
 
 /** A marker drawn over the main picture (fractions of the picture, like BlurBox). */
 export interface Sticker {
@@ -586,11 +645,21 @@ export interface EditConfig {
   freezes: Freeze[]
   transition: { id: TransitionId; dur: number; cuts: boolean }
   stickers: Sticker[]
+  /** r59: ready-made animated graphics (graphics.ts). */
+  graphics: Graphic[]
   pip: Pip | null
   reframe: Reframe
   thumb: ThumbDesign
   sounds: PlacedSound[]
   voices: VoiceOver[]
+  /** r52: bad words covered by a sound; `keep` = how much of the voice is still heard (0..0.3). */
+  bleeps: Bleep[]
+  bleepKeep: number
+  /**
+   * r52: highlights at the very start (instead of an intro): each part plays once, joined to the
+   * next with `join`, with a small "tag" in the corner; `zoom` pushes the picture in slowly.
+   */
+  teaser: { items: Teaser[]; join: TransitionId; tag: string; zoom: boolean }
 }
 
 export const DEFAULT_LOOK: Look = { filter: 'none', brightness: 1, contrast: 1, saturation: 1, zoom: 1, panX: 0, panY: 0, rotate: 0, flip: false }
@@ -621,11 +690,15 @@ export const DEFAULT_CONFIG: EditConfig = {
   freezes: [],
   transition: { id: 'none', dur: 0.6, cuts: true },
   stickers: [],
+  graphics: [],
   pip: null,
   reframe: { on: false, step: 0.5, xs: [], ys: [] },
   thumb: { on: true, at: null, template: 'nil-bar', title: '', badge: '', face: null, size: '16:9', sub: '', palette: 'auto', scale: 1, logo: 'auto', grade: 'none', layers: [] },
   sounds: [],
   voices: [],
+  bleeps: [],
+  bleepKeep: 0.05,
+  teaser: { items: [], join: 'zoom', tag: 'হাইলাইট', zoom: true },
 }
 
 // ---- catalogue ----
@@ -875,6 +948,9 @@ export const LIMITS = {
   speeds: 12,
   freezes: 8,
   stickers: 12,
+  graphics: 16,
+  graphicText: 140,
+  graphicSub: 60,
   freezeText: 80,
   stickerLabel: 40,
   pipLabel: 30,
@@ -888,6 +964,9 @@ export const LIMITS = {
   thumbLayerText: 40,
   sounds: 40,
   voices: 10,
+  bleeps: 60,
+  teasers: 5,
+  teaserTag: 24,
   /** Reframe samples (2 per second → about 40 minutes). */
   reframe: 5000,
 }
@@ -920,7 +999,61 @@ export const STICKERS: { id: StickerKind; name: string }[] = [
   { id: 'focus', name: 'স্পটলাইট' },
   { id: 'cross', name: 'ক্রস (ভুল)' },
   { id: 'check', name: 'টিক (সঠিক)' },
+  // r59
+  { id: 'underline', name: 'নিচে দাগ' },
+  { id: 'number', name: 'ক্রমিক নম্বর' },
+  { id: 'star', name: 'তারা' },
+  { id: 'bubble', name: 'কথার বেলুন' },
+  { id: 'bracket', name: 'বন্ধনী' },
+  { id: 'dashed', name: 'ড্যাশ বক্স' },
 ]
+
+/** r59: the ready-made graphics, with what each one's fields mean and a sensible start. */
+export const GRAPHICS: {
+  id: GraphicKind
+  name: string
+  hint: string
+  /** height / width of the design */
+  aspect: number
+  /** where it starts and how wide (fractions of the video area) */
+  place: { x: number; y: number; w: number }
+  dur: number
+  text: string
+  sub: string
+  value: number
+  value2: number
+  color: Graphic['color']
+  labels: { text: string; sub?: string; value?: string; value2?: string }
+}[] = [
+  { id: 'counter', name: 'সংখ্যা গোনা', hint: 'নিহত, আহত, দাম — সংখ্যা ০ থেকে গুনে ওঠে', aspect: 0.46, place: { x: 0.06, y: 0.1, w: 0.34 }, dur: 4, text: 'নিহত', sub: 'জন', value: 12, value2: 0, color: 'red', labels: { text: 'নিচের লেখা', sub: 'একক (জন, টাকা, %)', value: 'সংখ্যা' } },
+  { id: 'pin', name: 'জায়গার পিন', hint: 'পিন নেমে এসে জায়গার নাম দেখায়', aspect: 0.5, place: { x: 0.06, y: 0.12, w: 0.36 }, dur: 4, text: 'মিরপুর ১০', sub: 'ঢাকা', value: 0, value2: 0, color: 'red', labels: { text: 'জায়গা', sub: 'জেলা / এলাকা' } },
+  { id: 'breaking', name: 'ব্রেকিং স্ট্রিপ', hint: 'লাল পট্টি ঝলকে ঢোকে — জরুরি খবরের এক লাইন', aspect: 0.13, place: { x: 0.04, y: 0.7, w: 0.92 }, dur: 5, text: 'ঢাকায় বহুতল ভবনে আগুন, ১২ ইউনিট কাজ করছে', sub: 'ব্রেকিং', value: 0, value2: 0, color: 'red', labels: { text: 'খবরের লাইন', sub: 'বাক্সের লেখা' } },
+  { id: 'live', name: 'লাইভ ব্যাজ', hint: 'জ্বলে-নেভা লাল বিন্দুসহ "লাইভ"', aspect: 0.2, place: { x: 0.05, y: 0.05, w: 0.3 }, dur: 6, text: 'লাইভ', sub: 'শাহবাগ থেকে', value: 0, value2: 0, color: 'red', labels: { text: 'ব্যাজের লেখা', sub: 'পাশে (জায়গা/সময়)' } },
+  { id: 'quote', name: 'উক্তি কার্ড', hint: 'বড় উদ্ধৃতি চিহ্নসহ বক্তার কথা', aspect: 0.5, place: { x: 0.08, y: 0.18, w: 0.62 }, dur: 6, text: 'আমরা দ্রুত তদন্ত করে দোষীদের আইনের আওতায় আনব।', sub: 'স্বরাষ্ট্র উপদেষ্টা', value: 0, value2: 0, color: 'navy', labels: { text: 'উক্তি', sub: 'বক্তা' } },
+  { id: 'social', name: 'ফলো করুন', hint: 'ফেসবুক, ইউটিউব আইকনসহ পেজের নাম', aspect: 0.17, place: { x: 0.05, y: 0.78, w: 0.6 }, dur: 5, text: 'মিহা নিউজ', sub: 'ফলো করুন · সাবস্ক্রাইব করুন', value: 0, value2: 0, color: 'blue', labels: { text: 'পেজের নাম', sub: 'নিচের লেখা' } },
+  { id: 'fact', name: 'তথ্য কার্ড', hint: '"জানা দরকার" — এক-দুই লাইনের তথ্য', aspect: 0.4, place: { x: 0.06, y: 0.14, w: 0.5 }, dur: 6, text: 'দেশে প্রতিদিন গড়ে ১৪ জন সড়ক দুর্ঘটনায় মারা যান।', sub: 'জানা দরকার', value: 0, value2: 0, color: 'gold', labels: { text: 'তথ্য', sub: 'শিরোনাম' } },
+  { id: 'timer', name: 'কাউন্টডাউন', hint: 'গোল ঘড়ি — সেকেন্ড গুনে নামে', aspect: 1.18, place: { x: 0.78, y: 0.06, w: 0.16 }, dur: 10, text: 'সেকেন্ড', sub: '', value: 10, value2: 0, color: 'red', labels: { text: 'নিচের লেখা', value: 'কত সেকেন্ড' } },
+  { id: 'title', name: 'বড় শিরোনাম', hint: 'শব্দগুলো একে একে উঠে আসে, নিচে রঙের দাগ', aspect: 0.32, place: { x: 0.06, y: 0.3, w: 0.8 }, dur: 4, text: 'বাজারে আগুন চালের দাম', sub: 'বিশেষ প্রতিবেদন', value: 0, value2: 0, color: 'gold', labels: { text: 'শিরোনাম', sub: 'ওপরে ছোট লেখা' } },
+  { id: 'progress', name: 'পর্ব / ধাপ', hint: '"পর্ব ২ / ৫" — ভাগ করা দাগে কোথায় আছেন', aspect: 0.16, place: { x: 0.05, y: 0.05, w: 0.42 }, dur: 4, text: 'কারণ', sub: 'পর্ব', value: 2, value2: 5, color: 'blue', labels: { text: 'এই অংশের নাম', sub: 'শব্দ (পর্ব/ধাপ)', value: 'এটি কততম', value2: 'মোট কয়টি' } },
+  { id: 'compare', name: 'তুলনা', hint: 'দুটি সংখ্যা পাশাপাশি দণ্ডে — আগে বনাম এখন', aspect: 0.5, place: { x: 0.06, y: 0.14, w: 0.5 }, dur: 6, text: 'গত বছর', sub: 'এ বছর', value: 65, value2: 90, color: 'navy', labels: { text: 'প্রথমটির নাম', sub: 'দ্বিতীয়টির নাম', value: 'প্রথম সংখ্যা', value2: 'দ্বিতীয় সংখ্যা' } },
+  { id: 'handle', name: 'নাম ও পরিচয়', hint: 'গোল ছবির জায়গাসহ আধুনিক নাম-ফলক', aspect: 0.2, place: { x: 0.05, y: 0.72, w: 0.56 }, dur: 5, text: 'আসিফ মাহমুদ', sub: 'নিজস্ব প্রতিবেদক, চট্টগ্রাম', value: 0, value2: 0, color: 'red', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  // r61 (Hafiz: টিকার, আরও লোয়ার থার্ড)
+  { id: 'ticker', name: 'নিউজ টিকার', hint: 'নিচে চলমান খবরের পট্টি — খবরগুলো | দিয়ে আলাদা করুন', aspect: 0.065, place: { x: 0, y: 0.9, w: 1 }, dur: 20, text: 'ঢাকায় বৃষ্টির সম্ভাবনা | পদ্মা সেতুতে যান চলাচল স্বাভাবিক | শেয়ারবাজারে সূচক বেড়েছে', sub: 'সর্বশেষ', value: 0, value2: 0, color: 'red', labels: { text: 'খবরগুলো ( | দিয়ে আলাদা)', sub: 'বাম পাশের লেবেল', value: 'গতি (১–১০, খালি = ৫)' } },
+  { id: 'ltbar', name: 'লোয়ার থার্ড: দুই তলা', hint: 'রঙিন পট্টিতে নাম, নিচে সাদা পট্টিতে পরিচয় — টিভির মতো', aspect: 0.2, place: { x: 0.05, y: 0.72, w: 0.55 }, dur: 5, text: 'ফাতেমা আক্তার', sub: 'জেলা প্রতিনিধি, রংপুর', value: 0, value2: 0, color: 'blue', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  { id: 'ltslant', name: 'লোয়ার থার্ড: তির্যক', hint: 'কোনাকুনি কাটা রঙের ব্লক ঢুকে আসে, পাশে নাম', aspect: 0.18, place: { x: 0.05, y: 0.74, w: 0.6 }, dur: 5, text: 'রাশেদুল ইসলাম', sub: 'প্রত্যক্ষদর্শী', value: 0, value2: 0, color: 'red', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  { id: 'ltline', name: 'লোয়ার থার্ড: চিকন দাগ', hint: 'একটি দাগ টেনে যায়, ওপরে নাম নিচে পরিচয় — সাদামাটা', aspect: 0.2, place: { x: 0.06, y: 0.72, w: 0.5 }, dur: 5, text: 'ড. সেলিনা হোসেন', sub: 'অর্থনীতিবিদ', value: 0, value2: 0, color: 'gold', labels: { text: 'নাম', sub: 'পরিচয়' } },
+  { id: 'ltduo', name: 'লোয়ার থার্ড: খবর + জায়গা', hint: 'বাঁয়ে জায়গার বাক্স, ডানে খবরের শিরোনাম', aspect: 0.14, place: { x: 0.04, y: 0.76, w: 0.8 }, dur: 6, text: 'বন্যায় পানিবন্দী ৩০ হাজার মানুষ', sub: 'কুড়িগ্রাম', value: 0, value2: 0, color: 'navy', labels: { text: 'শিরোনাম', sub: 'জায়গা' } },
+]
+export const GRAPHIC_COLORS: { id: Graphic['color']; name: string; hex: string }[] = [
+  { id: 'red', name: 'লাল', hex: '#CC2A1F' },
+  { id: 'blue', name: 'নীল', hex: '#025AB2' },
+  { id: 'navy', name: 'গাঢ় নীল', hex: '#0B2746' },
+  { id: 'gold', name: 'সোনালি', hex: '#E8A317' },
+  { id: 'green', name: 'সবুজ', hex: '#15803D' },
+]
+export function graphicAspect(kind: GraphicKind) {
+  return GRAPHICS.find((g) => g.id === kind)?.aspect ?? 0.4
+}
 
 export const STICKER_COLORS = ['#EF4444', '#FACC15', '#22C55E', '#FFFFFF', '#025AB2']
 
@@ -1199,6 +1332,25 @@ export function normalizeConfig(raw: unknown): EditConfig {
         }
       })
       .slice(0, LIMITS.stickers),
+    graphics: (Array.isArray(o.graphics) ? o.graphics : [])
+      .map((g: any) => {
+        const kind = oneOf(g?.kind, GRAPHICS.map((x) => x.id), 'counter')
+        const w = num(g?.w, 0.4, 0.08, 1)
+        return {
+          kind,
+          x: num(g?.x, 0.05, -0.2, 1),
+          y: num(g?.y, 0.05, -0.2, 1),
+          w,
+          text: str(g?.text, LIMITS.graphicText),
+          sub: str(g?.sub, LIMITS.graphicSub),
+          value: num(g?.value, 0, -1e12, 1e12),
+          value2: num(g?.value2, 0, -1e12, 1e12),
+          color: oneOf(g?.color, GRAPHIC_COLORS.map((x) => x.id), 'red'),
+          at: num(g?.at, 0, 0, 86400),
+          dur: num(g?.dur, 4, 0.5, 600),
+        }
+      })
+      .slice(0, LIMITS.graphics),
     pip: normalizePip(o.pip),
     reframe: normalizeReframe(o.reframe),
     thumb: {
@@ -1241,6 +1393,34 @@ export function normalizeConfig(raw: unknown): EditConfig {
       })
       .filter((x: VoiceOver | null): x is VoiceOver => !!x)
       .slice(0, LIMITS.voices),
+    bleeps: (Array.isArray(o.bleeps) ? o.bleeps : [])
+      .map((x: any): Bleep | null => {
+        const a = num(x?.from, 0, 0, 86400)
+        const b = num(x?.to, a + 0.6, 0, 86400)
+        const from = Math.min(a, b)
+        const to = Math.max(a, b)
+        if (to - from < 0.05) return null
+        return { from, to: Math.min(to, from + 30), sound: oneOf(x?.sound, BLEEP_SOUNDS.map((v) => v.id), 'beep'), vol: num(x?.vol, 0.6, 0, 1.5) }
+      })
+      .filter((x: Bleep | null): x is Bleep => !!x)
+      .sort((a: Bleep, b: Bleep) => a.from - b.from)
+      .slice(0, LIMITS.bleeps),
+    bleepKeep: num(o.bleepKeep, d.bleepKeep, 0, 0.3),
+    teaser: {
+      items: (Array.isArray(o.teaser?.items) ? o.teaser.items : [])
+        .map((x: any): Teaser | null => {
+          const a = num(x?.from, 0, 0, 86400)
+          const b = num(x?.to, a + 3, 0, 86400)
+          const from = Math.min(a, b)
+          const to = Math.min(Math.max(a, b), from + 15)
+          return to - from >= 0.5 ? { from, to } : null
+        })
+        .filter((x: Teaser | null): x is Teaser => !!x)
+        .slice(0, LIMITS.teasers),
+      join: oneOf(o.teaser?.join, TRANSITIONS.map((x) => x.id), d.teaser.join),
+      tag: str(o.teaser?.tag, LIMITS.teaserTag, d.teaser.tag),
+      zoom: bool(o.teaser?.zoom, d.teaser.zoom),
+    },
     blurs: (Array.isArray(o.blurs) ? o.blurs : [])
       .map((b: any) => {
         const w = num(b?.w, 0.3, 0.02, 1)
@@ -1358,8 +1538,11 @@ export function styleOnly(cfg: EditConfig): EditConfig {
     speeds: [],
     freezes: [],
     stickers: [],
+    graphics: [],
     sounds: [],
     voices: [],
+    bleeps: [],
+    teaser: { ...cfg.teaser, items: [] },
     pip: null,
     reframe: { on: false, step: 0.5, xs: [], ys: [] },
     thumb: { ...cfg.thumb, at: null, title: '', sub: '', face: null, layers: [] },
@@ -1393,8 +1576,11 @@ export function hasEdits(cfg: EditConfig, srcDuration: number | null): boolean {
     cfg.speeds.length > 0 ||
     cfg.freezes.length > 0 ||
     cfg.stickers.length > 0 ||
+    cfg.graphics.length > 0 ||
     cfg.sounds.length > 0 ||
     cfg.voices.length > 0 ||
+    cfg.bleeps.length > 0 ||
+    cfg.teaser.items.length > 0 ||
     cfg.pip !== null ||
     cfg.reframe.on ||
     lookFilter(cfg.look) !== '' ||

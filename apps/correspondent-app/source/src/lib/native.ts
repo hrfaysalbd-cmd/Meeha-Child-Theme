@@ -86,6 +86,8 @@ async function listen() {
   })
   // a notice was tapped (also when it started the app)
   await P.addListener('pushNotificationActionPerformed', (a) => {
+    // r39: the desk asked for an HD original — send what is waiting at once
+    if ((a.notification.data as { kind?: string } | undefined)?.kind === 'hd') window.dispatchEvent(new CustomEvent('nros-hd-kick'))
     const url = (a.notification.data as { url?: string } | undefined)?.url
     if (!url) return
     const path = inAppPath(url)
@@ -93,7 +95,8 @@ async function listen() {
     else void openExternal(url)
   })
   // arrived while the app is open: the app's own sound + pop-up handle it
-  await P.addListener('pushNotificationReceived', () => {
+  await P.addListener('pushNotificationReceived', (n) => {
+    if ((n.data as { kind?: string } | undefined)?.kind === 'hd') window.dispatchEvent(new CustomEvent('nros-hd-kick'))
     window.dispatchEvent(new CustomEvent('nros-native-push'))
   })
   // Android 8+: the channels the server names (chat / urgent / general)
@@ -289,4 +292,52 @@ export async function installDownloaded(): Promise<'started' | 'permission'> {
 export async function openInstallSettings() {
   const { P } = await apkPlugin()
   await P.openSettings()
+}
+
+// ------------------------------------------------- r39: HD keeps going with the screen off
+
+interface HdKeepAlivePlugin {
+  start(o: { title?: string; text?: string; percent?: number }): Promise<{ running: boolean; error?: string }>
+  update(o: { title?: string; text?: string; percent?: number }): Promise<{ running: boolean }>
+  stop(): Promise<{ running: boolean }>
+}
+
+async function keepPlugin(): Promise<{ P: HdKeepAlivePlugin }> {
+  const { registerPlugin } = await import('@capacitor/core')
+  return { P: registerPlugin<HdKeepAlivePlugin>('HdKeepAlive') }
+}
+
+/**
+ * While an HD original goes up, Android shows a notification with the progress
+ * and keeps the app awake (HdUploadService). No-op on the website and on older
+ * APKs that have no such service.
+ */
+export const hdKeepAlive = {
+  async start(text: string, percent: number) {
+    if (!IS_NATIVE) return
+    try {
+      const { P } = await keepPlugin()
+      await withTimeout(P.start({ title: 'HD ফাইল পাঠানো হচ্ছে', text, percent }), 4000, 'hd keep-alive')
+    } catch {
+      // older APK without the service: the upload still runs while the app is open
+    }
+  },
+  async update(text: string, percent: number) {
+    if (!IS_NATIVE) return
+    try {
+      const { P } = await keepPlugin()
+      await withTimeout(P.update({ text, percent }), 4000, 'hd keep-alive')
+    } catch {
+      // ignore
+    }
+  },
+  async stop() {
+    if (!IS_NATIVE) return
+    try {
+      const { P } = await keepPlugin()
+      await withTimeout(P.stop(), 4000, 'hd keep-alive')
+    } catch {
+      // ignore
+    }
+  },
 }

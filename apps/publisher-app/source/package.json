@@ -5,13 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/sync-segment.mjs && node scripts/sync-newsblocks.mjs && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "sync:photocard": "node scripts/sync-photocard.mjs"
+    "sync:photocard": "node scripts/sync-photocard.mjs",
+    "sync:segment": "node scripts/sync-segment.mjs",
+    "sync:newsblocks": "node scripts/sync-newsblocks.mjs"
   },
   "dependencies": {
     "@mediabunny/aac-encoder": "1.61.6",
+    "@mediapipe/tasks-vision": "1.2.3",
     "@tiptap/extension-bubble-menu": "^3.31.4",
     "@tiptap/extension-image": "^3.31.4",
     "@tiptap/extension-link": "^3.31.4",

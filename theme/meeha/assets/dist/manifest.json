@@ -1,5 +1,5 @@
 {
-    "generated": "2026-11-29T09:25:39+00:00",
+    "generated": "2026-12-11T23:55:39+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -228,8 +228,8 @@
             ],
             "deps": [],
             "css_file": "single.min.css",
-            "css_ver": "bec287df01",
-            "css_bytes": 18753,
+            "css_ver": "2bdf56c37b",
+            "css_bytes": 19911,
             "js_file": "single.min.js",
             "js_ver": "fe08a29729",
             "js_bytes": 13062
@@ -313,8 +313,8 @@
             "critical": [],
             "deps": [],
             "js_file": "cards.min.js",
-            "js_ver": "94e5427fbd",
-            "js_bytes": 266846
+            "js_ver": "0d87f9f164",
+            "js_bytes": 348444
         },
         "campus": {
             "css": [
@@ -444,6 +444,38 @@
             "css_file": "advertise.min.css",
             "css_ver": "0a97742616",
             "css_bytes": 7937
+        },
+        "interview": {
+            "css": [
+                "assets/css/interview.css"
+            ],
+            "js": [
+                "assets/js/interview.js"
+            ],
+            "critical": [],
+            "deps": [],
+            "css_file": "interview.min.css",
+            "css_ver": "681c0e475b",
+            "css_bytes": 16013,
+            "js_file": "interview.min.js",
+            "js_ver": "b435ae2c1b",
+            "js_bytes": 31664
+        },
+        "newsblocks": {
+            "css": [
+                "assets/css/newsblocks.css"
+            ],
+            "js": [
+                "assets/js/newsblocks.js"
+            ],
+            "critical": [],
+            "deps": [],
+            "css_file": "newsblocks.min.css",
+            "css_ver": "5e331a374e",
+            "css_bytes": 14129,
+            "js_file": "newsblocks.min.js",
+            "js_ver": "604c630ae8",
+            "js_bytes": 21612
         },
         "assistant": {
             "css": [
@@ -580,8 +612,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/single.css"
             ],
-            "bytes": 70147,
-            "gzip": 14462
+            "bytes": 71305,
+            "gzip": 14686
         },
         "literature": {
             "file": "critical-literature.min.css",

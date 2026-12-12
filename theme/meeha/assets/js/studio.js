@@ -426,6 +426,7 @@
 		msg( 'ms-status', 'তথ্য আনা হচ্ছে…' );
 		return api( 'card-source?post=' + encodeURIComponent( v ) ).then( function ( r ) {
 			var t = state.type;
+			state.qr = r.verify_url || ''; /* r57: যাচাই QR of the fetched post */
 			if ( r.quote && 'quote' !== t ) { state.type = t = 'quote'; applyType(); }
 			/* a সাহিত্য post opens the সাহিত্য / কবিতা card; a pick from the recent list may also switch to মতামত */
 			var want = r.lit_genre ? ( 'poem' === r.lit_genre ? 'poem' : 'literature' ) : '';
@@ -530,6 +531,7 @@
 		setVal( 'ms-q-text', q.text ); setVal( 'ms-q-speaker', q.speaker ); setVal( 'ms-q-role', q.role );
 		setVal( 'ms-q-type', q.type_label ); setVal( 'ms-q-year', q.year || '' );
 		state.speakerPhoto = q.photo || '';
+		state.qrQuote = q.verify_url || ''; /* r57: যাচাই QR */
 		state.quoteFrame = S.quoteFrames[ q.frame ] ? q.frame : 'opinion';
 		state.sel.quote = 'b:' + state.quoteFrame;
 		renderFrames(); schedule();
@@ -597,6 +599,9 @@
 			d.cta = on && on.checked && tx ? tx.value : '';
 		}
 		if ( '1080x1920' === state.size ) { d.story_cta = val( 'ms-story-cta' ); }
+		/* r57: the corner QR on cards made from a post / উক্তি (not on দিবস, জন্মদিন, শোক, শুভ সকাল) */
+		var qr = 'quote' === t ? state.qrQuote || state.qr : state.qr;
+		if ( qr && ! /^(day|birthday|condolence|morning)$/.test( t ) ) { d.qr = qr; }
 		return d;
 	}
 	function cardData0() {

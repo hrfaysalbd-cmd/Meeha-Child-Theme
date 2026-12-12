@@ -75,8 +75,20 @@ html:not(.m-dekjs) .m-dek__toggle { display: none; }
 .m-prose h3 { margin-top: 1.5em; font: 700 1.1875rem/1.45 var(--m-font-head); color: var(--m-ink); }
 .m-prose a { color: var(--m-blue); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .m-prose strong { font-weight: 600; color: var(--m-ink); }
-.m-prose ul, .m-prose ol { padding-left: 1.4em; }
-.m-prose li + li { margin-top: .35em; }
+/* r61: clear bullets + numbers (Hafiz: the old ones were hard to see).
+   ul = blue dot with a soft ring; ol = Bengali number in a blue circle. */
+.m-prose > ul, .m-prose > ol, .m-prose li > ul, .m-prose li > ol { padding-left: 0; list-style: none; }
+.m-prose > ol, .m-prose li > ol { counter-reset: m-ol; }
+.m-prose > ul > li, .m-prose > ol > li, .m-prose li > ul > li, .m-prose li > ol > li { position: relative; padding-left: 2.1em; }
+.m-prose li + li { margin-top: .55em; }
+.m-prose li > ul, .m-prose li > ol { margin-top: .5em; }
+.m-prose > ul > li::before { content: ""; position: absolute; left: .55em; top: .72em; width: .5em; height: .5em; border-radius: 50%; background: var(--m-blue); box-shadow: 0 0 0 .22em var(--m-blue-100); }
+.m-prose li > ul > li::before { content: ""; position: absolute; left: .6em; top: .78em; width: .42em; height: .42em; border: 2px solid var(--m-blue); border-radius: 50%; }
+.m-prose > ol > li { counter-increment: m-ol; }
+.m-prose > ol > li::before { content: counter(m-ol, bengali); position: absolute; left: 0; top: .2em; min-width: 1.55em; height: 1.55em; padding: 0 .2em; border-radius: 999px; background: var(--m-blue); color: var(--m-on-blue); font: 700 .82em/1.55em var(--m-font-head); text-align: center; }
+.m-prose li > ol > li { counter-increment: m-ol; }
+.m-prose li > ol > li::before { content: counter(m-ol, bengali) "."; position: absolute; left: .3em; top: 0; color: var(--m-blue); font-weight: 700; }
+.m-prose > ul > li::marker, .m-prose > ol > li::marker { content: none; }
 .m-prose .m-figure { margin-block: 1.6em; }
 .m-prose > .m-ad { margin-block: 2em; }
 /* No drop caps: ::first-letter splits Bengali grapheme clusters (ঢা|কা). */

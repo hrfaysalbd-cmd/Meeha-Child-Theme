@@ -143,6 +143,122 @@ export function drawSticker(ctx: Ctx, st: Sticker, d: Rect, clip: Rect, local: n
       ctx.stroke()
       break
     }
+    // ---- r59: more ready-made shapes ----
+    case 'underline': {
+      // a hand-drawn marker line under a word, slightly wavy
+      ctx.lineWidth = Math.max(lw, h * 0.22)
+      const yy = y + h * 0.6
+      ctx.beginPath()
+      const n = 24
+      for (let i = 0; i <= n * draw; i++) {
+        const px = x + (w * i) / n
+        const py = yy + Math.sin(i * 0.9) * h * 0.06
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.stroke()
+      break
+    }
+    case 'number': {
+      // a numbered marker: the label is the number ("১", "২" …)
+      const r = (Math.min(w, h) / 2) * ease.outBack(appear)
+      ctx.beginPath()
+      ctx.arc(cx, cy, Math.max(1, r), 0, Math.PI * 2)
+      ctx.fill()
+      ctx.shadowBlur = 0
+      ctx.lineWidth = Math.max(2, r * 0.12)
+      ctx.strokeStyle = '#FFFFFF'
+      ctx.stroke()
+      const txt = (st.label.trim() || '১').slice(0, 3)
+      ctx.fillStyle = st.color === '#FFFFFF' || st.color === '#FACC15' ? '#0B0F19' : '#FFFFFF'
+      ctx.font = bodyFont(800, r * (txt.length > 1 ? 0.95 : 1.25))
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.fillText(txt, cx, cy + r * 0.06)
+      ctx.restore()
+      return
+    }
+    case 'star': {
+      const R = (Math.min(w, h) / 2) * ease.outBack(appear)
+      const spin = (1 - draw) * 1.2
+      ctx.beginPath()
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 ? R * 0.45 : R
+        const a = -Math.PI / 2 + (i * Math.PI) / 5 + spin
+        const px = cx + Math.cos(a) * rr
+        const py = cy + Math.sin(a) * rr
+        if (i === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      }
+      ctx.closePath()
+      ctx.fill()
+      break
+    }
+    case 'bubble': {
+      // a speech bubble with its tail at the bottom left; the label goes inside
+      const k = ease.outBack(appear)
+      ctx.translate(cx, cy)
+      ctx.scale(k, k)
+      ctx.translate(-cx, -cy)
+      const bh = h * 0.78
+      ctx.beginPath()
+      ctx.roundRect(x, y, w, bh, Math.min(w, bh) * 0.22)
+      ctx.moveTo(x + w * 0.18, y + bh - 1)
+      ctx.lineTo(x + w * 0.1, y + h)
+      ctx.lineTo(x + w * 0.36, y + bh - 1)
+      ctx.closePath()
+      ctx.fillStyle = '#FFFFFF'
+      ctx.fill()
+      ctx.shadowBlur = 0
+      ctx.lineWidth = Math.max(2, 5 * s)
+      ctx.stroke()
+      if (st.label.trim()) {
+        ctx.fillStyle = '#0B0F19'
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+        let px = bh * 0.34
+        ctx.font = bodyFont(800, px)
+        while (px > 10 && ctx.measureText(st.label).width > w * 0.86) {
+          px -= 2
+          ctx.font = bodyFont(800, px)
+        }
+        ctx.fillText(st.label, cx, y + bh / 2 + px * 0.06)
+      }
+      ctx.restore()
+      return
+    }
+    case 'bracket': {
+      // corner brackets that close in on the box
+      ctx.lineWidth = lw
+      const g = (1 - ease.outCubic(appear)) * Math.min(w, h) * 0.25
+      const c = Math.min(w, h) * 0.22
+      const corners: [number, number, number, number][] = [
+        [x - g, y - g, 1, 1],
+        [x + w + g, y - g, -1, 1],
+        [x - g, y + h + g, 1, -1],
+        [x + w + g, y + h + g, -1, -1],
+      ]
+      for (const [px, py, dx, dy] of corners) {
+        ctx.beginPath()
+        ctx.moveTo(px + dx * c, py)
+        ctx.lineTo(px, py)
+        ctx.lineTo(px, py + dy * c)
+        ctx.stroke()
+      }
+      break
+    }
+    case 'dashed': {
+      // marching dashes around the box
+      ctx.lineWidth = Math.max(3, lw * 0.7)
+      ctx.setLineDash([lw * 2.2, lw * 1.6])
+      ctx.lineDashOffset = -local * lw * 6
+      ctx.globalAlpha = alpha * draw
+      ctx.beginPath()
+      ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.08)
+      ctx.stroke()
+      ctx.setLineDash([])
+      break
+    }
   }
 
   if (st.label.trim()) {
@@ -239,36 +355,57 @@ export interface TransitionHit {
   p: number
   /** Between two parts of the news (keep the frame bands), or anything else. */
   region: 'video' | 'all'
+  /** r52: the join's own design and length (a highlight's join), else the edit's transition. */
+  id: TransitionId
+  dur: number
+}
+
+/** r52: how long the join after a highlight takes (a branded stinger needs longer). */
+export function teaserJoinDur(id: TransitionId) {
+  return isStinger(id) ? 0.9 : 0.5
 }
 
 /** Whether output time T is inside a transition, and how far along. */
 export function transitionAt(tl: Timeline, cfg: EditConfig, T: number): TransitionHit | null {
   const tr = cfg.transition
+  const segs = tl.segments
+  // r52: after every highlight at the front, its own quick join (whatever the edit's transition is)
+  const tj = cfg.teaser.join
+  if (cfg.teaser.items.length && tj !== 'none') {
+    const d = teaserJoinDur(tj)
+    for (let i = 1; i < segs.length; i++) {
+      if (!segs[i - 1].teaser) continue
+      const b = segs[i].t0
+      const half = Math.min(d / 2, segs[i - 1].dur / 2, segs[i].dur / 2)
+      if (T < b - half || T >= b + half) continue
+      return { p: (T - (b - half)) / (half * 2), region: segs[i].kind === 'main' ? 'video' : 'all', id: tj, dur: half * 2 }
+    }
+  }
   if (tr.id === 'none') return null
   const half = tr.dur / 2
-  const segs = tl.segments
   for (let i = 1; i < segs.length; i++) {
     const b = segs[i].t0
     if (T < b - half || T >= b + half) continue
     const prev = segs[i - 1]
     const next = segs[i]
+    if (prev.teaser) continue
     const bothMain = prev.kind === 'main' && next.kind === 'main'
     if (bothMain) {
       // only where a cut joins two parts (not at speed changes or held frames)
       if (!tr.cuts || prev.rate === 0 || next.rate === 0 || Math.abs(segSourceEnd(prev) - next.clipStart) < 0.05) continue
     }
-    return { p: (T - (b - half)) / tr.dur, region: bothMain ? 'video' : 'all' }
+    return { p: (T - (b - half)) / tr.dur, region: bothMain ? 'video' : 'all', id: tr.id, dur: tr.dur }
   }
   return null
 }
 
-/** Output times of the transitions (for their whoosh). */
-export function transitionTimes(tl: Timeline, cfg: EditConfig): number[] {
-  if (cfg.transition.id === 'none') return []
-  const out: number[] = []
+/** Output times of the transitions (for their whoosh), with the design that plays there. */
+export function transitionTimes(tl: Timeline, cfg: EditConfig): { t: number; id: TransitionId; dur: number }[] {
+  const out: { t: number; id: TransitionId; dur: number }[] = []
   for (let i = 1; i < tl.segments.length; i++) {
     const b = tl.segments[i].t0
-    if (transitionAt(tl, cfg, b)) out.push(b)
+    const hit = transitionAt(tl, cfg, b)
+    if (hit) out.push({ t: b, id: hit.id, dur: hit.dur })
   }
   return out
 }
