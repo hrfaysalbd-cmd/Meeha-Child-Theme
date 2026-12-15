@@ -76,9 +76,9 @@ export default function Correspondents() {
     try {
       const amount = Number(salaryInput) || 0
       const res = await CorrespondentsApi.setSalary(detail.id, amount)
-      setDetail({ ...detail, monthly_salary: res.monthly_salary })
+      setDetail({ ...detail, monthly_salary: res.monthly_salary, salary_last_paid: res.salary_last_paid })
       setSalaryInput(res.monthly_salary ? String(res.monthly_salary) : '')
-      setSalaryNotice('সংরক্ষিত হয়েছে।')
+      setSalaryNotice(res.monthly_salary && res.salary_last_paid ? 'সংরক্ষিত হয়েছে। এ মাসের স্যালারি ব্যালেন্সে যোগ হয়েছে।' : 'সংরক্ষিত হয়েছে।')
     } catch (e) {
       setSalaryNotice(e instanceof ApiError ? e.message : 'সংরক্ষণ করা যায়নি।')
     } finally {
@@ -380,6 +380,12 @@ export default function Correspondents() {
                   </Button>
                 )}
                 {salaryNotice && <p className="text-[11.5px] text-neutral-500 mt-1.5">{salaryNotice}</p>}
+                {detail.monthly_salary ? (
+                  <p className="text-[11.5px] text-neutral-500 mt-1">
+                    প্রতি মাসে নিজে থেকে ব্যালেন্সে যোগ হয় (মাসের প্রথম দিন, কোনো দিন বাদ গেলে পরে পূরণ হয়)।
+                    {detail.salary_last_paid ? ` শেষ যোগ হয়েছে: ${detail.salary_last_paid}` : ' এ মাসের স্যালারি সংরক্ষণের সঙ্গে সঙ্গে যোগ হবে।'}
+                  </p>
+                ) : null}
               </div>
 
               <div className="pt-2 border-t border-neutral-100">

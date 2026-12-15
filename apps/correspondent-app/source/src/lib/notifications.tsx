@@ -233,7 +233,7 @@ export function timeAgo(iso: string) {
 
 /** Tone per notification type: green for good news, red for returned, blue otherwise. */
 export function notificationTone(type: string): 'good' | 'bad' | 'info' {
-  if (type.endsWith('_approved')) return 'good'
+  if (type.endsWith('_approved') || type.endsWith('_paid')) return 'good'
   if (type.endsWith('_rejected')) return 'bad'
   return 'info'
 }

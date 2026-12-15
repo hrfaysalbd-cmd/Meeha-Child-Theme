@@ -652,6 +652,8 @@ export interface CorrespondentDetail extends Correspondent {
   title_presets?: string[]
   available_balance?: number
   monthly_salary?: number | null
+  /** r62: 'YYYY-MM' of the last salary credit. */
+  salary_last_paid?: string
   // Round 7 — a standing per-post rate (contract-based average), applied
   // automatically (as a pending payment awaiting confirmation) whenever
   // this correspondent's article is published and no explicit per-post
@@ -661,6 +663,8 @@ export interface CorrespondentDetail extends Correspondent {
   default_video_payment?: number | null
 }
 
+export type WithdrawStatus = 'pending' | 'processing' | 'paid' | 'rejected' | 'cancelled'
+
 export interface WithdrawRequest {
   id: number
   user_id: number
@@ -668,8 +672,26 @@ export interface WithdrawRequest {
   user_email: string
   amount: string
   method: string
-  status: 'pending' | 'paid' | 'rejected'
+  /** r62 (newsroom-os 1.41.0) */
+  method_label?: string
+  status: WithdrawStatus
   admin_note: string | null
+  /** r62: full payout number — finance-visible staff only. */
+  account_number?: string
+  account_name?: string
+  account_type?: string
+  bank_name?: string
+  bank_branch?: string
+  /** 'request' = the account saved with the request; 'profile' = an old request, account saved now. */
+  account_from?: 'request' | 'profile'
+  account_changed?: boolean
+  phone?: string
+  user_note?: string
+  trx_id?: string
+  reject_reason?: string | null
+  processed_by_name?: string | null
+  processed_at?: string | null
+  paid_at?: string | null
   created_at: string
   updated_at: string
 }
@@ -1321,7 +1343,7 @@ export const CorrespondentsApi = {
   // correspondent's optional fixed monthly salary. Takes effect from the
   // next payroll run onward.
   setSalary: (id: number, amount: number) =>
-    request<{ ok: true; monthly_salary: number | null }>(`/admin/correspondents/${id}/salary`, {
+    request<{ ok: true; monthly_salary: number | null; salary_last_paid?: string }>(`/admin/correspondents/${id}/salary`, {
       method: 'POST',
       body: { amount },
     }),
@@ -1346,8 +1368,11 @@ export const CorrespondentsApi = {
 
 export const WithdrawalsApi = {
   list: (status?: string) => request<WithdrawRequest[]>(`/admin/withdraw-requests${status ? `?status=${status}` : ''}`),
-  markPaid: (id: number, note: string) =>
-    request<{ ok: true }>(`/admin/withdraw-requests/${id}/mark-paid`, { method: 'POST', body: { note } }),
+  markPaid: (id: number, trx_id: string, note: string) =>
+    request<{ ok: true }>(`/admin/withdraw-requests/${id}/mark-paid`, { method: 'POST', body: { trx_id, note } }),
+  markProcessing: (id: number) => request<{ ok: true }>(`/admin/withdraw-requests/${id}/processing`, { method: 'POST' }),
+  reject: (id: number, reason: string) =>
+    request<{ ok: true }>(`/admin/withdraw-requests/${id}/reject`, { method: 'POST', body: { reason } }),
   addLedgerEntry: (user_id: number, type: string, amount: number, note: string) =>
     request<{ ok: true; id: number }>('/admin/ledger', { method: 'POST', body: { user_id, type, amount, note } }),
 }

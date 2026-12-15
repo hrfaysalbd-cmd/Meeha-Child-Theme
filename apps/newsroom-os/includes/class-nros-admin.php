@@ -108,16 +108,15 @@ class NROS_Admin {
 
 		if ( 'mark_paid' === $action ) {
 			global $wpdb;
-			$wpdb->update(
-				$wpdb->prefix . 'nros_withdraw_requests',
-				array(
-					'status'     => 'paid',
-					'admin_note' => sanitize_textarea_field( wp_unslash( $_POST['note'] ?? '' ) ),
-					'updated_at' => current_time( 'mysql' ),
-				),
-				array(
-					'id'     => (int) $_POST['request_id'],
-					'status' => 'pending',
+			$wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$wpdb->prefix}nros_withdraw_requests SET status = 'paid', admin_note = %s, processed_by = %d, processed_at = %s, paid_at = %s, updated_at = %s WHERE id = %d AND status IN ('pending','processing')", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+					sanitize_textarea_field( wp_unslash( $_POST['note'] ?? '' ) ),
+					get_current_user_id(),
+					current_time( 'mysql' ),
+					current_time( 'mysql' ),
+					current_time( 'mysql' ),
+					(int) $_POST['request_id']
 				)
 			);
 			wp_safe_redirect( add_query_arg( 'nros_done', 'paid', wp_get_referer() ) );

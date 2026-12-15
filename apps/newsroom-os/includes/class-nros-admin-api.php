@@ -258,7 +258,7 @@ class NROS_Admin_API {
 		$pending_applications = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_applications WHERE status = 'pending'" );
 		$pending_queue        = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'pending'", 'post' ) );
 		$pending_videos       = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'pending'", 'meeha_video' ) );
-		$pending_withdrawals  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status = 'pending'" );
+		$pending_withdrawals  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status IN ('pending','processing')" );
 		$open_cases           = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_investigation_cases WHERE status = 'open'" );
 		$active_suspensions   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_suspensions WHERE status = 'active'" );
 		$correspondents       = count( get_users( array( 'role' => 'correspondent', 'fields' => 'ID' ) ) );
@@ -278,7 +278,7 @@ class NROS_Admin_API {
 		);
 
 		if ( $data['finance_visible'] ) {
-			$data['pending_withdrawal_amount'] = (float) $wpdb->get_var( "SELECT COALESCE(SUM(amount),0) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status = 'pending'" );
+			$data['pending_withdrawal_amount'] = (float) $wpdb->get_var( "SELECT COALESCE(SUM(amount),0) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status IN ('pending','processing')" );
 		}
 
 		return new WP_REST_Response( $data, 200 );
@@ -418,7 +418,7 @@ class NROS_Admin_API {
 		unset( $row );
 
 		$paid_out    = (float) $wpdb->get_var( "SELECT COALESCE(SUM(amount),0) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status = 'paid'" );
-		$pending_out = (float) $wpdb->get_var( "SELECT COALESCE(SUM(amount),0) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status = 'pending'" );
+		$pending_out = (float) $wpdb->get_var( "SELECT COALESCE(SUM(amount),0) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status IN ('pending','processing')" );
 
 		return new WP_REST_Response(
 			array(
@@ -653,6 +653,7 @@ class NROS_Admin_API {
 			$data['available_balance']  = NROS_Ledger::available_balance( $id );
 			$salary                     = (float) get_user_meta( $id, '_meeha_monthly_salary', true );
 			$data['monthly_salary']     = $salary > 0 ? $salary : null;
+			$data['salary_last_paid']   = (string) get_user_meta( $id, '_meeha_salary_last_paid_month', true );
 			$data['default_post_rate']  = NROS_Ledger::get_default_post_rate( $id );
 			$data['default_video_payment'] = NROS_Ledger::get_default_video_rate( $id );
 		}

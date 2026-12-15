@@ -498,7 +498,7 @@ class NROS_Notifications {
 			$counts['interviews'] = NROS_Interviews::badge(); // r56 — interviews handed in / ended, not opened yet
 		}
 		if ( NROS_Core::financial_visible_to( $user ) ) {
-			$counts['withdrawals'] = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status = 'pending'" );
+			$counts['withdrawals'] = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}nros_withdraw_requests WHERE status IN ('pending','processing')" );
 		}
 		return $counts;
 	}

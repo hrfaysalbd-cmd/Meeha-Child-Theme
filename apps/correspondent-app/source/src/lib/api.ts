@@ -500,13 +500,46 @@ export interface LedgerEntry {
   created_at: string
 }
 
+export type WithdrawStatus = 'pending' | 'processing' | 'paid' | 'rejected' | 'cancelled'
+
 export interface WithdrawRequest {
   id: number
   amount: string
   method: string
-  status: 'pending' | 'paid' | 'rejected'
+  /** r62 (newsroom-os 1.41.0) */
+  method_label?: string
+  status: WithdrawStatus
+  account_last4?: string
+  account_name?: string
+  user_note?: string
+  trx_id?: string
+  reject_reason?: string | null
+  processed_at?: string | null
+  paid_at?: string | null
   created_at: string
   updated_at: string
+}
+
+export interface PayoutMethod {
+  method: string | null
+  method_label?: string | null
+  account_last4: string | null
+  account_name?: string
+  account_type?: string
+  bank_name?: string
+  bank_branch?: string
+  configured: boolean
+  /** id of the request still pending/processing, 0 if none */
+  open_request?: number
+}
+
+export interface PayoutMethodInput {
+  method: string
+  account_number: string
+  account_name: string
+  account_type?: string
+  bank_name?: string
+  bank_branch?: string
 }
 
 // ---- Video news (round 10, see the shared CONTRACT §2) ----
@@ -1125,15 +1158,12 @@ export const NotificationsApi = {
 
 export const LedgerApi = {
   earnings: () => request<{ available_balance: number; entries: LedgerEntry[] }>('/me/earnings'),
-  getMethod: () =>
-    request<{ method: string | null; account_last4: string | null; configured: boolean }>(
-      '/me/withdraw-method'
-    ),
-  saveMethod: (method: string, account_number: string) =>
-    request<{ ok: true }>('/me/withdraw-method', { method: 'POST', body: { method, account_number } }),
+  getMethod: () => request<PayoutMethod>('/me/withdraw-method'),
+  saveMethod: (body: PayoutMethodInput) => request<{ ok: true }>('/me/withdraw-method', { method: 'POST', body: { ...body } }),
   listWithdrawRequests: () => request<WithdrawRequest[]>('/me/withdraw-requests'),
-  requestWithdraw: (amount: number) =>
-    request<{ ok: true; id: number }>('/me/withdraw-requests', { method: 'POST', body: { amount } }),
+  requestWithdraw: (amount: number, note = '') =>
+    request<{ ok: true; id: number }>('/me/withdraw-requests', { method: 'POST', body: { amount, note } }),
+  cancelWithdraw: (id: number) => request<{ ok: true }>(`/me/withdraw-requests/${id}/cancel`, { method: 'POST' }),
 }
 
 // ---- Profile picture ----

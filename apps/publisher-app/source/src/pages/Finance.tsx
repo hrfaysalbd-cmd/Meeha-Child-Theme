@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, CorrespondentsApi, FinanceApi, WithdrawalsApi, type Correspondent, type FinanceSummary, type WithdrawRequest } from '../lib/api'
-import { Badge, Banner, Button, Card, EmptyState, Field, KpiCard, Modal, PageHeader, Spinner, Table, Td, Th, bnDate, bnNumber, inputClass } from '../components/ui'
+import { Banner, Button, Field, KpiCard, Modal, PageHeader, Spinner, bnNumber, inputClass } from '../components/ui'
+import WithdrawDesk from '../components/WithdrawDesk'
 import { IconWalletCoins } from '../components/Icon'
 
 const ledgerTypeLabel: Record<string, string> = {
@@ -21,8 +22,6 @@ export default function Finance() {
   const [loading, setLoading] = useState(true)
   const [forbidden, setForbidden] = useState(false)
   const [error, setError] = useState('')
-  const [paying, setPaying] = useState<WithdrawRequest | null>(null)
-  const [note, setNote] = useState('')
   const [showAddEntry, setShowAddEntry] = useState(false)
   const [saving, setSaving] = useState(false)
 
@@ -51,21 +50,6 @@ export default function Finance() {
   }
 
   useEffect(load, [])
-
-  async function markPaid() {
-    if (!paying) return
-    setSaving(true)
-    try {
-      await WithdrawalsApi.markPaid(paying.id, note)
-      setPaying(null)
-      setNote('')
-      load()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'সমস্যা হয়েছে।')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   async function addEntry(e: React.FormEvent) {
     e.preventDefault()
@@ -102,7 +86,7 @@ export default function Finance() {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-6">
         <KpiCard label="মোট পরিশোধিত" value={`৳ ${bnNumber(Math.round(summary?.paid_out ?? 0))}`} icon={<IconWalletCoins className="w-5 h-5" />} tint="bg-emerald-50 text-emerald-700" />
-        <KpiCard label="পেন্ডিং উইথড্র" value={`৳ ${bnNumber(Math.round(summary?.pending_withdraw ?? 0))}`} icon={<IconWalletCoins className="w-5 h-5" />} tint="bg-amber-50 text-amber-700" />
+        <KpiCard label="পাঠাতে বাকি" value={`৳ ${bnNumber(Math.round(summary?.pending_withdraw ?? 0))}`} icon={<IconWalletCoins className="w-5 h-5" />} tint="bg-amber-50 text-amber-700" />
         {summary?.by_type.map((t) => (
           <KpiCard key={t.type} label={t.type_label || ledgerTypeLabel[t.type] || t.type} value={`৳ ${bnNumber(Math.round(Number(t.total)))}`} tint="bg-neutral-100 text-neutral-700" />
         ))}
@@ -118,59 +102,11 @@ export default function Finance() {
       </div>
 
       <div className="flex items-center justify-between mb-3">
-        <p className="text-[14px] font-semibold text-neutral-800">উইথড্র রিকোয়েস্ট</p>
+        <p className="text-[14px] font-semibold text-neutral-800">উইথড্র ডেস্ক</p>
         <Button size="sm" variant="secondary" onClick={() => setShowAddEntry(true)}>লেজার এন্ট্রি যুক্ত করুন</Button>
       </div>
 
-      {withdrawals.length === 0 ? (
-        <Card><EmptyState>কোনো উইথড্র রিকোয়েস্ট নেই।</EmptyState></Card>
-      ) : (
-        <Card>
-          <Table>
-            <thead>
-              <tr>
-                <Th>সংবাদদাতা</Th>
-                <Th>পরিমাণ</Th>
-                <Th>পদ্ধতি</Th>
-                <Th>তারিখ</Th>
-                <Th>অবস্থা</Th>
-                <Th>কর্ম</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {withdrawals.map((w) => (
-                <tr key={w.id}>
-                  <Td className="font-medium text-neutral-900">{w.display_name}</Td>
-                  <Td>৳ {bnNumber(w.amount)}</Td>
-                  <Td>{w.method.toUpperCase()}</Td>
-                  <Td>{bnDate(w.created_at)}</Td>
-                  <Td>
-                    <Badge tone={w.status === 'pending' ? 'amber' : w.status === 'paid' ? 'emerald' : 'red'}>
-                      {w.status === 'pending' ? 'পেন্ডিং' : w.status === 'paid' ? 'পরিশোধিত' : 'প্রত্যাখ্যাত'}
-                    </Badge>
-                  </Td>
-                  <Td>
-                    {w.status === 'pending' ? (
-                      <Button size="sm" variant="success" onClick={() => setPaying(w)}>পরিশোধিত চিহ্নিত করুন</Button>
-                    ) : (
-                      '—'
-                    )}
-                  </Td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
-        </Card>
-      )}
-
-      {paying && (
-        <Modal title="পরিশোধিত চিহ্নিত করুন" onClose={() => setPaying(null)}>
-          <Field label="নোট (ঐচ্ছিক)">
-            <textarea className={inputClass} rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-          <Button onClick={markPaid} disabled={saving} className="w-full">নিশ্চিত করুন</Button>
-        </Modal>
-      )}
+      <WithdrawDesk items={withdrawals} onChanged={load} />
 
       {showAddEntry && (
         <Modal title="লেজার এন্ট্রি যুক্ত করুন" onClose={() => setShowAddEntry(false)}>

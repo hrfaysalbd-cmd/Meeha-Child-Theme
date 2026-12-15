@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { AppDownloadCard } from '../components/AppDownloadCard'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/AuthContext'
-import { AvatarApi, LedgerApi, AdLeadsApi, ApiError, type AdLead, type DealingStatus } from '../lib/api'
+import { AvatarApi, LedgerApi, AdLeadsApi, ApiError, type AdLead, type DealingStatus, type PayoutMethod } from '../lib/api'
 import { Banner, Button, Field, inputClass, Spinner } from '../components/ui'
 import { IconBuildingStore, IconCamera, IconLogout, IconPlus } from '../components/Icon'
+import { MethodForm, SavedMethod } from '../components/Wallet'
 
 const emptyLeadForm = { business_name: '', contact_name: '', phone: '', whatsapp: '', address: '', dealing_status: '' as DealingStatus | '' }
 
@@ -14,12 +15,6 @@ function dealingLabel(status: DealingStatus | null) {
   return null
 }
 
-const methods = [
-  { value: 'bkash', label: 'বিকাশ' },
-  { value: 'nagad', label: 'নগদ' },
-  { value: 'rocket', label: 'রকেট' },
-  { value: 'bank', label: 'ব্যাংক একাউন্ট' },
-]
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   if (!value) return null
@@ -51,26 +46,14 @@ export default function Profile() {
   const [cardBusyId, setCardBusyId] = useState<number | null>(null)
 
   const [loading, setLoading] = useState(true)
-  const [method, setMethod] = useState('')
-  const [last4, setLast4] = useState<string | null>(null)
-  const [configured, setConfigured] = useState(false)
-
-  const [number, setNumber] = useState('')
-  const [error, setError] = useState('')
+  const [pm, setPm] = useState<PayoutMethod | null>(null)
   const [notice, setNotice] = useState('')
-  const [saving, setSaving] = useState(false)
   const [editingMethod, setEditingMethod] = useState(false)
 
   useEffect(() => {
     LedgerApi.getMethod()
-      .then((m) => {
-        setConfigured(m.configured)
-        setLast4(m.account_last4)
-        if (m.method) setMethod(m.method)
-      })
-      // Round 9 follow-up 4: this had no .catch(), so a failed load surfaced
-      // as an "Uncaught (in promise)" error in the console. On failure the
-      // section simply stays in its "not set yet" state.
+      .then((m) => setPm(m))
+      // A failed load leaves the section in its "not set yet" state.
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
@@ -152,31 +135,13 @@ export default function Profile() {
     }
   }
 
-  async function saveMethod() {
-    setError('')
-    if (!method) {
-      setError('একটি পদ্ধতি নির্বাচন করুন।')
-      return
-    }
-    if (number.replace(/\s+/g, '').length < 4) {
-      setError('একাউন্ট/নম্বর সঠিকভাবে দিন।')
-      return
-    }
-    setSaving(true)
-    try {
-      await LedgerApi.saveMethod(method, number)
-      const m = await LedgerApi.getMethod()
-      setConfigured(m.configured)
-      setLast4(m.account_last4)
-      setEditingMethod(false)
-      setNumber('')
-      setNotice('উইথড্র পদ্ধতি সংরক্ষিত হয়েছে।')
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'সংরক্ষণ করা যায়নি।')
-    } finally {
-      setSaving(false)
-    }
+  async function methodSaved() {
+    const m = await LedgerApi.getMethod().catch(() => null)
+    if (m) setPm(m)
+    setEditingMethod(false)
+    setNotice('উইথড্র পদ্ধতি সংরক্ষিত হয়েছে।')
   }
+
 
   async function onLogout() {
     await logout()
@@ -408,7 +373,7 @@ export default function Profile() {
 
       <div className="flex items-center justify-between mb-2">
         <p className="text-[13px] font-semibold text-neutral-700">উইথড্র পদ্ধতি</p>
-        {!loading && configured && !editingMethod && (
+        {!loading && pm?.configured && !editingMethod && (
           <button onClick={() => setEditingMethod(true)} className="text-[12.5px] text-brand-600 font-medium">
             পরিবর্তন করুন
           </button>
@@ -417,33 +382,10 @@ export default function Profile() {
 
       {loading ? (
         <Spinner />
-      ) : configured && !editingMethod ? (
-        <div className="rounded-2xl border border-neutral-100 p-3.5 mb-6 flex items-center justify-between">
-          <span className="text-[14px] text-neutral-900 font-medium">
-            {methods.find((m) => m.value === method)?.label ?? method}
-          </span>
-          <span className="text-[13px] text-neutral-400">····{last4}</span>
-        </div>
+      ) : pm?.configured && !editingMethod ? (
+        <div className="mb-6"><SavedMethod m={pm} /></div>
       ) : (
-        <div className="rounded-2xl border border-neutral-100 p-4 mb-6">
-          {error && <Banner kind="error">{error}</Banner>}
-          <Field label="পদ্ধতি" required>
-            <select className={inputClass} value={method} onChange={(e) => setMethod(e.target.value)}>
-              <option value="">নির্বাচন করুন</option>
-              {methods.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="একাউন্ট/মোবাইল নম্বর" required>
-            <input className={inputClass} value={number} onChange={(e) => setNumber(e.target.value)} placeholder="01XXXXXXXXX" />
-          </Field>
-          <Button onClick={saveMethod} disabled={saving}>
-            {saving ? 'সংরক্ষণ হচ্ছে…' : 'সংরক্ষণ করুন'}
-          </Button>
-        </div>
+        <div className="mb-6"><MethodForm initial={pm} onSaved={methodSaved} onCancel={pm?.configured ? () => setEditingMethod(false) : undefined} /></div>
       )}
 
       <button
