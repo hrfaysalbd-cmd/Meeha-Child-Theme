@@ -20,6 +20,12 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(HdKeepAlivePlugin.class);
         super.onCreate(savedInstanceState);
         WebView wv = getBridge().getWebView();
+        // r40: picked files are copied into the app first, so the upload can always read them
+        // (wraps Capacitor's own client; Android 8+, where the web view can hand it back)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            android.webkit.WebChromeClient cap = wv.getWebChromeClient();
+            if (cap != null) wv.setWebChromeClient(new MeehaChromeClient(this, cap));
+        }
         // The login's refresh cookie is set by meeha.news for the app's
         // screens (served as correspondent.meeha.news): keep it.
         CookieManager cm = CookieManager.getInstance();
