@@ -1,0 +1,7 @@
+{
+	"_comment": "r64 সাক্ষাৎকার পাতা (inc/interview/archive.php): the /interviews/ list and /interviews/{id}/ page. Loaded with the `interview` bundle.",
+	"interviews": {
+		"css": [ "assets/css/interviews.css" ],
+		"js": [ "assets/js/interviews.js" ]
+	}
+}
