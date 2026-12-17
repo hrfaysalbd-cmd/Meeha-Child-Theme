@@ -372,6 +372,14 @@ class NROS_Admin_Posts {
 			'featured_image_id'      => $thumbnail_id ?: null,
 			'featured_image_alt'     => $thumbnail_id ? get_post_meta( $thumbnail_id, '_wp_attachment_image_alt', true ) : '',
 			'featured_image_caption' => $thumbnail_id ? get_post_field( 'post_excerpt', $thumbnail_id ) : '',
+			// r63 — the big copy (for the 1200×630 share picture) and the post's own share picture.
+			'featured_image_full'    => $thumbnail_id ? (string) wp_get_attachment_image_url( $thumbnail_id, 'large' ) : null,
+			'share_image'            => class_exists( 'NROS_SEO_Auto' ) && NROS_SEO_Auto::share_image_of( $post->ID ) ? array(
+				'id'  => NROS_SEO_Auto::share_image_of( $post->ID ),
+				'url' => (string) wp_get_attachment_image_url( NROS_SEO_Auto::share_image_of( $post->ID ), 'full' ),
+			) : null,
+			// r63 — পাঠকের লেখা: the reader's name/phone/email, for checking only (never on the site).
+			'reader'                 => class_exists( 'NROS_Reader_Drafts' ) ? NROS_Reader_Drafts::contact_of( $post->ID ) : null,
 			'seo'                    => array(
 				'title'          => get_post_meta( $post->ID, 'rank_math_title', true ),
 				'description'    => get_post_meta( $post->ID, 'rank_math_description', true ),

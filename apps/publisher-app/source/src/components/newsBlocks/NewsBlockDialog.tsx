@@ -3,9 +3,9 @@
  * Phone: full screen, "লিখুন / দেখুন" tabs. Desktop: form left, preview right.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { apiRequest, AuthorsApi, describeError, type AuthorOption } from '../../lib/api'
+import { apiRequest, AuthorsApi, describeError, SeoAutoApi, type AuthorOption, type PostCard } from '../../lib/api'
 import { useAuth } from '../../lib/AuthContext'
-import { NB, NB_KINDS, nbClean, nbDefaults, nbLabel, nbProblem, splitLines, youtubeId, type LinkPreview, type NbData, type NbKind } from '../../lib/newsBlocks'
+import { NB, NB_KINDS, nbClean, nbDefaults, nbLabel, nbProblem, nowBd, splitLines, youtubeId, type LinkPreview, type NbData, type NbKind } from '../../lib/newsBlocks'
 import MediaGallery from '../MediaGallery'
 import { Button, inputClass } from '../ui'
 
@@ -279,7 +279,76 @@ function VideoForm({ d, set }: { d: NbData; set: (p: NbData) => void }) {
   )
 }
 
-function Form({ kind, d, set }: { kind: NbKind; d: NbData; set: (p: NbData) => void }) {
+/** r63 — সম্পর্কিত খবর: search Meeha's published news by headline (or paste a link / id) and pick up to 4. */
+function RelatedPick({ value, onChange, postId }: { value: NbData[]; onChange: (v: NbData[]) => void; postId?: number }) {
+  const [q, setQ] = useState('')
+  const [hits, setHits] = useState<PostCard[]>([])
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const picked = new Set(value.map((v) => Number(v.id)))
+  useEffect(() => {
+    let live = true
+    const t = setTimeout(() => {
+      setBusy(true)
+      setErr('')
+      SeoAutoApi.search(q.trim(), postId ? [postId] : [])
+        .then((r) => live && setHits(r.items))
+        .catch((e) => live && setErr(describeError(e).message))
+        .finally(() => live && setBusy(false))
+    }, q ? 350 : 0)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
+  }, [q, postId])
+  const add = (c: PostCard) => {
+    if (picked.has(c.id) || value.length >= 4) return
+    onChange([...value, { id: c.id, t: c.t, u: c.u, img: c.img, c: c.c }])
+  }
+  const move = (i: number, d: number) => {
+    const j = i + d
+    if (j < 0 || j >= value.length) return
+    const n = value.slice()
+    ;[n[i], n[j]] = [n[j], n[i]]
+    onChange(n)
+  }
+  return (
+    <div className="mb-3">
+      <span className={lbl}>বাছাই করা খবর ({value.length}/৪)</span>
+      {value.length === 0 && <p className="text-[12px] text-neutral-400 mb-2">নিচে খুঁজে “+ বসান” চাপুন।</p>}
+      <div className="space-y-1.5 mb-3">
+        {value.map((r, i) => (
+          <div key={String(r.id)} className="flex items-center gap-2 rounded-xl border border-brand-100 bg-brand-50/40 p-1.5" data-testid="nb-rel-picked">
+            {r.img ? <img src={r.img} alt="" className="w-14 h-9 rounded object-cover shrink-0" /> : <span className="w-14 h-9 rounded bg-neutral-100 shrink-0" />}
+            <span className="flex-1 min-w-0 text-[12.5px] font-semibold leading-snug line-clamp-2">{r.t}</span>
+            <button type="button" className="w-8 h-8 rounded-md hover:bg-white text-neutral-500" onClick={() => move(i, -1)} aria-label="ওপরে">↑</button>
+            <button type="button" className="w-8 h-8 rounded-md hover:bg-white text-neutral-500" onClick={() => move(i, 1)} aria-label="নিচে">↓</button>
+            <button type="button" className="w-8 h-8 rounded-md hover:bg-red-50 text-red-600" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="সরান">✕</button>
+          </div>
+        ))}
+      </div>
+      <input className={inputClass} value={q} onChange={(e) => setQ(e.target.value)} placeholder="শিরোনামের কয়েকটি শব্দ, অথবা খবরের লিংক / আইডি" data-testid="nb-rel-search" />
+      <p className="text-[11px] text-neutral-400 mt-1">{busy ? 'খোঁজা হচ্ছে…' : q ? 'শিরোনাম মিলিয়ে প্রকাশিত খবর' : 'সর্বশেষ প্রকাশিত খবর'}</p>
+      {err && <p className="text-[12px] text-red-600 mt-1">{err}</p>}
+      <div className="mt-2 space-y-1.5 max-h-[300px] overflow-y-auto">
+        {hits.map((c) => (
+          <div key={c.id} className="flex items-center gap-2 rounded-xl border border-neutral-200 p-1.5">
+            {c.img ? <img src={c.img} alt="" className="w-14 h-9 rounded object-cover shrink-0" /> : <span className="w-14 h-9 rounded bg-neutral-100 shrink-0" />}
+            <span className="flex-1 min-w-0">
+              <span className="block text-[12.5px] font-semibold leading-snug line-clamp-2">{c.t}</span>
+              <span className="block text-[11px] text-neutral-400">{c.c}</span>
+            </span>
+            <Button size="sm" variant={picked.has(c.id) ? 'success' : 'secondary'} disabled={picked.has(c.id) || value.length >= 4} onClick={() => add(c)} data-testid="nb-rel-add">
+              {picked.has(c.id) ? '✓ বসানো' : '+ বসান'}
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function Form({ kind, d, set, postId }: { kind: NbKind; d: NbData; set: (p: NbData) => void; postId?: number }) {
   const title = (label = 'শিরোনাম (ঐচ্ছিক)') => (
     <L label={label}>
       <input className={inputClass} value={d.title ?? ''} onChange={(e) => set({ title: e.target.value })} data-testid="nb-title" />
@@ -464,6 +533,73 @@ function Form({ kind, d, set }: { kind: NbKind; d: NbData; set: (p: NbData) => v
           </L>
         </>
       )
+    case 'related':
+      return (
+        <>
+          <L label="লেবেল">
+            <input className={inputClass} value={d.label ?? ''} onChange={(e) => set({ label: e.target.value })} placeholder="সম্পর্কিত খবর / আরও পড়ুন" />
+          </L>
+          <RelatedPick value={d.items || []} onChange={(items) => set({ items })} postId={postId} />
+        </>
+      )
+    case 'update':
+      return (
+        <>
+          <L label="ধরন">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(
+                [
+                  ['update', '↻ হালনাগাদ'],
+                  ['correction', '! সংশোধনী'],
+                ] as const
+              ).map(([k, l]) => (
+                <button type="button" key={k} onClick={() => set({ type: k })} className={`min-h-[40px] rounded-lg border text-[13px] font-semibold ${d.type === k ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-neutral-200'}`}>
+                  {l}
+                </button>
+              ))}
+            </div>
+          </L>
+          <L label="সময় (বাংলাদেশ সময়)" hint="খবরটি সংরক্ষণ করলে সাইটে ও গুগলে খবরের 'হালনাগাদ' সময়ও (dateModified) বদলে যায়।">
+            <div className="flex gap-2">
+              <input type="datetime-local" className={inputClass} value={d.at ?? ''} onChange={(e) => set({ at: e.target.value })} data-testid="nb-up-at" />
+              <Button size="sm" variant="secondary" onClick={() => set({ at: nowBd() })}>
+                এখন
+              </Button>
+            </div>
+          </L>
+          <L label={d.type === 'correction' ? 'কী সংশোধন হলো' : 'নতুন কী জানা গেল'}>
+            <textarea className={area} value={d.text ?? ''} onChange={(e) => set({ text: e.target.value })} data-testid="nb-up-text" placeholder={d.type === 'correction' ? 'যেমন: আগের সংস্করণে নিহতের সংখ্যা ভুল লেখা হয়েছিল, তা ঠিক করা হয়েছে।' : 'যেমন: সন্ধ্যা ৭টায় পুলিশ জানিয়েছে…'} />
+          </L>
+        </>
+      )
+    case 'deadline':
+      return (
+        <>
+          {title('শিরোনাম (ঐচ্ছিক) — যেমন: ঢাকা বিশ্ববিদ্যালয় ভর্তি ২০২৬-২৭')}
+          <L label="শেষ সময় *" hint="এই সময় পেরোলে খবরে নিজে থেকে 'আবেদনের সময় শেষ' দেখাবে, আর ডেস্কে 'হালনাগাদ করুন' রিমাইন্ডার যাবে। শুধু তারিখ দিলে সেই দিনের রাত ১১:৫৯ ধরা হয়।">
+            <div className="flex flex-wrap gap-2">
+              <input type="date" className={`${inputClass} flex-1 min-w-[150px]`} value={String(d.last ?? '').slice(0, 10)} onChange={(e) => set({ last: e.target.value + (String(d.last ?? '').length > 10 ? String(d.last).slice(10) : '') })} data-testid="nb-dl-date" />
+              <input type="time" className={`${inputClass} w-[130px]`} value={String(d.last ?? '').slice(11, 16)} onChange={(e) => set({ last: String(d.last ?? '').slice(0, 10) + (e.target.value ? 'T' + e.target.value : '') })} aria-label="সময় (ঐচ্ছিক)" />
+            </div>
+          </L>
+          <span className={lbl}>অন্যান্য তারিখ</span>
+          <Rows value={d.items} blank={{ l: '', d: '' }} fields={[{ key: 'l', label: 'কী', w: 'flex-1 min-w-[130px]' }, { key: 'd', label: 'তারিখ', w: 'flex-1 min-w-[130px]', ph: '2026-12-20 বা “ফল প্রকাশের পর”' }]} onChange={(items) => set({ items })} addLabel="+ আরেকটি তারিখ" />
+          <L label="ফি (ঐচ্ছিক)">
+            <input className={inputClass} value={d.fee ?? ''} onChange={(e) => set({ fee: e.target.value })} placeholder="যেমন: ৮০০ টাকা (বিকাশ/নগদে)" />
+          </L>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_180px] gap-2">
+            <L label="আবেদনের লিংক (ঐচ্ছিক)">
+              <input className={inputClass} value={d.link ?? ''} onChange={(e) => set({ link: e.target.value.trim() })} placeholder="https://…" />
+            </L>
+            <L label="বোতামের লেখা">
+              <input className={inputClass} value={d.linkLabel ?? ''} onChange={(e) => set({ linkLabel: e.target.value })} />
+            </L>
+          </div>
+          <L label="নোট (ঐচ্ছিক)">
+            <textarea className={area} value={d.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="যেমন: সময় বাড়ানো হলে এখানে জানানো হবে।" />
+          </L>
+        </>
+      )
   }
 }
 
@@ -480,10 +616,13 @@ export default function NewsBlockDialog({
   initial,
   onClose,
   onSave,
+  postId,
 }: {
   initial?: { kind: NbKind; data: NbData; isNew?: boolean }
   onClose: () => void
   onSave: (kind: NbKind, data: NbData) => void
+  /** r63: the news being written (left out of the সম্পর্কিত খবর search) */
+  postId?: number
 }) {
   const [kind, setKind] = useState<NbKind | null>(initial?.kind ?? null)
   const [data, setData] = useState<NbData>(initial?.data ?? {})
@@ -558,7 +697,7 @@ export default function NewsBlockDialog({
             </div>
             <div className="flex-1 min-h-0 lg:grid lg:grid-cols-2">
               <div className={`${tab === 'form' ? 'block' : 'hidden'} lg:block h-full overflow-y-auto p-4`}>
-                <Form kind={kind} d={data} set={set} />
+                <Form kind={kind} d={data} set={set} postId={postId} />
               </div>
               <div className={`${tab === 'view' ? 'block' : 'hidden'} lg:block h-full overflow-y-auto p-4 bg-neutral-50 lg:border-l border-neutral-100`}>
                 <p className="text-[11.5px] text-neutral-500 mb-2">সাইটে ঠিক এভাবে দেখাবে</p>

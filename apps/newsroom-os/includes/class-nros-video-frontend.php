@@ -328,7 +328,7 @@ class NROS_Video_Frontend {
 				<?php if ( 'youtube' === $it['source'] && $it['youtube_id'] ) : ?>
 					<div class="mvr-media mvr-yt" data-yt="<?php echo esc_attr( $it['youtube_id'] ); ?>">
 						<?php if ( $thumb ) : ?>
-							<img src="<?php echo $near ? $thumb : 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; // phpcs:ignore ?>"<?php echo $near ? '' : ' data-src="' . $thumb . '"'; // phpcs:ignore ?> alt="" decoding="async">
+							<img src="<?php echo $near ? $thumb : 'data:image/gif;base64,R0lGODlhAQABAAAAACw='; // phpcs:ignore ?>"<?php echo $near ? '' : ' data-src="' . $thumb . '"'; // phpcs:ignore ?> alt="<?php echo esc_attr( $title ); ?>" decoding="async">
 						<?php endif; ?>
 						<a class="mvr-ytlink" href="<?php echo esc_url( 'https://www.youtube.com/watch?v=' . $it['youtube_id'] ); ?>" target="_blank" rel="noopener">ইউটিউবে দেখুন</a>
 					</div>
@@ -362,7 +362,7 @@ class NROS_Video_Frontend {
 	}
 
 	protected static function queue_item_html( $it, $i ) {
-		$thumb = $it['thumbnail'] ? '<img src="' . esc_url( $it['thumbnail'] ) . '" alt="" loading="lazy" decoding="async" width="68" height="120">' : '';
+		$thumb = $it['thumbnail'] ? '<img src="' . esc_url( $it['thumbnail'] ) . '" alt="' . esc_attr( $it['title'] ) . '" loading="lazy" decoding="async" width="68" height="120">' : '';
 		return '<li><a href="' . esc_url( $it['link'] ) . '" class="mvr-qi' . ( 0 === $i ? ' is-on' : '' ) . '" data-i="' . (int) $i . '"' . ( 0 === $i ? ' aria-current="true"' : '' ) . '>'
 			. '<span class="mvr-qt' . ( 'landscape' === $it['orientation'] ? ' is-land' : '' ) . '">' . $thumb . '</span>'
 			. '<span class="mvr-qx"><span class="mvr-qh">' . esc_html( $it['title'] ) . '</span>'
@@ -581,7 +581,7 @@ class NROS_Video_Frontend {
 						<a href="<?php echo esc_url( $href ); ?>" class="mvc-link">
 							<span class="mvc-thumb<?php echo 'landscape' === $it['orientation'] ? ' is-land' : ''; ?>"<?php echo $it['thumbnail'] && 'landscape' === $it['orientation'] ? ' style="--bg:url(&quot;' . esc_url( $it['thumbnail'] ) . '&quot;)"' : ''; // phpcs:ignore ?>>
 								<?php if ( $it['thumbnail'] ) : ?>
-									<img src="<?php echo esc_url( $it['thumbnail'] ); ?>" alt="" loading="<?php echo $i < 4 ? 'eager' : 'lazy'; ?>" decoding="async" width="270" height="480">
+									<img src="<?php echo esc_url( $it['thumbnail'] ); ?>" alt="<?php echo esc_attr( $it['title'] ); ?>" loading="<?php echo $i < 4 ? 'eager' : 'lazy'; ?>" decoding="async" width="270" height="480">
 								<?php endif; ?>
 								<?php if ( $dur ) : ?><span class="mvc-dur"><span class="mvr-sr">দৈর্ঘ্য </span><?php echo esc_html( $dur ); ?></span><?php endif; ?>
 								<span class="mvc-play" aria-hidden="true"><?php echo self::icon( 'play' ); // phpcs:ignore ?></span>

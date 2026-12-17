@@ -33,6 +33,7 @@ import {
   IconBolt,
   IconTrash,
   IconMicrophone,
+  IconUnlink,
 } from '../components/Icon'
 import { NotificationsProvider, useNotifications } from '../lib/notifications'
 import NotificationBell, { NotificationToasts } from '../components/NotificationBell'
@@ -53,6 +54,8 @@ interface NavItem {
   viewInsights?: boolean
   /** Round 18: live "waiting" count shown as a badge (from GET /notifications). */
   count?: keyof NotificationCounts | 'inbox'
+  /** r63: a sub-item, drawn indented under the item above it */
+  sub?: boolean
 }
 
 const NAV: NavItem[] = [
@@ -61,7 +64,9 @@ const NAV: NavItem[] = [
   { to: '/app/inbox', label: 'ইনবক্স', icon: IconInbox, count: 'inbox' },
   { to: '/app/write', label: 'লিখুন', icon: IconPencil },
   { to: '/app/queue', label: 'এডিটোরিয়াল কিউ', icon: IconInbox, count: 'queue' },
+  { to: '/app/reader-drafts', label: 'রিডার ড্রাফট', icon: IconPencil, count: 'reader_drafts', sub: true },
   { to: '/app/posts', label: 'নিউজ লিস্ট', icon: IconListDetails },
+  { to: '/app/broken-links', label: 'ভাঙা লিংক', icon: IconUnlink, sub: true },
   { to: '/app/videos', label: 'ভিডিও নিউজ', icon: IconVideo, count: 'videos' },
   { to: '/app/live', label: 'লাইভ', icon: IconBroadcast },
   { to: '/app/quotes', label: 'উক্তি', icon: IconQuote },
@@ -177,12 +182,12 @@ function Shell() {
             end={item.to === '/app'}
             onClick={() => setMobileOpen(false)}
             className={({ isActive }) =>
-              `flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13.5px] font-medium mb-0.5 transition ${
+              `flex items-center gap-2.5 rounded-xl font-medium mb-0.5 transition ${item.sub ? 'ml-5 pl-3 pr-3 py-2 text-[13px] border-l border-neutral-200 rounded-l-none' : 'px-3 py-2.5 text-[13.5px]'} ${
                 isActive ? 'bg-brand-50 text-brand-700' : 'text-neutral-600 hover:bg-neutral-100'
               }`
             }
           >
-            <item.icon className="w-[18px] h-[18px]" />
+            <item.icon className={item.sub ? 'w-4 h-4' : 'w-[18px] h-[18px]'} />
             <span className="flex-1">{item.label}</span>
             {item.count && <CountBadge n={counts?.[item.count]} />}
           </NavLink>

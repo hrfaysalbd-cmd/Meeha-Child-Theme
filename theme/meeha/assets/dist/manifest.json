@@ -1,5 +1,5 @@
 {
-    "generated": "2026-12-11T23:55:39+00:00",
+    "generated": "2026-12-17T04:38:26+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -27,8 +27,8 @@
             "critical": [],
             "deps": [],
             "css_file": "base.min.css",
-            "css_ver": "432b635b25",
-            "css_bytes": 10509,
+            "css_ver": "05660b9313",
+            "css_bytes": 10587,
             "js_file": "base.min.js",
             "js_ver": "cb667a8078",
             "js_bytes": 7297
@@ -471,11 +471,27 @@
             "critical": [],
             "deps": [],
             "css_file": "newsblocks.min.css",
-            "css_ver": "5e331a374e",
-            "css_bytes": 14129,
+            "css_ver": "ec8847d0e6",
+            "css_bytes": 17495,
             "js_file": "newsblocks.min.js",
-            "js_ver": "604c630ae8",
-            "js_bytes": 21612
+            "js_ver": "0439b0b40f",
+            "js_bytes": 25603
+        },
+        "readerwrite": {
+            "css": [
+                "assets/css/reader-write.css"
+            ],
+            "js": [
+                "assets/js/reader-write.js"
+            ],
+            "critical": [],
+            "deps": [],
+            "css_file": "readerwrite.min.css",
+            "css_ver": "2685ef6c7a",
+            "css_bytes": 2475,
+            "js_file": "readerwrite.min.js",
+            "js_ver": "eebc57ecda",
+            "js_bytes": 5725
         },
         "assistant": {
             "css": [

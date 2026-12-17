@@ -106,7 +106,7 @@ export function Button({
   'data-testid'?: string
   onClick?: () => void
   type?: 'button' | 'submit'
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'destructive'
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'destructive' | 'publish' | 'draft'
   disabled?: boolean
   className?: string
   size?: 'sm' | 'md'
@@ -121,6 +121,9 @@ export function Button({
     success: 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100',
     // Round 10 — the final "yes, delete" button in a confirmation dialog.
     destructive: 'bg-red-600 text-white hover:bg-red-700',
+    // r63 — publish and save-draft look clearly different (green fill vs blue outline).
+    publish: 'bg-emerald-600 text-white hover:bg-emerald-700',
+    draft: 'bg-white text-blue-700 ring-1 ring-inset ring-blue-300 hover:bg-blue-50',
   }
   return (
     <button

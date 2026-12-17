@@ -59,7 +59,11 @@ export default function Queue() {
 
   return (
     <div>
-      <PageHeader title="এডিটোরিয়াল কিউ" subtitle="সব সংবাদদাতার রিভিউ-অপেক্ষিত সংবাদ" />
+      <PageHeader
+        title="এডিটোরিয়াল কিউ"
+        subtitle="সব সংবাদদাতার রিভিউ-অপেক্ষিত সংবাদ"
+        actions={<Button variant="secondary" size="sm" onClick={() => navigate('/app/reader-drafts')}>রিডার ড্রাফট</Button>}
+      />
       {error && <Banner kind="error">{error}</Banner>}
 
       {loading ? (

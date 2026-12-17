@@ -8,6 +8,8 @@ import DashboardShell from './layouts/DashboardShell'
 import Overview from './pages/Overview'
 import PostEditor from './pages/PostEditor'
 import Queue from './pages/Queue'
+import ReaderDrafts from './pages/ReaderDrafts'
+import BrokenLinks from './pages/BrokenLinks'
 import Posts from './pages/Posts'
 import Correspondents from './pages/Correspondents'
 import Applications from './pages/Applications'
@@ -127,6 +129,8 @@ export default function App() {
         <Route path="write" element={<PostEditor />} />
         <Route path="write/:id" element={<PostEditor />} />
         <Route path="queue" element={<Queue />} />
+        <Route path="reader-drafts" element={<ReaderDrafts />} />
+        <Route path="broken-links" element={<BrokenLinks />} />
         <Route path="posts" element={<Posts />} />
         <Route path="videos" element={<Videos />} />
         <Route path="videos/new" element={<VideoEditor />} />

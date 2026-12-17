@@ -35,7 +35,10 @@ function meeha_output_social_meta_tags() {
 		$type = 'post' === get_post_type( $post ) ? 'article' : 'website';
 
 		$thumb_id = get_post_thumbnail_id( $post );
-		if ( $thumb_id ) {
+		$own      = function_exists( 'meeha_share_image' ) ? meeha_share_image( $post->ID ) : null; // r63 1200×630 share picture
+		if ( $own ) {
+			list( $image, $image_width, $image_height ) = $own;
+		} elseif ( $thumb_id ) {
 			$img_data = wp_get_attachment_image_src( $thumb_id, 'large' );
 			if ( $img_data ) {
 				list( $image, $image_width, $image_height ) = $img_data;

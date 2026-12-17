@@ -72,3 +72,5 @@
 .m-news__slot .mailpoet_validate_error { color: #FFB4AB; }
 .m-news__slot .mailpoet_form_loading { display: none; }
 .m-news__slot .m-news__fine { margin-top: 8px; }
+/* r63: several numbers / e-mails in one row, each its own link */
+.m-footer__org dd a { white-space: nowrap; display: inline-block; padding-block: 2px; }

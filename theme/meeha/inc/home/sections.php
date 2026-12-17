@@ -590,11 +590,13 @@ function meeha_home_render_s6( $plan, $title ) {
 				<?php
 				$p     = get_post( $id );
 				$thumb = (int) get_post_thumbnail_id( $p );
-				$img   = $thumb ? meeha_img( $thumb, 'portrait' ) : '';
+				// r63: the alt is the video's own headline (the picture's file name, e.g. "…-thumbnail", said nothing).
+				$vt    = html_entity_decode( wp_strip_all_tags( get_the_title( $p ) ), ENT_QUOTES, 'UTF-8' );
+				$img   = $thumb ? meeha_img( $thumb, 'portrait', array( 'alt' => $vt ) ) : '';
 				if ( ! $img ) {
 					$yt = meeha_home_youtube_id( (string) get_post_meta( $id, '_meeha_video_url', true ) );
 					if ( $yt ) {
-						$img = '<img src="' . esc_url( 'https://i.ytimg.com/vi/' . $yt . '/hqdefault.jpg' ) . '" width="480" height="360" alt="" loading="lazy" decoding="async">';
+						$img = '<img src="' . esc_url( 'https://i.ytimg.com/vi/' . $yt . '/hqdefault.jpg' ) . '" width="480" height="360" alt="' . esc_attr( $vt ) . '" loading="lazy" decoding="async">';
 					}
 				}
 				$dur = meeha_home_duration( get_post_meta( $id, '_meeha_video_duration', true ) );

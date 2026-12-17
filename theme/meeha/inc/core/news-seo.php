@@ -578,7 +578,8 @@ function meeha_news_seo_alt_for( $id ) {
 	}
 	$t = $att ? trim( (string) $att->post_title ) : '';
 	// Skip camera / file names such as IMG_2034 or 1699999-scaled.
-	if ( '' !== $t && ! preg_match( '/^(img|dsc|pxl|screenshot|whatsapp|photo|image)?[\s_\-]*[\d\s_\-]+(scaled)?$/i', $t ) ) {
+	// r63: also file-name slugs such as "saifur-sagar-india-victory-day-thumbnail".
+	if ( '' !== $t && ! preg_match( '/^(img|dsc|pxl|screenshot|whatsapp|photo|image)?[\s_\-]*[\d\s_\-]+(scaled)?$/i', $t ) && ! preg_match( '/^[a-z0-9]+(?:[\-_][a-z0-9]+){2,}$/i', $t ) ) {
 		return $t;
 	}
 	return '';

@@ -146,3 +146,50 @@ add_filter(
 	},
 	11
 );
+
+/*
+ * r63 — শেষ তারিখ বক্স: once the last date has passed, the block is marked on the server too
+ * (class is-over shows "আবেদনের সময় শেষ"), so readers with JS off and search engines see it.
+ * The script does the same in the browser, so a page cached before the date still turns.
+ */
+
+/** Unix time of a typed Bangladesh date ("2026-12-31" = end of that day, or "2026-12-31T17:00"). */
+function meeha_nb_bd_time( $v ) {
+	if ( ! preg_match( '~^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?~', trim( (string) $v ), $m ) ) {
+		return 0;
+	}
+	$time = isset( $m[4] ) && '' !== $m[4] ? $m[4] . ':' . $m[5] . ':00' : '23:59:59';
+	$ts   = strtotime( $m[1] . '-' . $m[2] . '-' . $m[3] . ' ' . $time . ' +06:00' );
+	return $ts ? (int) $ts : 0;
+}
+
+/** Latest "শেষ সময়" of a post's deadline boxes (0 = none). */
+function meeha_nb_deadline_last( $content ) {
+	$last = 0;
+	foreach ( meeha_nb_blocks( $content, 'deadline' ) as $d ) {
+		$last = max( $last, meeha_nb_bd_time( $d['last'] ?? '' ) );
+	}
+	return $last;
+}
+
+add_filter(
+	'the_content',
+	function ( $html ) {
+		if ( false === strpos( (string) $html, 'data-nb="deadline"' ) ) {
+			return $html;
+		}
+		return preg_replace_callback(
+			'~<div class="m-nb m-nb-deadline( is-over)?" data-nb="deadline" data-mb="([^"]+)"~',
+			function ( $m ) {
+				if ( ! empty( $m[1] ) ) {
+					return $m[0];
+				}
+				$d  = json_decode( rawurldecode( html_entity_decode( $m[2], ENT_QUOTES, 'UTF-8' ) ), true );
+				$ts = is_array( $d ) ? meeha_nb_bd_time( $d['last'] ?? '' ) : 0;
+				return $ts && time() > $ts ? str_replace( 'm-nb-deadline"', 'm-nb-deadline is-over"', $m[0] ) : $m[0];
+			},
+			$html
+		);
+	},
+	12
+);
