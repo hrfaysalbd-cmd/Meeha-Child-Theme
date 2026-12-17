@@ -889,6 +889,12 @@ export interface AdminPost {
   featured_image_id: number | null
   featured_image_alt: string
   featured_image_caption: string
+  /** r63 (newsroom-os 1.42.0) — the big copy of the featured image, for the 1200×630 share picture */
+  featured_image_full?: string | null
+  /** r63 — the post's own automatic share picture (Facebook / X), null when none yet */
+  share_image?: { id: number; url: string } | null
+  /** r63 — set when a reader sent this piece from the site's /write/ form; contact is for verification only. */
+  reader?: ReaderContact | null
   seo: Seo
   payment: number | null
   // 'pending' = auto-applied from the correspondent's default rate, not
@@ -3504,4 +3510,101 @@ export const InterviewsApi = {
   updateItem: (id: number, body: { text?: string; hidden?: boolean }) => request<IvItem>(`/admin/iv-items/${id}`, { method: 'PATCH', body }),
   settings: () => request<{ correspondents: boolean }>('/admin/iv-settings'),
   saveSettings: (correspondents: boolean) => request<{ correspondents: boolean }>('/admin/iv-settings', { method: 'POST', body: { correspondents } }),
+}
+
+
+// ---- r63 (newsroom-os 1.42.0): সম্পর্কিত খবর, শেয়ার ছবি, ভাঙা লিংক ----
+
+export interface PostCard {
+  id: number
+  /** headline */
+  t: string
+  /** link */
+  u: string
+  img: string
+  /** category */
+  c: string
+  date: string
+  tags?: string[]
+}
+
+export interface BrokenLink {
+  url: string
+  /** HTTP status, or 1 = no answer */
+  status: number
+  posts: { id: number; title: string; link: string }[]
+}
+
+export interface BrokenLinksReport {
+  checked_at: string | null
+  links: number
+  running: boolean
+  left: number
+  next_run: string | null
+  items: BrokenLink[]
+}
+
+export const SeoAutoApi = {
+  search: (q: string, exclude: number[] = []) =>
+    request<{ items: PostCard[] }>(`/admin/posts/search?q=${encodeURIComponent(q)}${exclude.length ? `&exclude=${exclude.join(',')}` : ''}`),
+  related: (p: { post?: number; tags?: string[]; category?: number; exclude?: number[] }) => {
+    const q = new URLSearchParams()
+    if (p.post) q.set('post', String(p.post))
+    if (p.tags?.length) q.set('tags', p.tags.join(','))
+    if (p.category) q.set('category', String(p.category))
+    if (p.exclude?.length) q.set('exclude', p.exclude.join(','))
+    return request<{ items: PostCard[] }>(`/admin/posts/related?${q.toString()}`)
+  },
+  setShareImage: (postId: number, attachmentId: number) =>
+    request<{ id: number | null; url: string | null }>(`/admin/posts/${postId}/share-image`, { method: 'POST', body: { attachment_id: attachmentId } }),
+  brokenLinks: () => request<BrokenLinksReport>('/admin/broken-links'),
+  runBrokenLinks: () => request<BrokenLinksReport>('/admin/broken-links/run', { method: 'POST' }),
+  ignoreBrokenLink: (url: string) => request<BrokenLinksReport>('/admin/broken-links/ignore', { method: 'POST', body: { url } }),
+}
+
+// ---------------------------------------------------------------------------
+// r63 — রিডার ড্রাফট: pieces readers send from the site's /write/ form (newsroom-os 1.42.0).
+// ---------------------------------------------------------------------------
+export interface NotificationCounts {
+  /** r63 — reader pieces not opened yet */
+  reader_drafts?: number
+}
+
+export interface ReaderContact {
+  name: string
+  phone: string
+  email: string
+  state: string
+}
+
+export type ReaderState = 'new' | 'seen' | 'rejected' | 'published'
+
+export interface ReaderDraft {
+  id: number
+  title: string
+  excerpt: string
+  words: number
+  image: string | null
+  category: string
+  status: string
+  state: ReaderState
+  reason: string
+  contact: ReaderContact | null
+  created: string
+  link: string | null
+}
+
+export interface ReaderDraftList {
+  items: ReaderDraft[]
+  total: number
+  pages: number
+  counts: { new: number }
+}
+
+export const ReaderDraftsApi = {
+  list: (status: 'new' | 'done' | 'all' = 'new', page = 1) =>
+    request<ReaderDraftList>(`/admin/reader-drafts?status=${status}&page=${page}`),
+  seen: (id: number) => request<ReaderDraft>(`/admin/reader-drafts/${id}/seen`, { method: 'POST' }),
+  reject: (id: number, reason: string) =>
+    request<ReaderDraft>(`/admin/reader-drafts/${id}/reject`, { method: 'POST', body: { reason } }),
 }

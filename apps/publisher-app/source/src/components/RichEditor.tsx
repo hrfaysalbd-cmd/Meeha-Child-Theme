@@ -167,14 +167,27 @@ interface InsertItem {
 
 // ---------------------------------------------------------------------------
 
+/** r63 — what the post editor can do with the body from outside (e.g. "লেখার শেষে বসান"). */
+export interface RichEditorApi {
+  /** A news block as the last block of the body. */
+  appendBlock: (kind: NbKind, data: NbData) => void
+  /** Opens the news-block form for a new block of this kind at the caret. */
+  openBlock: (kind: NbKind) => void
+}
+
 export default function RichEditor({
   content,
   onChange,
   placeholder = 'এখানে সংবাদের মূল লেখা শুরু করুন…',
+  postId,
+  apiRef,
 }: {
   content: string
   onChange: (html: string) => void
   placeholder?: string
+  /** r63: the news being written (left out of the সম্পর্কিত খবর search) */
+  postId?: number
+  apiRef?: { current: RichEditorApi | null }
 }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -338,6 +351,32 @@ export default function RichEditor({
   useEffect(() => {
     uploadRef.current = (files) => void uploadFiles(files)
   }, [uploadFiles])
+
+  // r63: the post editor's handle on the body.
+  useEffect(() => {
+    if (!apiRef) return
+    apiRef.current = editor
+      ? {
+          appendBlock: (kind, data) => {
+            const type = editor.state.schema.nodes.newsBlock
+            if (!type) return
+            const doc = editor.state.doc
+            // Before the trailing empty line the editor always keeps.
+            let at = doc.content.size
+            const last = doc.lastChild
+            if (last && last.type.name === 'paragraph' && last.content.size === 0) at -= last.nodeSize
+            editor.view.dispatch(editor.state.tr.insert(at, type.create({ kind, data })).scrollIntoView())
+          },
+          openBlock: (kind) => {
+            rememberCaret()
+            setNb({ kind, data: nbDefaults(kind), isNew: true })
+          },
+        }
+      : null
+    return () => {
+      if (apiRef) apiRef.current = null
+    }
+  })
 
   // Remembers where the caret was when the file picker / gallery opened.
   const savedSel = useRef<SelectionBookmark | null>(null)
@@ -935,6 +974,7 @@ export default function RichEditor({
 
       {nb && editor && (
         <NewsBlockDialog
+          postId={postId}
           initial={nb.kind ? { kind: nb.kind, data: nb.data ?? nbDefaults(nb.kind), isNew: nb.isNew ?? nb.pos === undefined } : undefined}
           onClose={() => {
             setNb(null)

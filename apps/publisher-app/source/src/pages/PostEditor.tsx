@@ -30,7 +30,20 @@ import MediaGallery from '../components/MediaGallery'
 import DeshchitroPostBox from '../components/DeshchitroPostBox'
 import FactcheckPostBox, { EMPTY_FC, NEW_POST_FC, fcFromPost } from '../components/FactcheckPostBox'
 import type { FactcheckFields } from '../lib/api'
-import RichEditor from '../components/RichEditor'
+import RichEditor, { type RichEditorApi } from '../components/RichEditor'
+import {
+  MobilePreview,
+  PublishConfirm,
+  SeoChecklist,
+  draftMeta,
+  draftSeoTitle,
+  findPlaceholders,
+  seoChecks,
+  useShareDraft,
+} from '../components/publish/PublishTools'
+import RelatedSuggest from '../components/publish/RelatedSuggest'
+import { makeShareImage, shareNeedsUpdate } from '../lib/shareImage'
+import { nbDefaults } from '../lib/newsBlocks'
 import CategoryPicker from '../components/CategoryPicker'
 import { rememberCategory } from '../lib/categoryTree'
 import PaymentPanel from '../components/PaymentPanel'
@@ -57,6 +70,29 @@ function featuredUploadLabel(percent: number) {
 
 const RECENT_CATEGORIES_KEY = 'nros_pub_recent_categories'
 
+// r63 — autosave: every 90 s while something changed. Drafts and new posts are saved on the server
+// (as drafts); a published, scheduled or in-review post is only kept on this device, because saving
+// it on the server would change the live news.
+const AUTOSAVE_MS = 90_000
+const backupKey = (id: number | null) => `nros_autosave_${id ?? 'new'}`
+interface Backup {
+  ts: number
+  title: string
+  content: string
+  ai_summary: string
+}
+function readBackup(id: number | null): Backup | null {
+  try {
+    const b = JSON.parse(localStorage.getItem(backupKey(id)) || 'null') as Backup | null
+    return b && Date.now() - b.ts < 7 * 86400_000 ? b : null
+  } catch {
+    return null
+  }
+}
+function timeBn(ts: number) {
+  return new Date(ts).toLocaleTimeString('bn-BD', { timeZone: 'Asia/Dhaka', hour: 'numeric', minute: '2-digit' })
+}
+
 function statusLabel(status: string) {
   if (status === 'publish') return 'প্রকাশিত'
   if (status === 'future') return 'নির্ধারিত (শিডিউলড)'
@@ -76,6 +112,9 @@ export default function PostEditor() {
   const { isPublisher, profile } = useAuth()
   const perms = usePostPermissions()
   const featuredInput = useRef<HTMLInputElement>(null)
+  const editorApi = useRef<RichEditorApi | null>(null)
+  // r63: an id we just created ourselves — the reload-on-id effect must not reload it over the typing.
+  const skipLoadFor = useRef<number | null>(null)
 
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(!!id)
@@ -150,6 +189,16 @@ export default function PostEditor() {
   const [savingPublishInfo, setSavingPublishInfo] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
 
+  // r63 — publish flow
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [phoneOpen, setPhoneOpen] = useState(false)
+  const [shareBusy, setShareBusy] = useState(false)
+  const [autoAt, setAutoAt] = useState<{ ts: number; where: 'server' | 'local' } | null>(null)
+  const [autoErr, setAutoErr] = useState('')
+  const [restore, setRestore] = useState<Backup | null>(null)
+  const savedSnap = useRef('')
+  const autosaving = useRef(false)
+
   useEffect(() => {
     CategoriesApi.list().then(setCategories).catch(() => setCategories([]))
     EditorialApi.litSchema()
@@ -162,6 +211,10 @@ export default function PostEditor() {
 
   useEffect(() => {
     if (!id) return
+    if (skipLoadFor.current === Number(id)) {
+      skipLoadFor.current = null
+      return
+    }
     setLoading(true)
     AdminPostsApi.get(Number(id))
       .then((p) => {
@@ -180,6 +233,10 @@ export default function PostEditor() {
         setFeaturedCaption(p.featured_image_caption)
         syncEditorial(p)
         syncPublishInfo(p)
+        savedSnap.current = snapOf(p.title, p.content, p.ai_summary)
+        // A newer unsaved copy on this device (browser closed, net dropped …)?
+        const b = readBackup(p.id)
+        setRestore(b && snapOf(b.title, b.content, b.ai_summary) !== savedSnap.current ? b : null)
       })
       .catch(() => setError('পোস্টটি পাওয়া যায়নি।'))
       .finally(() => setLoading(false))
@@ -261,6 +318,71 @@ export default function PostEditor() {
     }
   }
 
+  function snapOf(t: string, c: string, a: string) {
+    return JSON.stringify([(t || '').trim(), c || '', (a || '').trim()])
+  }
+
+  // New post: offer back what was typed before (no server copy exists).
+  useEffect(() => {
+    if (id) return
+    const b = readBackup(null)
+    if (b && (b.title.trim() || b.content.trim())) setRestore(b)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // r63 — autosave timer (reads the latest values through a ref).
+  const autoRef = useRef<() => void>(() => {})
+  autoRef.current = () => {
+    if (autosaving.current || saving || uploadingFeatured || loading) return
+    const snap = snapOf(title, content, aiSummary)
+    if (snap === savedSnap.current || (!title.trim() && !stripHtmlForPrompt(content).trim())) return
+    const pid = post?.id ?? null
+    try {
+      localStorage.setItem(backupKey(pid), JSON.stringify({ ts: Date.now(), title, content, ai_summary: aiSummary } satisfies Backup))
+    } catch {
+      /* private mode / full */
+    }
+    const serverOk = !post ? !!title.trim() : post.status === 'draft'
+    if (!serverOk) {
+      setAutoAt({ ts: Date.now(), where: 'local' })
+      return
+    }
+    autosaving.current = true
+    const req = post ? AdminPostsApi.update(post.id, fields()) : AdminPostsApi.create({ ...fields(), status: 'draft' })
+    req
+      .then((saved) => {
+        savedSnap.current = snap
+        setAutoErr('')
+        setAutoAt({ ts: Date.now(), where: 'server' })
+        try {
+          localStorage.removeItem(backupKey(pid))
+        } catch {
+          /* ignore */
+        }
+        if (!post) {
+          setPost(saved)
+          skipLoadFor.current = saved.id
+          navigate(`/app/write/${saved.id}`, { replace: true })
+        } else setPost((prev) => (prev ? { ...prev, status: saved.status, permalink: saved.permalink } : saved))
+      })
+      .catch((e) => {
+        setAutoErr(e instanceof ApiError ? e.message : 'স্বয়ংক্রিয় সংরক্ষণ হয়নি — নেট দেখুন। লেখা এই ডিভাইসে রাখা আছে।')
+        setAutoAt({ ts: Date.now(), where: 'local' })
+      })
+      .finally(() => {
+        autosaving.current = false
+      })
+  }
+  useEffect(() => {
+    const t = window.setInterval(() => autoRef.current(), AUTOSAVE_MS)
+    const away = () => document.visibilityState === 'hidden' && autoRef.current()
+    document.addEventListener('visibilitychange', away)
+    return () => {
+      window.clearInterval(t)
+      document.removeEventListener('visibilitychange', away)
+    }
+  }, [])
+
   // "নিউজ টাইটেল অথবা বডি যে কোন একটি ফাকা থাকা অবস্থায় প্রোমপ্ট তৈরি হবে
   // না" — same validation rule as the correspondent app's summary-prompt
   // button, applied here to whichever staff template was picked.
@@ -314,9 +436,20 @@ export default function PostEditor() {
         }
       } else {
         saved = await AdminPostsApi.create({ ...fields(), status })
+        skipLoadFor.current = saved.id
         navigate(`/app/write/${saved.id}`, { replace: true })
       }
       setPost(saved)
+      savedSnap.current = snapOf(saved.title, content, aiSummary)
+      setAutoAt({ ts: Date.now(), where: 'server' })
+      setRestore(null)
+      try {
+        localStorage.removeItem(backupKey(saved.id))
+        localStorage.removeItem(backupKey(null))
+      } catch {
+        /* ignore */
+      }
+      if (!featuredAlt.trim() && saved.featured_image_alt) setFeaturedAlt(saved.featured_image_alt)
       if (categoryId) rememberCategory(RECENT_CATEGORIES_KEY, categoryId)
       syncPublishInfo(saved)
       if (saved.tags) syncEditorial(saved)
@@ -327,11 +460,52 @@ export default function PostEditor() {
             ? 'প্রকাশিত হয়েছে।'
             : 'ড্রাফট সংরক্ষিত হয়েছে।',
       )
+      // r63 — the news's own 1200×630 share picture, once it is live (or scheduled).
+      if (status === 'publish' && shareNeedsUpdate(saved.id, !!saved.share_image, shareInput(saved))) void buildShare(saved, true)
+      return true
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'সংরক্ষণ করা যায়নি।')
     } finally {
       setSaving(false)
     }
+    return false
+  }
+
+  function shareInput(p?: AdminPost | null) {
+    return {
+      title: title.trim() || p?.title || '',
+      category: categoryName,
+      image: featuredImage ? p?.featured_image_full || featuredImage : null,
+    }
+  }
+
+  async function buildShare(p: AdminPost, quiet = false) {
+    setShareBusy(true)
+    try {
+      const url = await makeShareImage(p.id, shareInput(p))
+      setPost((prev) => (prev && prev.id === p.id ? { ...prev, share_image: url ? { id: prev.share_image?.id ?? 0, url } : prev.share_image } : prev))
+      if (!quiet) setNotice('শেয়ার ছবি নতুন করে তৈরি হয়েছে।')
+    } catch (e) {
+      setError(`শেয়ার ছবি তৈরি হয়নি: ${e instanceof Error ? e.message : 'অজানা সমস্যা'}`)
+    } finally {
+      setShareBusy(false)
+    }
+  }
+
+  // Publish = confirm first (r63). Empty slots block; the SEO list only warns.
+  function askPublish() {
+    setError('')
+    if (!title.trim()) {
+      setError('শিরোনাম দিন।')
+      return
+    }
+    setConfirmOpen(true)
+  }
+
+  function insertRelated(items: { id: number; t: string; u: string; img: string; c: string }[]) {
+    const data = { ...nbDefaults('related'), items: items.map((i) => ({ t: i.t, u: i.u, img: i.img, c: i.c })) }
+    editorApi.current?.appendBlock('related', data)
+    setNotice('সম্পর্কিত খবর লেখার শেষে বসানো হয়েছে।')
   }
 
   // Saves just the date/author (without touching status or content).
@@ -427,6 +601,18 @@ export default function PostEditor() {
     }
   }
 
+  const siteHost = (() => {
+    try {
+      return post?.permalink ? new URL(post.permalink).host : 'meeha.news'
+    } catch {
+      return 'meeha.news'
+    }
+  })()
+  const checks = seoChecks({ title, seoTitle, seoDescription, content, featuredImage, featuredAlt, categoryId, tags, siteHost })
+  const holes = confirmOpen ? findPlaceholders(content, title) : []
+  const share = useShareDraft(shareInput(post), confirmOpen && shareNeedsUpdate(post?.id ?? 0, !!post?.share_image, shareInput(post)), post?.share_image?.url ?? null)
+  const hasRelatedBlock = /class="m-nb m-nb-related/.test(content)
+
   if (loading) return <Spinner className="mt-10" />
 
   return (
@@ -455,6 +641,47 @@ export default function PostEditor() {
 
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success">{notice}</Banner>}
+      {restore && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900 mb-4 flex flex-wrap items-center gap-2" data-testid="autosave-restore">
+          <span className="flex-1 min-w-[12rem]">এই ডিভাইসে {timeBn(restore.ts)}-এর একটি না-সংরক্ষিত লেখা পাওয়া গেছে।</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              setTitle(restore.title)
+              setContent(restore.content)
+              setAiSummary(restore.ai_summary)
+              setRestore(null)
+            }}
+          >
+            ফিরিয়ে আনুন
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              try {
+                localStorage.removeItem(backupKey(post?.id ?? null))
+              } catch {
+                /* ignore */
+              }
+              setRestore(null)
+            }}
+          >
+            বাদ দিন
+          </Button>
+        </div>
+      )}
+      {post?.reader && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-3 mb-4 text-[13px]" data-testid="reader-contact">
+          <p className="font-semibold text-amber-900">পাঠকের পাঠানো লেখা · যোগাযোগ শুধু যাচাইয়ের জন্য, প্রকাশ হবে না</p>
+          <p className="mt-1 text-neutral-800 flex flex-wrap gap-x-4 gap-y-1">
+            <span>{post.reader.name || '—'}</span>
+            {post.reader.phone && <a className="text-blue-700 underline" href={`tel:${post.reader.phone.replace(/[^\d+]/g, '')}`}>{post.reader.phone}</a>}
+            {post.reader.email && <a className="text-blue-700 underline break-all" href={`mailto:${post.reader.email}`}>{post.reader.email}</a>}
+          </p>
+        </div>
+      )}
 
       {/* Round 26: editorial placement runs across the page, right under the header. */}
       <div className="mb-5">
@@ -540,8 +767,11 @@ export default function PostEditor() {
             <span className="block text-[12.5px] font-medium text-neutral-600 mb-1.5">
               বিস্তারিত <span className="text-brand-600">*</span>
             </span>
-            <RichEditor content={content} onChange={setContent} />
+            <RichEditor content={content} onChange={setContent} postId={post?.id} apiRef={editorApi} />
           </div>
+
+          {/* r63: 3 related news from the same tags / category, one tap to the end of the text. */}
+          <RelatedSuggest postId={post?.id} tags={tags} categoryId={categoryId} hasBlock={hasRelatedBlock} onInsert={insertRelated} />
 
           {/* r26.6: দেশচিত্র counts sit right under the body, like categories; the district comes from এলাকা. */}
           <div className="mt-4">
@@ -637,9 +867,22 @@ export default function PostEditor() {
                     value={featuredAlt}
                     onChange={(e) => setFeaturedAlt(e.target.value)}
                     onBlur={saveFeaturedMeta}
-                    placeholder="ছবিতে কী দেখা যাচ্ছে"
+                    placeholder={title.trim() ? `খালি থাকলে বসবে: ${(featuredCaption || title).slice(0, 60)}` : 'ছবিতে কী দেখা যাচ্ছে'}
                   />
                 </Field>
+                {!featuredAlt.trim() && (featuredCaption.trim() || title.trim()) && (
+                  <button
+                    type="button"
+                    className="-mt-2 mb-3 text-[12px] font-medium text-blue-700 underline"
+                    onClick={() => {
+                      const v = (featuredCaption.trim() || title.trim()).slice(0, 180)
+                      setFeaturedAlt(v)
+                      if (featuredImageId) MediaApi.updateMeta(featuredImageId, { alt: v, caption: featuredCaption }).catch(() => {})
+                    }}
+                  >
+                    {featuredCaption.trim() ? 'ক্যাপশন থেকে অল্ট বসান' : 'শিরোনাম থেকে অল্ট বসান'}
+                  </button>
+                )}
                 <Field label="ইমেজ ক্যাপশন">
                   <input
                     className={inputClass}
@@ -707,12 +950,41 @@ export default function PostEditor() {
               </a>
             )}
             <div className="flex flex-col gap-2">
-              <Button onClick={() => save('publish')} disabled={saving}>
+              <Button variant="publish" onClick={askPublish} disabled={saving} data-testid="publish-btn" className="min-h-[46px]">
                 {saving ? 'হচ্ছে…' : post?.status === 'publish' || post?.status === 'future' ? 'আপডেট প্রকাশ করুন' : 'প্রকাশ করুন'}
               </Button>
-              <Button variant="secondary" onClick={() => save('draft')} disabled={saving}>
+              <Button variant="draft" onClick={() => save('draft')} disabled={saving} data-testid="draft-btn" className="min-h-[44px]">
                 ড্রাফট সংরক্ষণ করুন
               </Button>
+              <Button variant="secondary" onClick={() => setPhoneOpen(true)} data-testid="mobile-preview-btn">
+                📱 মোবাইল প্রিভিউ
+              </Button>
+              <p className="text-[11.5px] text-neutral-500 text-center" data-testid="autosave-line" aria-live="polite">
+                {autoAt
+                  ? `শেষ সংরক্ষণ: ${timeBn(autoAt.ts)}${autoAt.where === 'local' ? ' (শুধু এই ডিভাইসে)' : ''}`
+                  : post
+                    ? post.status === 'draft'
+                      ? 'স্বয়ংক্রিয় সংরক্ষণ চালু — দেড় মিনিট পরপর'
+                      : 'প্রকাশিত খবর নিজে থেকে সার্ভারে সংরক্ষণ হয় না, এই ডিভাইসে রাখা হয়'
+                    : 'শিরোনাম লিখলে দেড় মিনিট পরপর ড্রাফট নিজে থেকে সংরক্ষণ হবে'}
+              </p>
+              {autoErr && <p className="text-[11.5px] text-amber-800 text-center">{autoErr}</p>}
+              <div className="border-t border-neutral-100 pt-3 mt-1">
+                <SeoChecklist checks={checks} />
+              </div>
+              {post && featuredImage && (post.status === 'publish' || post.status === 'future') && (
+                <div className="flex items-center gap-2 border-t border-neutral-100 pt-3">
+                  {post.share_image?.url ? (
+                    <img src={post.share_image.url} alt="" className="w-20 h-[42px] rounded object-cover ring-1 ring-neutral-200" />
+                  ) : (
+                    <span className="w-20 h-[42px] rounded bg-neutral-100 text-[10.5px] text-neutral-400 flex items-center justify-center">নেই</span>
+                  )}
+                  <span className="flex-1 min-w-0 text-[12px] text-neutral-600">শেয়ার ছবি (১২০০×৬৩০)</span>
+                  <Button size="sm" variant="secondary" onClick={() => buildShare(post)} disabled={shareBusy} data-testid="share-rebuild">
+                    {shareBusy ? 'তৈরি হচ্ছে…' : post.share_image ? 'নতুন করে বানান' : 'বানান'}
+                  </Button>
+                </div>
+              )}
               {post && (
                 <button
                   type="button"
@@ -798,6 +1070,44 @@ export default function PostEditor() {
 
         </div>
       </div>
+
+      {confirmOpen && (
+        <PublishConfirm
+          isUpdate={post?.status === 'publish' || post?.status === 'future'}
+          title={title}
+          category={categoryName}
+          tags={tags}
+          scheduledFor={dateInput && new Date(dateInput).getTime() > Date.now() ? new Date(dateInput).toLocaleString('bn-BD', { dateStyle: 'medium', timeStyle: 'short' }) : undefined}
+          checks={checks}
+          placeholders={holes}
+          seoTitle={seoTitle}
+          seoDescription={seoDescription}
+          onSeoTitle={setSeoTitle}
+          onSeoDescription={setSeoDescription}
+          draftTitle={draftSeoTitle(title)}
+          draftDesc={draftMeta(aiSummary, content)}
+          url={post?.permalink || `https://${siteHost}/${slug || ''}`}
+          host={siteHost}
+          share={share}
+          busy={saving}
+          onClose={() => setConfirmOpen(false)}
+          onConfirm={async () => {
+            const ok = await save('publish')
+            if (ok) setConfirmOpen(false)
+          }}
+        />
+      )}
+
+      {phoneOpen && (
+        <MobilePreview
+          title={title}
+          topic={topic || categoryName}
+          image={featuredImage}
+          imageAlt={featuredAlt || title}
+          html={content}
+          onClose={() => setPhoneOpen(false)}
+        />
+      )}
 
       {deleteOpen && post && (
         <DeleteConfirmModal kind="post" title={post.title} onConfirm={deletePost} onClose={() => setDeleteOpen(false)} />

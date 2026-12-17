@@ -21,6 +21,9 @@ export type NbKind =
   | 'compare'
   | 'steps'
   | 'beforeafter'
+  | 'related'
+  | 'update'
+  | 'deadline'
 
 // Block data is plain JSON saved in the post (data-mb); each form knows its own fields.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,6 +35,9 @@ interface MeehaNBApi {
   read: (el: Element) => NbData | null
   num: (s: unknown) => number
   fmt: (n: number) => string
+  /** r63: epoch ms of a typed Bangladesh time ("2026-12-31" = end of that day) */
+  bdMs?: (v: string) => number
+  bdWhen?: (v: string) => string
   kinds: string[]
 }
 
@@ -59,6 +65,9 @@ export const NB_KINDS: { kind: NbKind; label: string; icon: string; hint: string
   { kind: 'compare', label: 'তুলনা', icon: '⚖', hint: 'দুই পাশ: আগে/এখন, পক্ষ/বিপক্ষ' },
   { kind: 'steps', label: 'ধাপে ধাপে', icon: '➜', hint: 'কীভাবে করবেন — নম্বর দেওয়া ধাপ' },
   { kind: 'beforeafter', label: 'আগে ও পরে ছবি', icon: '↔', hint: 'দুটি ছবি, মাঝের দাগ টেনে তুলনা' },
+  { kind: 'related', label: 'সম্পর্কিত খবর', icon: '🔗', hint: 'মিহার অন্য খবরের কার্ড — শিরোনাম লিখে খুঁজে বাছুন' },
+  { kind: 'update', label: 'হালনাগাদ / সংশোধনী', icon: '↻', hint: 'সময়সহ নোট; সংরক্ষণ করলে খবরের হালনাগাদের সময়ও বদলায়' },
+  { kind: 'deadline', label: 'গুরুত্বপূর্ণ তারিখ / শেষ সময়', icon: '⏰', hint: 'ভর্তি, নিয়োগ, আবেদন: শেষ তারিখ, ফি ও লিংক এক জায়গায়' },
 ]
 
 export const nbLabel = (k: string) => NB_KINDS.find((x) => x.kind === k)?.label ?? 'নিউজ ব্লক'
@@ -93,7 +102,19 @@ export function nbDefaults(kind: NbKind): NbData {
       return { title: '', items: [{ t: '', x: '' }, { t: '', x: '' }, { t: '', x: '' }] }
     case 'beforeafter':
       return { title: '', before: { src: '', label: 'আগে' }, after: { src: '', label: 'পরে' }, caption: '' }
+    case 'related':
+      return { label: 'সম্পর্কিত খবর', title: '', items: [] }
+    case 'update':
+      return { type: 'update', at: nowBd(), text: '' }
+    case 'deadline':
+      return { label: 'গুরুত্বপূর্ণ তারিখ', title: '', last: '', items: [{ l: 'আবেদন শুরু', d: '' }, { l: 'প্রবেশপত্র', d: '' }], fee: '', link: '', linkLabel: 'আবেদনের লিংক', note: '' }
   }
+}
+
+/** Now in Bangladesh time as "YYYY-MM-DDTHH:MM" (what a datetime-local field holds). */
+export function nowBd(): string {
+  const d = new Date(Date.now() + 6 * 3600 * 1000)
+  return d.toISOString().slice(0, 16)
 }
 
 /** Removes empty rows before saving, so a half-filled form never shows blank lines on the site. */
@@ -107,6 +128,8 @@ export function nbClean(kind: NbKind, d: NbData): NbData {
   if (kind === 'source') o.items = (o.items || []).filter((r: NbData) => t(r.n))
   if (kind === 'keypoints') o.items = (o.items || []).filter((x: unknown) => t(x))
   if (kind === 'steps') o.items = (o.items || []).filter((r: NbData) => t(r.t) || t(r.x))
+  if (kind === 'related') o.items = (o.items || []).filter((r: NbData) => t(r.t) && t(r.u))
+  if (kind === 'deadline') o.items = (o.items || []).filter((r: NbData) => t(r.l) && t(r.d))
   if (kind === 'compare') {
     o.a.items = (o.a?.items || []).filter((x: unknown) => t(x))
     o.b.items = (o.b?.items || []).filter((x: unknown) => t(x))
@@ -143,6 +166,12 @@ export function nbProblem(kind: NbKind, d: NbData): string {
       return c.items.length ? '' : 'অন্তত একটি ধাপ লিখুন।'
     case 'beforeafter':
       return t(c.before?.src) && t(c.after?.src) ? '' : 'আগের ও পরের — দুটি ছবিই দিন।'
+    case 'related':
+      return c.items.length ? '' : 'অন্তত একটি খবর বেছে নিন।'
+    case 'update':
+      return t(c.text) ? '' : 'কী হালনাগাদ বা সংশোধন হলো, লিখুন।'
+    case 'deadline':
+      return /^\d{4}-\d{2}-\d{2}/.test(t(c.last)) ? '' : 'শেষ তারিখ দিন।'
   }
 }
 

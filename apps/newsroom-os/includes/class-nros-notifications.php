@@ -494,6 +494,9 @@ class NROS_Notifications {
 		if ( class_exists( 'NROS_Tips' ) ) {
 			$counts['tips'] = NROS_Tips::badge(); // r46 — unread tips
 		}
+		if ( class_exists( 'NROS_Reader_Drafts' ) ) {
+			$counts['reader_drafts'] = NROS_Reader_Drafts::badge(); // r63 — reader pieces not opened yet
+		}
 		if ( class_exists( 'NROS_Interviews' ) ) {
 			$counts['interviews'] = NROS_Interviews::badge(); // r56 — interviews handed in / ended, not opened yet
 		}

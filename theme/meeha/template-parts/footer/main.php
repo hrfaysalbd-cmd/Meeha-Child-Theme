@@ -36,10 +36,27 @@ $meeha_gnews  = (string) meeha_opt( 'seo', 'google_news_url', '' );
 				if ( '' === $meeha_v ) {
 					continue;
 				}
-				if ( 'phone' === $meeha_k ) {
-					$meeha_v = '<a href="tel:' . esc_attr( preg_replace( '/[^0-9+]/', '', meeha_en_digits( $meeha_v ) ) ) . '">' . esc_html( meeha_bn_digits( $meeha_v ) ) . '</a>';
-				} elseif ( 'email' === $meeha_k ) {
-					$meeha_v = '<a href="mailto:' . esc_attr( antispambot( $meeha_v ) ) . '">' . esc_html( antispambot( $meeha_v ) ) . '</a>';
+				if ( 'phone' === $meeha_k || 'email' === $meeha_k ) {
+					// r63: several numbers / addresses, each its own link (comma, semicolon, slash or new line between).
+					$meeha_links = array();
+					foreach ( preg_split( '~\s*[,;/\n|]+\s*~u', $meeha_v ) as $meeha_one ) {
+						$meeha_one = trim( $meeha_one );
+						if ( '' === $meeha_one ) {
+							continue;
+						}
+						if ( 'phone' === $meeha_k ) {
+							$meeha_tel = preg_replace( '/[^0-9+]/', '', meeha_en_digits( $meeha_one ) );
+							if ( '' !== $meeha_tel ) {
+								$meeha_links[] = '<a href="tel:' . esc_attr( $meeha_tel ) . '">' . esc_html( meeha_bn_digits( $meeha_one ) ) . '</a>';
+							}
+						} elseif ( is_email( $meeha_one ) ) {
+							$meeha_links[] = '<a href="mailto:' . esc_attr( antispambot( $meeha_one ) ) . '">' . esc_html( antispambot( $meeha_one ) ) . '</a>';
+						}
+					}
+					$meeha_v = implode( '<span class="m-footer__sep" aria-hidden="true">, </span>', $meeha_links );
+					if ( '' === $meeha_v ) {
+						continue;
+					}
 				} else {
 					$meeha_v = esc_html( $meeha_v );
 				}

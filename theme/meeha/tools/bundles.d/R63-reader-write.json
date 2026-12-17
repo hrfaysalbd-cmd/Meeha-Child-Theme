@@ -1,0 +1,7 @@
+{
+	"_comment": "r63 পাঠকের লেখা পাঠান (inc/reader-write): [meeha_reader_write] on /write/, replaces the Forminator form.",
+	"readerwrite": {
+		"css": [ "assets/css/reader-write.css" ],
+		"js": [ "assets/js/reader-write.js" ]
+	}
+}

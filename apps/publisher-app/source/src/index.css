@@ -254,9 +254,23 @@ input[type=number]::-webkit-outer-spin-button {
 
 /* r61 নিউজ ব্লক in the editor */
 .prose-editor .nb-node { position: relative; }
-.prose-editor .nb-node__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 6px; font-size: 11.5px; color: #64748b; cursor: grab; }
+.prose-editor .nb-node__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 6px; font-size: .75em; color: #64748b; cursor: grab; }
 .prose-editor .nb-node__bar button { padding: 4px 10px; min-height: 32px; border-radius: 8px; background: #EEF4FB; color: #025AB2; font-weight: 600; }
 .prose-editor .nb-node .m-nb { margin-block: 0 !important; }
 .prose-editor .m-nb p, .nb-preview .m-nb p { margin: 0; }
 .prose-editor .m-nb a { color: inherit; text-decoration: none; }
 .prose-editor .m-nb-src__list a { color: #025AB2; text-decoration: underline; }
+
+/* r63 — phone-size preview of a news (components/publish/PublishTools.tsx MobilePreview) */
+.mobile-preview-body p { margin: 0 0 1em; }
+.mobile-preview-body h2 { font-size: 1.25em; font-weight: 700; margin: 1.2em 0 .5em; line-height: 1.4; }
+.mobile-preview-body h3 { font-size: 1.1em; font-weight: 700; margin: 1em 0 .4em; }
+.mobile-preview-body img { max-width: 100%; height: auto; border-radius: 6px; }
+.mobile-preview-body a { color: #025AB2; text-decoration: underline; }
+.mobile-preview-body ul, .mobile-preview-body ol { padding-left: 1.3em; margin: 0 0 1em; }
+.mobile-preview-body ul { list-style: disc; } .mobile-preview-body ol { list-style: decimal; }
+.mobile-preview-body blockquote { border-left: 4px solid #b91c1c; padding-left: .8em; margin: 1em 0; color: #333; }
+.mobile-preview-body table { width: 100%; border-collapse: collapse; font-size: .85em; display: block; overflow-x: auto; }
+.mobile-preview-body td, .mobile-preview-body th { border: 1px solid #ddd; padding: 6px; }
+.mobile-preview-body .m-nb p { margin: 0; }
+.mobile-preview-body .m-nb a { text-decoration: none; color: inherit; }
