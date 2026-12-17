@@ -21,6 +21,8 @@ if ( ! function_exists( 'meeha_reader_ensure_page' ) ) {
 	require_once MEEHA_DIR . '/inc/saved/bootstrap.php';
 }
 
+require_once __DIR__ . '/archive.php'; // r64 সাক্ষাৎকার পাতা (/interviews/ + /interviews/{id}/)
+
 /** The /interview/ page, made once (never overwritten). */
 function meeha_interview_page_ensure() {
 	if ( function_exists( 'meeha_reader_ensure_page' ) ) {
@@ -90,6 +92,8 @@ function meeha_iv_icon( $name ) {
 		'a'      => '<path d="M7 7h4v4H8c0 2 1 3 3 3v2c-3 0-4-2-4-5zM14 7h4v4h-3c0 2 1 3 3 3v2c-3 0-4-2-4-5z"/>',
 		'camera' => '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
 		'check'  => '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+		'play'   => '<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>',
+		'star'   => '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.9z" fill="currentColor"/>',
 	);
 	return '<svg class="m-iv__ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' . ( $p[ $name ] ?? '' ) . '</svg>';
 }
@@ -154,7 +158,7 @@ add_shortcode( 'meeha_interview', 'meeha_interview_render' );
  * @return string
  */
 function meeha_interview_render( $atts ) {
-	$atts = shortcode_atts( array( 'id' => 0 ), (array) $atts, 'meeha_interview' );
+	$atts = shortcode_atts( array( 'id' => 0, 'full' => '', 'show' => '', 'head' => '1' ), (array) $atts, 'meeha_interview' );
 	$id   = (int) preg_replace( '/\D/', '', strtr( (string) $atts['id'], array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) ) );
 	if ( ! $id || ! class_exists( 'NROS_Interviews' ) ) {
 		return '';
@@ -169,10 +173,31 @@ function meeha_interview_render( $atts ) {
 	$guest = $d['guest'];
 	$gph   = ! empty( $guest['photo']['url'] ) ? $guest['photo']['url'] : '';
 	$live  = 'live' === $d['kind'];
+	/*
+	 * r64: inside a news only the first questions and answers show, with "পুরো সাক্ষাৎকার পড়ুন" to the
+	 * interview's own page (/interviews/{id}/). full="1" keeps the whole interview in the news; show="3"
+	 * sets how many questions show (default 2, filter meeha_iv_teaser_questions).
+	 */
+	$full  = in_array( strtolower( (string) $atts['full'] ), array( '1', 'yes', 'true' ), true ) || ! function_exists( 'meeha_iv_url' ) || is_feed();
+	$show  = '' !== (string) $atts['show'] ? max( 1, (int) $atts['show'] ) : (int) apply_filters( 'meeha_iv_teaser_questions', 2 );
 	$items = '';
+	$shown = 0;
+	$left  = 0;
+	$q_n   = 0;
 	foreach ( $d['items'] as $it ) {
+		$is_q = 'host' === $it['role'] && 'photos' !== $it['kind'];
+		if ( $is_q ) {
+			++$q_n;
+		}
+		if ( ! $full && ( $q_n > $show || ( 'photos' === $it['kind'] && $q_n >= $show && $shown ) ) ) {
+			$left += $is_q ? 1 : 0;
+			continue;
+		}
+		++$shown;
 		$items .= meeha_iv_item_html( $it, $d );
 	}
+	$teaser = ! $full && ( $left > 0 || $shown < count( $d['items'] ) || $d['live'] );
+	$page   = function_exists( 'meeha_iv_url' ) ? meeha_iv_url( $d['id'] ) : '';
 	$cfg = array(
 		'id'    => (int) $d['id'],
 		'src'   => rest_url( NROS_API_NS . '/iv/view/' . (int) $d['id'] ),
@@ -187,7 +212,8 @@ function meeha_interview_render( $atts ) {
 	);
 	ob_start();
 	?>
-	<section class="m-iv m-iv--<?php echo esc_attr( $d['kind'] ); ?><?php echo $d['live'] ? ' is-live' : ''; ?>" data-iv="<?php echo esc_attr( wp_json_encode( $cfg, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ); ?>" aria-label="<?php echo esc_attr( 'সাক্ষাৎকার: ' . $guest['name'] ); ?>">
+	<section class="m-iv m-iv--<?php echo esc_attr( $d['kind'] ); ?><?php echo $d['live'] && ! $teaser ? ' is-live' : ''; ?><?php echo $teaser ? ' m-iv--teaser' : ''; ?><?php echo '0' === (string) $atts['head'] ? ' m-iv--bare' : ''; ?>" data-iv="<?php echo esc_attr( wp_json_encode( $cfg, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ); ?>" aria-label="<?php echo esc_attr( 'সাক্ষাৎকার: ' . $guest['name'] ); ?>">
+		<?php if ( '0' !== (string) $atts['head'] ) : ?>
 		<header class="m-iv__head">
 			<div class="m-iv__faces">
 				<?php echo meeha_iv_face( $gph, $guest['name'], 'm-iv__face--guest' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
@@ -195,19 +221,37 @@ function meeha_interview_render( $atts ) {
 			</div>
 			<div class="m-iv__meta">
 				<p class="m-iv__tags">
-					<span class="m-iv__badge"><?php echo meeha_iv_icon( $live ? 'mic' : 'chat' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo $live ? 'লাইভ সাক্ষাৎকার' : 'অনলাইন সাক্ষাৎকার'; ?></span>
+					<span class="m-iv__badge"><?php echo meeha_iv_icon( $live ? 'mic' : 'chat' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?><?php echo $live ? 'লাইভ সাক্ষাৎকার' : 'প্রশ্নোত্তর সাক্ষাৎকার'; ?></span>
 					<span class="m-iv__onair"<?php echo $d['live'] ? '' : ' hidden'; ?>><i></i>লাইভ চলছে</span>
 				</p>
 				<p class="m-iv__guest"><strong><?php echo esc_html( $guest['name'] ); ?></strong><?php echo $guest['role'] ? '<span>' . esc_html( $guest['role'] ) . '</span>' : ''; ?></p>
 				<p class="m-iv__by">সাক্ষাৎকার নিয়েছেন <strong><?php echo esc_html( $host['name'] ); ?></strong><?php echo $host['role'] ? ', ' . esc_html( $host['role'] ) : ''; ?><?php echo $d['date_bn'] ? ' · <time datetime="' . esc_attr( $d['date'] ) . '">' . esc_html( $d['date_bn'] ) . '</time>' : ''; ?></p>
 			</div>
 		</header>
+		<?php endif; ?>
 		<?php if ( '' !== trim( $d['intro'] ) ) : ?>
 			<p class="m-iv__intro"><?php echo esc_html( $d['intro'] ); ?></p>
 		<?php endif; ?>
 		<ol class="m-iv__thread" aria-live="<?php echo $d['live'] ? 'polite' : 'off'; ?>">
 			<?php echo $items; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</ol>
+		<?php if ( $teaser ) : ?>
+			<div class="m-iv__more">
+				<a class="m-iv__more-btn" href="<?php echo esc_url( $page ); ?>"><?php echo $d['live'] ? 'লাইভ সাক্ষাৎকারটি সরাসরি দেখুন' : 'পুরো সাক্ষাৎকার পড়ুন'; ?> <span aria-hidden="true">→</span></a>
+				<p class="m-iv__more-note">
+					<?php
+					if ( $left ) {
+						echo esc_html( 'আরও ' . meeha_bn_digits( $left ) . 'টি প্রশ্ন ও উত্তর সাক্ষাৎকারের পাতায়' );
+					} elseif ( $d['live'] ) {
+						echo 'নতুন প্রশ্ন ও উত্তর সাক্ষাৎকারের পাতায় নিজে থেকে যোগ হচ্ছে';
+					} else {
+						echo 'ছবিসহ পুরো সাক্ষাৎকার আলাদা পাতায়';
+					}
+					?>
+					· <a href="<?php echo esc_url( meeha_iv_hub_url() ); ?>">সব সাক্ষাৎকার</a>
+				</p>
+			</div>
+		<?php else : ?>
 		<p class="m-iv__typing" hidden><span class="m-iv__dots"><i></i><i></i><i></i></span><span class="m-iv__typing-text"></span></p>
 		<footer class="m-iv__foot">
 			<?php if ( $d['live'] ) : ?>
@@ -217,7 +261,11 @@ function meeha_interview_render( $atts ) {
 			<?php else : ?>
 				<span><?php echo meeha_iv_icon( 'check' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>সাক্ষাৎকারটি মিহা নিউজের অনলাইন সাক্ষাৎকার ফর্মে নেওয়া।</span>
 			<?php endif; ?>
+			<?php if ( function_exists( 'meeha_iv_hub_url' ) && ( ! function_exists( 'meeha_iv_current' ) || ! meeha_iv_current() ) ) : ?>
+				<a class="m-iv__foot-all" href="<?php echo esc_url( meeha_iv_hub_url() ); ?>">সব সাক্ষাৎকার →</a>
+			<?php endif; ?>
 		</footer>
+		<?php endif; ?>
 	</section>
 	<?php
 	return trim( ob_get_clean() );
