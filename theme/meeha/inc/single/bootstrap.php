@@ -8,7 +8,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-foreach ( array( 'settings', 'content', 'template-tags', 'assets', 'comments' ) as $meeha_single_file ) {
+foreach ( array( 'settings', 'content', 'template-tags', 'google-buttons', 'assets', 'comments' ) as $meeha_single_file ) {
 	require_once __DIR__ . '/' . $meeha_single_file . '.php';
 }
 unset( $meeha_single_file );

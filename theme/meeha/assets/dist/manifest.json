@@ -1,5 +1,5 @@
 {
-    "generated": "2026-12-17T06:08:18+00:00",
+    "generated": "2026-12-23T03:45:59+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -228,8 +228,8 @@
             ],
             "deps": [],
             "css_file": "single.min.css",
-            "css_ver": "2bdf56c37b",
-            "css_bytes": 19911,
+            "css_ver": "e9bb53c913",
+            "css_bytes": 20977,
             "js_file": "single.min.js",
             "js_ver": "fe08a29729",
             "js_bytes": 13062
@@ -644,8 +644,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/single.css"
             ],
-            "bytes": 71305,
-            "gzip": 14686
+            "bytes": 72371,
+            "gzip": 14893
         },
         "literature": {
             "file": "critical-literature.min.css",
