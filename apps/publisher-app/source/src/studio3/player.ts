@@ -297,7 +297,7 @@ export class Player {
     this.rest = ''
     this.time = Math.max(0, Math.min(t, projectEnd(this.p)))
     this.timers.forEach((f) => f(this.time))
-    if (this.playing) this.restart()
+    if (this.playing || this.starting) this.restart()
     this.draw()
   }
 

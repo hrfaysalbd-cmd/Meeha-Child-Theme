@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react'
 import { drawTransition } from '../../lib/videoEdit/overlays'
 import type { TransitionId } from '../../lib/videoEdit/config'
 import { boxOf, drawFrame, type Kit, type Pictures } from '../compose'
-import { canvasOf, newProject, type CanvasId } from '../model'
+import { canvasOf, newClip, newProject, type CanvasId } from '../model'
 import type { Thing } from './things'
 
 const none: Pictures = { get: () => null, missing: () => false }
@@ -51,18 +51,30 @@ export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: Tr
       p.clips = [{ ...clip, track: p.tracks[0].id, start: 0 }]
       p.bg = '#2B4059'
     }
+    let pics = none
+    if (clip?.type === 'blur') {
+      // there has to be a picture for the cover to hide
+      const back = document.createElement('canvas')
+      back.width = 480
+      back.height = Math.round((480 * H) / W)
+      const b = back.getContext('2d')!
+      b.setTransform(480 / W, 0, 0, 480 / W, 0, 0)
+      view(b, W, H, false)
+      pics = { missing: () => false, get: () => ({ src: back, w: back.width, h: back.height }) }
+      p.clips = [{ ...newClip('image', { media: 'x', motion: 'still', dur: 9 }), track: p.tracks.find((t) => t.magnet)!.id, start: 0 }, ...p.clips]
+    }
     const dur = clip?.dur ?? 1.4
     // small things are shown close up; what fills the screen is shown whole
     let near = { x: 0, y: 0, z: 1 }
     if (clip && ['graphic', 'text', 'shape', 'blur', 'lower'].includes(clip.type) && clip.shape?.kind !== 'gradient') {
-      const b = clip.type === 'lower' ? { x: 0, y: H * 0.72, w: Math.min(W, H * 0.72), h: H * 0.26 } : boxOf(p, p.clips[0])
+      const b = clip.type === 'lower' ? { x: 0, y: H * 0.72, w: Math.min(W, H * 0.72), h: H * 0.26 } : boxOf(p, p.clips[p.clips.length - 1])
       const z = Math.min(4, Math.max(1, Math.min(W / (b.w * 1.12), H / (b.h * 1.2))))
       const mid = (at: number, len: number, room: number) => Math.min(room - room / z, Math.max(0, at + len / 2 - room / z / 2))
       near = { x: mid(b.x, b.w, W), y: mid(b.y, b.h, H), z }
     }
     const paint = (t: number) => {
       g.setTransform(k * near.z, 0, 0, k * near.z, -near.x * k * near.z, -near.y * k * near.z)
-      if (clip) drawFrame(g, p, Math.min(t, dur - 0.04), none, kit)
+      if (clip) drawFrame(g, p, Math.min(t, dur - 0.04), pics, kit)
       else if (trans) {
         const q = Math.min(1, t / 0.9)
         view(g, W, H, q > 0.5)
