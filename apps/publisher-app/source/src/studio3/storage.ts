@@ -258,6 +258,8 @@ export async function deleteProject(root: Dir, folder: string) {
 export interface FoundFile {
   item: MediaItem
   file: File
+  /** Already in this project's media folder (only renamed): nothing to copy. */
+  path?: string
 }
 
 /**
@@ -266,10 +268,11 @@ export interface FoundFile {
  */
 export async function searchLost(root: Dir, project: Dir, lost: MediaItem[]): Promise<FoundFile[]> {
   const left = new Map(lost.map((m) => [m.id, m]))
-  const bySize = new Map<string, File>()
+  const bySize = new Map<string, Omit<FoundFile, 'item'>>()
   const found: FoundFile[] = []
   let seen = 0
-  const walk = async (dir: Dir, depth: number): Promise<void> => {
+  let inside = true
+  const walk = async (dir: Dir, depth: number, here = ''): Promise<void> => {
     const subs: Dir[] = []
     for await (const h of entries(dir)) {
       if (!left.size || seen > 5000) return
@@ -280,21 +283,23 @@ export async function searchLost(root: Dir, project: Dir, lost: MediaItem[]): Pr
       seen++
       const file = await (h as FileSystemFileHandle).getFile().catch(() => null)
       if (!file || !file.size) continue
+      const at = here === 'media' ? { path: `media/${h.name}` } : {}
       for (const m of left.values()) {
         if (m.size !== file.size) continue
         const stored = segs(m.path).pop()
         if (file.name === stored || file.name === m.name) {
-          found.push({ item: m, file })
+          found.push({ item: m, file, ...at })
           left.delete(m.id)
           bySize.delete(m.id)
-        } else if (splitExt(file.name)[1] === splitExt(stored ?? '')[1] && !bySize.has(m.id)) bySize.set(m.id, file)
+        } else if (splitExt(file.name)[1] === splitExt(stored ?? '')[1] && !bySize.has(m.id)) bySize.set(m.id, { file, ...at })
       }
     }
-    if (depth > 0) for (const s of subs) await walk(s, depth - 1)
+    if (depth > 0) for (const s of subs) await walk(s, depth - 1, inside ? s.name : '')
   }
-  await walk(project, 2)
+  await walk(project, 1)
+  inside = false
   if (left.size) await walk(root, 3)
-  for (const [id, file] of bySize) if (left.has(id)) found.push({ item: left.get(id)!, file })
+  for (const [id, f] of bySize) if (left.has(id)) found.push({ item: left.get(id)!, ...f })
   return found
 }
 

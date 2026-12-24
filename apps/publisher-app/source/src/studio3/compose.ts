@@ -271,7 +271,10 @@ export function viewRect(pw: number, ph: number, r: Rect, fit: 'cover' | 'contai
 
 const mix = (a: Rect, b: Rect, k: number): Rect => ({ x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), w: lerp(a.w, b.w, k), h: lerp(a.h, b.h, k) })
 
-/** The picture's rectangle at `k` (0..1 through the clip). */
+/** How far through its movement a clip is at T. */
+export const motionAt = (c: Clip, T: number) => lerp(c.span[0], c.span[1], clamp((T - c.start) / c.dur))
+
+/** The picture's rectangle at `k` (0..1 through the movement). */
 export function pictureRect(c: Clip, pw: number, ph: number, r: Rect, k: number): Rect {
   const same = Math.abs(pw / ph - r.w / r.h) < 0.012
   const fit = same || c.fit === 'cover' ? 'cover' : 'contain'
@@ -376,7 +379,7 @@ function drawMedia(ctx: Ctx, p: Project, c: Clip, T: number, r: Rect, pics: Pict
   }
   path(0)
   ctx.clip()
-  const k = clamp((T - c.start) / c.dur)
+  const k = motionAt(c, T)
   const d = pictureRect(c, pic.w, pic.h, r, k)
   const fills = d.x <= r.x + 0.5 && d.y <= r.y + 0.5 && d.x + d.w >= r.x + r.w - 0.5 && d.y + d.h >= r.y + r.h - 0.5
   ctx.imageSmoothingEnabled = true
@@ -388,7 +391,7 @@ function drawMedia(ctx: Ctx, p: Project, c: Clip, T: number, r: Rect, pics: Pict
     ctx.translate(r.x * 2 + r.w, 0)
     ctx.scale(-1, 1)
   }
-  if (c.motion === 'tiles') {
+  if (c.motion === 'tiles' && c.span[0] === 0) {
     const cols = r.w >= r.h ? 4 : 3
     const rows = r.w >= r.h ? 3 : 4
     const span = Math.min(3, c.dur * 0.5)

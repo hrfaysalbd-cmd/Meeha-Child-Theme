@@ -478,6 +478,11 @@ class NROS_Core {
 			}
 		}
 
+		// 1.43.0 — ভিডিও স্টুডিও (project backups).
+		if ( class_exists( 'NROS_Studio_Projects' ) ) {
+			dbDelta( NROS_Studio_Projects::schema( $charset_collate ) );
+		}
+
 		// 1.17.0 — ভিউ/ইনসাইট (social + website views).
 		if ( class_exists( 'NROS_VI' ) ) {
 			dbDelta( NROS_VI::schema( $charset_collate ) );

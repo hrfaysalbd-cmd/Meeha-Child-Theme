@@ -2006,6 +2006,21 @@ export const VideoKitApi = {
  * stall (no bytes for 60 s) fails it.
  */
 export async function downloadMediaFile(id: number, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal): Promise<Blob> {
+  const chunks: Uint8Array[] = []
+  const type = await streamMediaFile(id, async (c) => void chunks.push(c), onProgress, signal)
+  return new Blob(chunks as BlobPart[], { type })
+}
+
+/**
+ * r66 (ভিডিও স্টুডিও): the same download handed over piece by piece, so a 2 GB video goes to the
+ * disk without ever sitting in memory. Resolves with the file's type; fails if bytes are missing.
+ */
+export async function streamMediaFile(
+  id: number,
+  write: (chunk: Uint8Array) => Promise<void>,
+  onProgress?: (loaded: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<string> {
   const path = `/admin/media/${id}/file`
   const attempt = async (): Promise<Response> => {
     try {
@@ -2026,10 +2041,16 @@ export async function downloadMediaFile(id: number, onProgress?: (loaded: number
     return parseReply<never>(res.status, text, path)
   }
   const total = Number(res.headers.get('Content-Length')) || 0
-  if (!res.body) return res.blob()
+  const type = res.headers.get('Content-Type') || 'application/octet-stream'
+  if (!res.body) {
+    const all = new Uint8Array(await res.arrayBuffer())
+    await write(all)
+    onProgress?.(all.byteLength, all.byteLength)
+    return type
+  }
   const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
   let loaded = 0
+  let writeError: unknown = null
   let stall: ReturnType<typeof setTimeout> | null = null
   const arm = () => {
     if (stall) clearTimeout(stall)
@@ -2040,19 +2061,43 @@ export async function downloadMediaFile(id: number, onProgress?: (loaded: number
     for (;;) {
       const { done, value } = await reader.read()
       if (done) break
-      chunks.push(value)
+      try {
+        await write(value)
+      } catch (err) {
+        // the disk, not the line: say what it was
+        writeError = err
+        throw err
+      }
       loaded += value.byteLength
       onProgress?.(loaded, total)
       arm()
     }
   } catch (err) {
+    if (writeError) {
+      reader.cancel().catch(() => undefined)
+      throw writeError
+    }
     if (signal?.aborted) throw new ApiError('বাতিল করা হয়েছে।', 0, UPLOAD_ABORTED_CODE, 'client', path)
     throw connectionError(err, path)
   } finally {
     if (stall) clearTimeout(stall)
   }
   if (total && loaded < total) throw new ApiError('ফাইল পুরোটা নামানো যায়নি — সংযোগ দেখে আবার চেষ্টা করুন।', 0, 'nros_network', 'network', path)
-  return new Blob(chunks as BlobPart[], { type: res.headers.get('Content-Type') || 'application/octet-stream' })
+  return type
+}
+
+/** r66 — ভিডিও স্টুডিও: backups of projects. Only the recipe (a few KB), never a video. */
+export interface StudioBackup {
+  pid: string
+  name: string
+  updated: string
+  bytes: number
+}
+export const StudioProjectsApi = {
+  list: () => request<{ items: StudioBackup[] }>('/admin/studio/projects'),
+  get: (pid: string) => request<StudioBackup & { data: unknown }>(`/admin/studio/projects/${pid}`),
+  save: (pid: string, name: string, data: unknown) => request<{ ok: true; updated: string }>(`/admin/studio/projects/${pid}`, { method: 'POST', body: { name, data } }),
+  remove: (pid: string) => request<{ ok: true }>(`/admin/studio/projects/${pid}`, { method: 'DELETE' }),
 }
 
 // ---- Round 24: ফটোকার্ড স্টুডিও (theme studio, bridged by newsroom-os 1.8.0) ----

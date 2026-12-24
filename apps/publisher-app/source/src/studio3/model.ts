@@ -184,6 +184,8 @@ export interface Clip {
   from: View
   to: View
   parts: View[]
+  /** Which share of the movement this clip plays: a clip cut in two carries on where it was. */
+  span: [number, number]
 
   // ---- drawn things ----
   text?: TextProps
@@ -199,6 +201,8 @@ export interface Clip {
   sfx?: SfxId
   /** Music: goes down while someone speaks. */
   duck: boolean
+  /** Speech: low hum cut, voice brought forward. */
+  clean: boolean
 }
 
 export interface Project {
@@ -281,7 +285,9 @@ export function newClip(type: ClipType, patch: Partial<Clip> = {}): Clip {
     from: { x: 0.5, y: 0.5, z: 1 },
     to: { x: 0.5, y: 0.5, z: 1.3 },
     parts: [],
+    span: [0, 1],
     duck: true,
+    clean: false,
     ...patch,
   }
 }
@@ -455,9 +461,10 @@ export function splitAt(p: Project, t: number, ids: string[]): { project: Projec
       continue
     }
     const left = snapFrame(at - c.start)
-    const b: Clip = { ...c, id: uid(), start: at, dur: snapFrame(c.dur - left), in: r3(c.in + left * c.speed), animIn: 'none', trans: 'none', fadeIn: 0 }
+    const mid = c.span[0] + (c.span[1] - c.span[0]) * (left / c.dur)
+    const b: Clip = { ...c, id: uid(), start: at, dur: snapFrame(c.dur - left), in: r3(c.in + left * c.speed), animIn: 'none', trans: 'none', fadeIn: 0, span: [mid, c.span[1]] }
     made.push(b.id)
-    clips.push({ ...c, dur: left, animOut: 'none', fadeOut: 0 }, b)
+    clips.push({ ...c, dur: left, animOut: 'none', fadeOut: 0, span: [c.span[0], mid] }, b)
   }
   return { project: { ...p, clips }, made }
 }
@@ -641,7 +648,9 @@ export function normalizeProject(raw: unknown): Project | null {
       from: view(c.from),
       to: view(c.to, 1.3),
       parts: (Array.isArray(c.parts) ? c.parts : []).slice(0, 10).map((v: any) => view(v, 2.2)),
+      span: [num(c.span?.[0], 0, 0, 1), num(c.span?.[1], 1, 0, 1)],
       duck: c.duck !== false,
+      clean: !!c.clean,
     }
     if (c.type === 'text') {
       const t = c.text ?? {}
