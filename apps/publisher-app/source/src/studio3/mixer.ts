@@ -5,7 +5,8 @@
  * Clips' own sound, voices and effects are laid down first; music goes under them and dips
  * while there is sound above it; a limiter keeps the sum from clipping.
  */
-import { SAMPLE_RATE, sfxBuffer, voiceChain } from '../lib/videoEdit/audio'
+import { denoisedReader, musicRemovedReader, SAMPLE_RATE, sfxBuffer, voiceChain } from '../lib/videoEdit/audio'
+import { scheduleBleep } from '../lib/videoEdit/bleep'
 import type { SfxKind } from '../lib/videoEdit/draw'
 import { LoudnessMeter, normalizeGain } from '../lib/videoEdit/loudness'
 import { musicBuffer } from '../lib/videoEdit/music'
@@ -16,6 +17,9 @@ import { clipEnd, mediaOf, projectEnd, type Clip, type Project } from './model'
 
 const MICRO = 0.012
 const PAD = 0.3
+/** What is left of a voice under a bleep. */
+const BLEEP_KEEP = 0.05
+const BLEEP_EDGE = 0.015
 
 export interface MixState {
   env: number
@@ -77,17 +81,51 @@ function envelope(c: Clip, all: Clip[], r0: number): Point[] {
   return pts
 }
 
+/** Every voice goes down while a bad word is covered. */
+function covered(bleeps: Clip[], r0: number): Point[] {
+  const pts: Point[] = [[-1e6, 1]]
+  for (const b of [...bleeps].sort((x, y) => x.start - y.start)) {
+    const a = b.start - r0
+    const e = clipEnd(b) - r0
+    const last = pts[pts.length - 1]
+    // two covers touching: stay down between them
+    if (pts.length > 1 && last[0] >= a - BLEEP_EDGE * 2) {
+      pts.pop()
+      pts.pop()
+    } else pts.push([a - BLEEP_EDGE, 1], [a, BLEEP_KEEP])
+    pts.push([e, BLEEP_KEEP], [e + BLEEP_EDGE, 1])
+  }
+  return pts
+}
+
 export class Mixer {
   private p: Project
   private read: (mediaId: string) => Promise<SoundIn | null>
   private clips: Clip[]
+  private bleeps: Clip[]
+  /** One cleaner per clip: it learns that recording's noise as it goes. */
+  private cleaned = new Map<string, SoundIn>()
   private cues: { t: number; kind: SfxKind; gain: number }[]
 
   constructor(p: Project, read: (mediaId: string) => Promise<SoundIn | null>) {
     this.p = p
     this.read = read
     this.clips = soundClips(p)
+    // a covered word stays covered even when its row is muted
+    this.bleeps = p.clips.filter((c) => c.type === 'bleep')
     this.cues = [...autoCues(p), ...this.clips.filter((c) => c.type === 'sfx' && c.sfx).map((c) => ({ t: c.start, kind: c.sfx as SfxKind, gain: c.vol }))]
+  }
+
+  private reader(c: Clip, base: SoundIn): SoundIn {
+    if (c.denoise === 'off' && c.unmusic === 'off') return base
+    let r = this.cleaned.get(c.id)
+    if (!r) {
+      r = base
+      if (c.unmusic !== 'off') r = musicRemovedReader(r, c.unmusic)
+      if (c.denoise !== 'off') r = denoisedReader(r, c.denoise)
+      this.cleaned.set(c.id, r)
+    }
+    return r
   }
 
   /** Output seconds [t0, t1) as stereo sound. */
@@ -97,17 +135,22 @@ export class Mixer {
     const frames = Math.max(1, Math.round((t1 - t0) * SAMPLE_RATE))
     const span = (frames + lead) / SAMPLE_RATE
     const ctx = new OfflineAudioContext(2, frames + lead, SAMPLE_RATE)
-    let cleaned: AudioNode | null = null
+    const chains: Partial<Record<'clear' | 'strong', AudioNode>> = {}
+    const voices = ctx.createGain()
+    voices.connect(ctx.destination)
+    const over = this.bleeps.filter((b) => b.start < t1 + 1 && clipEnd(b) > r0 - 1)
+    if (over.length) follow(voices.gain, covered(over, r0), span)
     const near = this.clips.filter((c) => c.start < t1 && clipEnd(c) > r0)
 
     await Promise.all(
       near.map(async (c) => {
         if ((c.type !== 'video' && c.type !== 'audio') || !c.media) return
-        const reader = await this.read(c.media)
-        if (!reader) return
+        const base = await this.read(c.media)
+        if (!base) return
+        const reader = this.reader(c, base)
         const g = ctx.createGain()
         follow(g.gain, envelope(c, this.clips, r0), span)
-        g.connect(c.clean ? (cleaned ??= voiceChain(ctx, 'clear', ctx.destination)) : ctx.destination)
+        g.connect(c.clean === 'off' ? voices : (chains[c.clean] ??= voiceChain(ctx, c.clean, voices)))
         const a = Math.max(r0, c.start)
         const b = Math.min(t1, clipEnd(c))
         const from = c.in + (a - c.start) * c.speed
@@ -127,6 +170,10 @@ export class Mixer {
         }
       }),
     )
+    for (const b of over) {
+      const from = Math.max(b.start, r0)
+      if (clipEnd(b) > r0 && b.start < t1) scheduleBleep(ctx, ctx.destination, b.bleep!.sound, from - r0, b.dur, b.vol, from - b.start)
+    }
     for (const q of this.cues) {
       if (q.t >= t1 || q.t + sfxLength(q.kind) + 0.2 <= r0) continue
       const src = ctx.createBufferSource()

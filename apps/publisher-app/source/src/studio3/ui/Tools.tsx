@@ -1,0 +1,353 @@
+/** r67 — "টুল": the jobs that take several steps by hand, each done from one small form. */
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { BLEEP_SOUNDS, type BleepSound } from '../../lib/videoEdit/config'
+import type { AutoCutSensitivity } from '../../lib/videoEdit/autocut'
+import { HOUSE_ADS } from '../../lib/videoEdit/houseads'
+import { adBreak, addBleep, cutTimes, followPeople, freeze, makeHook, replay, silences, type Span } from '../actions'
+import { ALL_TRANS, cutRanges, projectEnd, type TransId } from '../model'
+import { useStudio, type Studio } from '../store'
+import { bn, clock, FilePick, IBtn, Ic, Pick, Range, Seg, TimeIn, Toggle, Txt } from './bits'
+
+export type ToolId = 'cut' | 'hook' | 'bleep' | 'quiet' | 'freeze' | 'replay' | 'ad' | 'follow'
+type Row = [number | null, number | null]
+const spans = (rows: Row[]): Span[] => rows.flatMap(([a, b]) => (a !== null && b !== null && Math.abs(b - a) > 0.05 ? [[Math.min(a, b), Math.max(a, b)] as Span] : []))
+
+export function Tools({ s, open, onDone }: { s: Studio; open: { id: ToolId; n: number } | null; onDone: () => void }) {
+  const [on, setOn] = useState<ToolId>(open?.id ?? 'cut')
+  useEffect(() => {
+    if (open) setOn(open.id)
+  }, [open])
+  useEffect(() => () => s.mark([]), [s])
+  const box = (id: ToolId, name: string, hint: string, body: ReactNode) => (
+    <section className={`tool ${on === id ? 'on' : ''}`} key={id}>
+      <button
+        type="button"
+        className="tool-top"
+        aria-expanded={on === id}
+        data-testid={`tool-${id}`}
+        onClick={() => {
+          s.mark([])
+          setOn(on === id ? ('' as ToolId) : id)
+        }}
+      >
+        <b>{name}</b>
+        <small>{hint}</small>
+        <Ic n="down" s={14} />
+      </button>
+      {on === id && <div className="tool-in">{body}</div>}
+    </section>
+  )
+  return (
+    <>
+      {box('cut', 'সময় লিখে কাটা', 'ভুল অংশ বাদ, বা শুধু ভালো অংশ রাখা', <Cut s={s} />)}
+      {box('hook', 'হুক: সেরা মুহূর্ত সবার আগে', 'শুরুর ৩ থেকে ১০ সেকেন্ডে দর্শক ধরে রাখুন', <Hook s={s} onDone={onDone} />)}
+      {box('bleep', 'গালি বা নাম ঢাকা', 'শব্দের ওপর টিভির মতো বিপ', <Bleep s={s} />)}
+      {box('quiet', 'নীরব অংশ কাটা', 'কথার মাঝের ফাঁক নিজে খুঁজে বাদ দেয়', <Quiet s={s} />)}
+      {box('freeze', 'দৃশ্য থামিয়ে রাখা', 'এক মুহূর্ত ধরে রেখে গোল দাগ বা তীর দিন', <Freeze s={s} onDone={onDone} />)}
+      {box('replay', 'স্লো-মোশন রিপ্লে', 'গোল, ধাক্কা বা দুর্ঘটনার মুহূর্ত আবার, ধীরে', <Replay s={s} />)}
+      {box('ad', 'বিজ্ঞাপন বিরতি', 'লাল দাগের জায়গায় বিজ্ঞাপন, তারপর আবার খবর', <Ad s={s} onDone={onDone} />)}
+      {box('follow', 'মানুষকে অনুসরণ', 'চওড়া ভিডিও লম্বা রিলে, মুখ মাঝখানে রেখে', <Follow s={s} />)}
+    </>
+  )
+}
+
+/** The pairs of times; what is typed is shaded on the timeline at once. */
+function Rows({ s, rows, set, max, more }: { s: Studio; rows: Row[]; set: (r: Row[]) => void; max: number; more: string }) {
+  useEffect(() => {
+    s.mark(spans(rows))
+  }, [s, rows])
+  const put = (i: number, j: 0 | 1, v: number | null) => set(rows.map((r, k) => (k === i ? (j ? [r[0], v] : [v, r[1]]) : r)))
+  return (
+    <>
+      {rows.map((r, i) => (
+        <div className="trow" key={i}>
+          <TimeIn label="শুরু" value={r[0]} onChange={(v) => put(i, 0, v)} s={s} />
+          <TimeIn label="শেষ" value={r[1]} onChange={(v) => put(i, 1, v)} s={s} />
+          <IBtn
+            n="play"
+            s={14}
+            fill
+            label="এই অংশটি দেখুন"
+            disabled={!spans([r]).length}
+            onClick={() => {
+              const [a, b] = spans([r])[0]
+              s.player.seek(a)
+              void s.player.play()
+              const off = s.player.onTime((t) => {
+                if (t >= b || t < a - 0.2) {
+                  off()
+                  if (t >= b) s.player.pause()
+                }
+              })
+            }}
+          />
+          {rows.length > 1 && <IBtn n="x" s={14} label="এই সারি বাদ" onClick={() => set(rows.filter((_, k) => k !== i))} />}
+        </div>
+      ))}
+      {rows.length < max && (
+        <button type="button" className="btn sm" onClick={() => set([...rows, [null, null]])}>
+          <Ic n="plus" s={14} /> {more}
+        </button>
+      )}
+    </>
+  )
+}
+
+function Cut({ s }: { s: Studio }) {
+  const [rows, set] = useState<Row[]>([[null, null]])
+  const go = (keep: boolean) => cutTimes(s, spans(rows), keep) && set([[null, null]])
+  const list = spans(rows)
+  return (
+    <>
+      <p className="hint">সময় লিখুন (যেমন ১:২৫.৫), অথবা লাল দাগ জায়গায় নিয়ে পিনে চাপুন। সব লেয়ার একসাথে কাটে, তাই লেখা ও শব্দ মিলে থাকে।</p>
+      <Rows s={s} rows={rows} set={set} max={20} more="আরও অংশ" />
+      <button type="button" className="btn pri full" disabled={!list.length} onClick={() => go(false)} data-testid="cut-drop">
+        <Ic n="cut" s={16} /> এই অংশ বাদ দিন
+      </button>
+      <button type="button" className="btn full" disabled={!list.length} onClick={() => go(true)} data-testid="cut-keep">
+        শুধু এই অংশ রাখুন
+      </button>
+    </>
+  )
+}
+
+function Hook({ s, onDone }: { s: Studio; onDone: () => void }) {
+  const [rows, set] = useState<Row[]>([[null, null]])
+  const [trans, setTrans] = useState<TransId>('x-white')
+  const [tag, setTag] = useState('একটু পরেই')
+  const [zoom, setZoom] = useState(true)
+  const list = spans(rows)
+  const len = list.reduce((n, [a, b]) => n + b - a, 0)
+  return (
+    <>
+      <p className="hint">১ থেকে ৫টি জোরালো মুহূর্ত দিন। এগুলোর কপি ভিডিওর একদম শুরুতে বসবে, মূল জায়গা থেকে কিছু সরবে না।</p>
+      <Rows s={s} rows={rows} set={set} max={5} more="আরও মুহূর্ত" />
+      {len > 0 && <p className={len > 12 ? 'hint err' : 'hint'}>মোট {bn(len, 1)} সেকেন্ড{len > 12 ? '। ১০ সেকেন্ডের বেশি হলে দর্শক চলে যেতে পারে।' : ''}</p>}
+      <Txt label="কোণার লেখা (খালি রাখা যায়)" value={tag} onChange={setTag} />
+      <Pick label="মুহূর্তগুলোর মাঝে" value={trans} options={ALL_TRANS} onChange={setTrans} />
+      <Toggle label="একটু কাছে এনে দেখানো" value={zoom} onChange={setZoom} />
+      <button
+        type="button"
+        className="btn pri full"
+        disabled={!list.length}
+        data-testid="hook-make"
+        onClick={() => {
+          if (!makeHook(s, list, { trans, tag, zoom })) return
+          set([[null, null]])
+          onDone()
+        }}
+      >
+        ভিডিওর শুরুতে বসান
+      </button>
+    </>
+  )
+}
+
+function Bleep({ s }: { s: Studio }) {
+  const [sound, setSound] = useState<BleepSound>('beep')
+  const clips = useStudio(s, (x) => x.project.clips)
+  const list = clips.filter((c) => c.type === 'bleep').sort((a, b) => a.start - b.start)
+  const from = useRef<number | null>(null)
+  const [held, setHeld] = useState(false)
+  const down = () => {
+    if (from.current !== null) return
+    from.current = s.player.time
+    setHeld(true)
+    if (!s.player.playing) void s.player.play()
+  }
+  const up = () => {
+    if (from.current === null) return
+    const a = from.current
+    from.current = null
+    setHeld(false)
+    s.player.pause()
+    // a hand is about a fifth of a second late
+    addBleep(s, a - 0.2, Math.max(a + 0.25, s.player.time - 0.05), sound)
+  }
+  return (
+    <>
+      <Pick label="কোন শব্দ বাজবে" value={sound} options={BLEEP_SOUNDS} onChange={setSound} />
+      <button type="button" className="btn pri full" data-testid="bleep-add" onClick={() => addBleep(s, s.player.time, s.player.time + 0.6, sound)}>
+        <Ic n="bleep" s={16} /> লাল দাগে বিপ বসান
+      </button>
+      <button type="button" className={`btn full ${held ? 'rec' : ''}`} style={{ touchAction: 'none' }} onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), down())} onPointerUp={up} onPointerCancel={up}>
+        {held ? 'ধরে রাখুন, শব্দ শেষে ছাড়ুন' : 'চেপে ধরে শুনুন, যতক্ষণ ধরবেন ততক্ষণ বিপ'}
+      </button>
+      <p className="hint">কিবোর্ডে B চাপলেও লাল দাগে বিপ বসে। তারপর টাইমলাইনে কিনারা টেনে শব্দের সাথে মিলিয়ে নিন। মুখ বা নম্বর ঢাকতে “শেপ” থেকে ঝাপসা দিন।</p>
+      {list.length > 0 && (
+        <ul className="lines">
+          {list.map((c) => (
+            <li key={c.id}>
+              <button type="button" className="val" onClick={() => (s.select([c.id]), s.player.seek(Math.max(0, c.start - 1)), void s.player.play())}>
+                {clock(c.start, true)}
+              </button>
+              <span>{bn(c.dur, 1)} সে. {BLEEP_SOUNDS.find((x) => x.id === c.bleep!.sound)?.name}</span>
+              <IBtn n="x" s={14} label="এই বিপ বাদ" onClick={() => s.edit((p) => ({ ...p, clips: p.clips.filter((x) => x.id !== c.id) }))} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}
+
+function Quiet({ s }: { s: Studio }) {
+  const [sens, setSens] = useState<AutoCutSensitivity>('medium')
+  const [min, setMin] = useState(0.7)
+  const [found, setFound] = useState<Span[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const project = useStudio(s, (x) => x.project)
+  const seen = useRef(project)
+  // the times found belong to the video as it was then
+  useEffect(() => {
+    if (seen.current.clips !== project.clips) {
+      seen.current = project
+      setFound(null)
+      s.mark([])
+    }
+  }, [project, s])
+  const find = () => {
+    setBusy(true)
+    void s
+      .work('নীরব অংশ খোঁজা হচ্ছে', async (at, signal) => {
+        const r = await silences(s, sens, min, at, signal)
+        seen.current = s.p
+        setFound(r)
+        s.mark(r)
+      })
+      .finally(() => setBusy(false))
+  }
+  const total = found?.reduce((n, [a, b]) => n + b - a, 0) ?? 0
+  return (
+    <>
+      <Seg
+        label="কতটা কাটবে"
+        value={sens}
+        options={[
+          { id: 'low', name: 'কম', hint: 'শুধু একদম চুপ অংশ' },
+          { id: 'medium', name: 'মাঝারি' },
+          { id: 'high', name: 'বেশি', hint: 'আস্তে কথাও বাদ যেতে পারে' },
+        ]}
+        onChange={(v) => (setSens(v), setFound(null))}
+      />
+      <Range label="এর চেয়ে লম্বা ফাঁক" value={min} min={0.3} max={3} step={0.1} show={(v) => `${bn(v, 1)} সে.`} onChange={(v) => (setMin(v), setFound(null))} reset={0.7} />
+      {!found && (
+        <button type="button" className="btn pri full" disabled={busy} onClick={find} data-testid="quiet-find">
+          {busy ? 'শুনে দেখা হচ্ছে…' : 'ফাঁকগুলো খুঁজুন'}
+        </button>
+      )}
+      {found && !found.length && <p className="hint">এত লম্বা কোনো ফাঁক পাওয়া যায়নি।</p>}
+      {found && found.length > 0 && (
+        <>
+          <p>
+            {bn(found.length)}টি ফাঁক, মোট {bn(total, 1)} সেকেন্ড। টাইমলাইনে লাল করে দেখানো আছে।
+          </p>
+          <button
+            type="button"
+            className="btn pri full"
+            data-testid="quiet-cut"
+            onClick={() => {
+              s.edit((p) => cutRanges(p, found))
+              setFound(null)
+              s.mark([])
+              s.notify({ text: 'ফাঁকগুলো বাদ গেছে।', action: { label: 'ফিরিয়ে আনুন', run: () => s.undo() } })
+            }}
+          >
+            সব ফাঁক কেটে দিন
+          </button>
+        </>
+      )}
+    </>
+  )
+}
+
+function Freeze({ s, onDone }: { s: Studio; onDone: () => void }) {
+  const [dur, setDur] = useState(2.5)
+  return (
+    <>
+      <p className="hint">লাল দাগের দৃশ্যটি থেমে থাকবে, তারপর ভিডিও আবার চলবে। থামা অবস্থায় তীর, বৃত্ত বা নাম বসিয়ে দেখাতে পারেন।</p>
+      <Range label="কতক্ষণ থামবে" value={dur} min={0.5} max={8} step={0.1} show={(v) => `${bn(v, 1)} সে.`} onChange={setDur} reset={2.5} />
+      <button type="button" className="btn pri full" data-testid="freeze" onClick={() => void s.work('দৃশ্যটি নেওয়া হচ্ছে', () => freeze(s, dur)).then(onDone)}>
+        এখানে থামান
+      </button>
+    </>
+  )
+}
+
+function Replay({ s }: { s: Studio }) {
+  const [rows, set] = useState<Row[]>([[null, null]])
+  const [speed, setSpeed] = useState<'0.25' | '0.5' | '0.7'>('0.5')
+  const list = spans(rows)
+  return (
+    <>
+      <p className="hint">অংশটি একবার স্বাভাবিক গতিতে চলার ঠিক পরেই ধীরে আবার দেখাবে, “রিপ্লে” লেখাসহ।</p>
+      <Rows s={s} rows={rows} set={set} max={1} more="" />
+      <Seg
+        label="গতি"
+        value={speed}
+        options={[
+          { id: '0.7', name: 'একটু ধীর' },
+          { id: '0.5', name: 'অর্ধেক' },
+          { id: '0.25', name: 'খুব ধীর' },
+        ]}
+        onChange={setSpeed}
+      />
+      <button type="button" className="btn pri full" disabled={!list.length} data-testid="replay" onClick={() => replay(s, list[0][0], list[0][1], Number(speed)) && set([[null, null]])}>
+        রিপ্লে বসান
+      </button>
+    </>
+  )
+}
+
+function Ad({ s, onDone }: { s: Studio; onDone: () => void }) {
+  const media = useStudio(s, (x) => x.project.media)
+  const [id, setId] = useState('')
+  const m = media.find((x) => x.id === id)
+  return (
+    <>
+      <p className="hint">লাল দাগের জায়গায় “বিজ্ঞাপন বিরতি” কার্ড, বিজ্ঞাপন ও “ফিরে এলাম” কার্ড বসে। কত সেকেন্ড বাকি তা কোণায় দেখায়।</p>
+      <FilePick s={s} label="বিজ্ঞাপনের ভিডিও বা ছবি" kinds={['video', 'image']} value={id} onChange={setId} />
+      <button type="button" className="btn pri full" disabled={!m} data-testid="ad-break" onClick={() => m && (adBreak(s, { media: m }), onDone())}>
+        লাল দাগে বিরতি বসান
+      </button>
+      <div className="f">
+        <div className="f-top">অথবা নিজেদের প্রচার</div>
+        <div className="chips">
+          {HOUSE_ADS.map((h) => (
+            <button key={h.id} type="button" className="btn sm" title={h.hint} onClick={() => (adBreak(s, { house: h.id }), onDone())}>
+              {h.name}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function Follow({ s }: { s: Studio }) {
+  const [busy, setBusy] = useState(false)
+  const has = useStudio(s, (x) => x.project.clips.some((c) => c.follow))
+  const long = useStudio(s, (x) => projectEnd(x.project))
+  return (
+    <>
+      <p className="hint">আগে ক্যানভাস ৯:১৬ বা ১:১ করুন। এরপর ভিডিওটি একবার দেখে মুখ ও নড়াচড়া কোথায় তা বের করা হয়। কাজটি আপনার কম্পিউটারেই হয়।</p>
+      <button
+        type="button"
+        className="btn pri full"
+        disabled={busy || !long}
+        data-testid="follow"
+        onClick={() => {
+          setBusy(true)
+          void s.work('মানুষ কোথায় দেখা হচ্ছে', (at, signal) => followPeople(s, at, signal)).finally(() => setBusy(false))
+        }}
+      >
+        {busy ? 'দেখা হচ্ছে…' : 'অনুসরণ চালু করুন'}
+      </button>
+      {has && (
+        <button type="button" className="btn full" onClick={() => s.edit((p) => ({ ...p, clips: p.clips.map((c) => (c.follow ? { ...c, follow: undefined } : c)) }))}>
+          অনুসরণ বন্ধ করুন
+        </button>
+      )}
+    </>
+  )
+}

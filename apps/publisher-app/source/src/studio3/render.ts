@@ -7,9 +7,9 @@ import { AudioBufferSource, CanvasSource, Mp4OutputFormat, Output, Quality, Stre
 import type { Picture } from '../lib/videoEdit/draw'
 import { exportCapability, RenderCancelled } from '../lib/videoEdit/render'
 import { openVideo, sinkFor, type Bank, type VideoIn } from './bank'
-import { boxOf, drawFrame, frameAt, motionAt, pictureRect, srcTime, type Kit, type Pictures } from './compose'
+import { boxOf, drawFrame, frameAt, motionAt, pictureRect, srcTime, tailOf, type Kit, type Pictures } from './compose'
 import { Mixer, newState } from './mixer'
-import { canvasOf, clipEnd, FPS, mediaOf, projectEnd, type Clip, type Project } from './model'
+import { canvasOf, clipEnd, filesOf, FPS, mediaOf, projectEnd, type Clip, type Project } from './model'
 import { fileAt, freeName, removeFile } from './storage'
 
 export { exportCapability, RenderCancelled }
@@ -49,7 +49,8 @@ function widest(p: Project, c: Clip, v: VideoIn, k: number): number {
   const [pw, ph] = [v.track.displayWidth, v.track.displayHeight]
   for (const q of [0, 0.25, 0.5, 0.75, 1]) {
     const T = c.start + Math.min(q * c.dur, c.dur - 0.01)
-    w = Math.max(w, pictureRect(c, pw, ph, boxOf(p, c, frameAt(p, T)), motionAt(c, T)).w)
+    if (c.turn === 90 || c.turn === 270) w = Math.max(w, pictureRect(c, ph, pw, boxOf(p, c, frameAt(p, T)), motionAt(c, T)).h)
+    else w = Math.max(w, pictureRect(c, pw, ph, boxOf(p, c, frameAt(p, T)), motionAt(c, T)).w)
   }
   return w * k
 }
@@ -83,7 +84,8 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
   }
 
   // every picture is decoded before the first frame: none may be missing from the finished video
-  for (const m of p.media) if (m.kind === 'image' && p.clips.some((c) => c.media === m.id)) if (!(await bank.loadImage(m.id))) throw new Error(`ছবিটি পড়া যাচ্ছে না: ${m.name}`)
+  for (const m of p.media) if (m.kind === 'image' && p.clips.some((c) => filesOf(c).includes(m.id))) if (!(await bank.loadImage(m.id))) throw new Error(`ছবিটি পড়া যাচ্ছে না: ${m.name}`)
+  for (const c of p.clips) if (c.type === 'ad' && c.media) await bank.loadLoop(c.media)
   check()
 
   const ext = mp4 ? 'mp4' : 'webm'
@@ -119,7 +121,11 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
   const pics: Pictures = {
     missing: (id) => bank.missing.has(id),
     get: (c) => (c.type === 'image' ? bank.image(c.media!) : (live.get(c.id)?.pic ?? null)),
+    still: (id) => bank.image(id),
+    loop: (id) => bank.loop(id),
   }
+
+  const seen = new Map(videos.map((c) => [c.id, clipEnd(c) + tailOf(p, c)]))
 
   let done = false
   try {
@@ -141,7 +147,7 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
       check()
       const T = i / FPS
       for (const c of videos) {
-        const on = T >= c.start - 1e-6 && T < clipEnd(c) - 1e-6
+        const on = T >= c.start - 1e-6 && T < seen.get(c.id)! - 1e-6
         let r = live.get(c.id)
         if (!on) {
           if (r) {
@@ -154,7 +160,7 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
           const v = await open(c.media!)
           if (!v) throw new Error(`ভিডিওটি পড়া যাচ্ছে না: ${mediaOf(p, c)?.name ?? ''}`)
           const times: number[] = []
-          for (let f = i; f < frames && f / FPS < clipEnd(c) - 1e-6; f++) times.push(Math.max(v.first, Math.min(srcTime(c, f / FPS), v.end - 0.001)))
+          for (let f = i; f < frames && f / FPS < seen.get(c.id)! - 1e-6; f++) times.push(Math.max(v.first, Math.min(srcTime(c, f / FPS), v.end - 0.001)))
           r = { it: sinkFor(v, widest(p, c, v, k), 3).canvasesAtTimestamps(times), pic: null }
           live.set(c.id, r)
         }
@@ -192,3 +198,41 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
     }
   }
 }
+
+/**
+ * One moment of the project as a sharp picture, from the original files (a thumbnail, a held
+ * frame, a still to download). `only`: which clips to paint.
+ */
+export async function stillAt(p: Project, bank: Bank, kit: Kit, T: number, short = 1080, only?: (c: Clip) => boolean): Promise<HTMLCanvasElement> {
+  const full = canvasOf(p.canvas)
+  const k = short / Math.min(full.w, full.h)
+  const cv = document.createElement('canvas')
+  cv.width = Math.round(full.w * k)
+  cv.height = Math.round(full.h * k)
+  const at = Math.min(Math.max(0, T), Math.max(0, projectEnd(p) - 1 / FPS))
+  const q: Project = only ? { ...p, clips: p.clips.filter(only) } : p
+  const got = new Map<string, Picture>()
+  const inputs: VideoIn[] = []
+  try {
+    for (const c of q.clips) {
+      if (at < c.start - 1e-6 || at >= clipEnd(c) + tailOf(q, c)) continue
+      if (c.type === 'video' && c.media && bank.files.has(c.media)) {
+        const v = await openVideo(bank.files.get(c.media)!)
+        if (!v) continue
+        inputs.push(v)
+        const w = await sinkFor(v, widest(q, c, v, k), 0).getCanvas(Math.max(v.first, Math.min(srcTime(c, at), v.end - 0.001)))
+        if (w) got.set(c.id, { src: w.canvas as CanvasImageSource, w: w.canvas.width, h: w.canvas.height })
+      } else {
+        for (const id of filesOf(c)) if (mediaIs(p, id, 'image')) await bank.loadImage(id)
+        if (c.type === 'ad' && c.media) await bank.loadLoop(c.media)
+      }
+    }
+    const ctx = cv.getContext('2d', { alpha: false })!
+    ctx.setTransform(k, 0, 0, k, 0, 0)
+    drawFrame(ctx, q, at, { missing: (id) => bank.missing.has(id), get: (c) => (c.type === 'image' ? bank.image(c.media!) : (got.get(c.id) ?? null)), still: (id) => bank.image(id), loop: (id) => bank.loop(id) }, kit)
+    return cv
+  } finally {
+    for (const v of inputs) v.input.dispose()
+  }
+}
+const mediaIs = (p: Project, id: string, kind: string) => p.media.find((m) => m.id === id)?.kind === kind

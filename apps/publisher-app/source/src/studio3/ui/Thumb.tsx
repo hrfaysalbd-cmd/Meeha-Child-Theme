@@ -4,10 +4,9 @@
  */
 import { useEffect, useRef } from 'react'
 import { drawTransition } from '../../lib/videoEdit/overlays'
-import type { TransitionId } from '../../lib/videoEdit/config'
 import { boxOf, drawFrame, type Kit, type Pictures } from '../compose'
-import { canvasOf, newClip, newProject, type CanvasId } from '../model'
-import type { Thing } from './things'
+import { canvasOf, insertClip, isMix, newClip, newProject, type CanvasId, type TransId } from '../model'
+import { templateClips, type Template, type Thing } from './things'
 
 const none: Pictures = { get: () => null, missing: () => false }
 
@@ -35,7 +34,18 @@ function view(g: CanvasRenderingContext2D, W: number, H: number, second: boolean
   hill(close, 0.86, second ? [0.14, 0.02, 0.1, 0.05] : [0, 0.12, 0.03, 0.1])
 }
 
-export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: TransitionId; kit: Kit; canvas: CanvasId }) {
+/** A plain view as a picture of the project. */
+function still(W: number, H: number, second: boolean) {
+  const c = document.createElement('canvas')
+  c.width = 480
+  c.height = Math.round((480 * H) / W)
+  const g = c.getContext('2d')!
+  g.setTransform(480 / W, 0, 0, 480 / W, 0, 0)
+  view(g, W, H, second)
+  return { src: c, w: c.width, h: c.height }
+}
+
+export function Thumb({ thing, trans, look, kit, canvas }: { thing?: Thing; trans?: TransId; look?: Template; kit: Kit; canvas: CanvasId }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current!
@@ -44,26 +54,31 @@ export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: Tr
     const k = 232 / W
     c.width = 232
     c.height = Math.round(H * k)
-    const p = newProject('x', canvas)
+    let p = newProject('ভিডিও', canvas)
+    const mix = !!trans && isMix(trans)
     const clip = thing?.make(6, p)
     if (clip) {
-      if (clip.type === 'frame' || clip.type === 'brand') clip.dur = 6
+      if (['frame', 'brand', 'ad', 'progress', 'subs'].includes(clip.type)) clip.dur = 6
       p.clips = [{ ...clip, track: p.tracks[0].id, start: 0 }]
       p.bg = '#2B4059'
     }
     let pics = none
     if (clip?.type === 'blur') {
       // there has to be a picture for the cover to hide
-      const back = document.createElement('canvas')
-      back.width = 480
-      back.height = Math.round((480 * H) / W)
-      const b = back.getContext('2d')!
-      b.setTransform(480 / W, 0, 0, 480 / W, 0, 0)
-      view(b, W, H, false)
-      pics = { missing: () => false, get: () => ({ src: back, w: back.width, h: back.height }) }
+      const back = still(W, H, false)
+      pics = { missing: () => false, get: () => back }
       p.clips = [{ ...newClip('image', { media: 'x', motion: 'still', dur: 9 }), track: p.tracks.find((t) => t.magnet)!.id, start: 0 }, ...p.clips]
     }
-    const dur = clip?.dur ?? 1.4
+    const row = p.tracks.find((t) => t.magnet)!.id
+    if (look || mix) {
+      const two = [still(W, H, false), still(W, H, true)]
+      pics = { missing: () => false, get: (c) => two[c.media === 'b' ? 1 : 0] }
+      p.media = ['a', 'b'].map((id) => ({ id, name: id, path: '', kind: 'image' as const, size: 1, duration: 0, w: 1600, h: 900, hasAudio: false }))
+      p.clips = [{ ...newClip('image', { media: 'a', motion: 'still', dur: look ? 8 : 1 }), track: row, start: 0 }]
+      if (mix) p.clips.push({ ...newClip('image', { media: 'b', motion: 'still', dur: 1.4, trans, transDur: 0.9 }), track: row, start: 1 })
+    }
+    if (look) p = templateClips(look, { ...p, clips: [...p.clips, { ...newClip('frame', { frame: { ...templateClips(look, p)[0].frame!, title: 'শিরোনাম এখানে বসবে' } }), tpl: true, dur: 0.1, start: 0, track: p.tracks[0].id }] }).reduce((q, c) => insertClip(q, c, null, c.start), p)
+    const dur = look ? 8 : mix ? 2.4 : (clip?.dur ?? 1.4)
     // small things are shown close up; what fills the screen is shown whole
     let near = { x: 0, y: 0, z: 1 }
     if (clip && ['graphic', 'text', 'shape', 'blur', 'lower'].includes(clip.type) && clip.shape?.kind !== 'gradient') {
@@ -74,14 +89,14 @@ export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: Tr
     }
     const paint = (t: number) => {
       g.setTransform(k * near.z, 0, 0, k * near.z, -near.x * k * near.z, -near.y * k * near.z)
-      if (clip) drawFrame(g, p, Math.min(t, dur - 0.04), pics, kit)
+      if (clip || look || mix) drawFrame(g, p, Math.min(t, dur - 0.04), pics, kit)
       else if (trans) {
         const q = Math.min(1, t / 0.9)
         view(g, W, H, q > 0.5)
         if (q < 1) drawTransition(g, trans, q, { x: 0, y: 0, w: W, h: H }, Math.min(W, H) / 1080, kit.scratch.box, kit.logo)
       }
     }
-    const rest = clip ? dur * (thing?.at ?? 0.5) : 0.27
+    const rest = look ? 4 : mix ? 1.42 : clip ? dur * (thing?.at ?? 0.5) : 0.27
     let raf = 0
     let alive = true
     let drawn = false
@@ -119,6 +134,6 @@ export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: Tr
       card?.removeEventListener('pointerenter', go)
       card?.removeEventListener('pointerleave', halt)
     }
-  }, [thing, trans, kit, canvas])
+  }, [thing, trans, look, kit, canvas])
   return <canvas ref={ref} className="thumb" aria-hidden="true" />
 }

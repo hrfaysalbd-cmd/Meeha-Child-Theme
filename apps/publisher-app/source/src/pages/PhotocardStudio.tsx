@@ -1339,7 +1339,7 @@ export default function PhotocardStudio() {
                   <IconDeviceMobile className="w-4 h-4" /> স্টোরি ৯:১৬
                 </button>
               )}
-              <button type="button" disabled={!!working} onClick={storyToReel} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-reel" title="৯:১৬ কার্ডটি নতুন ভিডিও বানান-এ পাঠায়">
+              <button type="button" disabled={!!working} onClick={storyToReel} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-reel" title="৯:১৬ কার্ডটি পুরোনো স্টুডিওতে পাঠায়">
                 <IconMovie className="w-4 h-4" /> রিলস বানান
               </button>
               {hasPhoto && POST_TYPES.includes(type) && postPhotos.length > 1 && (

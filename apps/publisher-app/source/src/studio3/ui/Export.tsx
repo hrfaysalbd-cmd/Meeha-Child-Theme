@@ -1,7 +1,7 @@
 /** r66 — making the finished video, and what comes after: download, upload it yourself, paste the link. */
 import { useState } from 'react'
 import { AdminVideosApi } from '../../lib/api'
-import { missingUsed, projectEnd } from '../model'
+import { missingUsed, projectEnd, type Clip } from '../model'
 import { estimateBytes, exportCapability, type Options } from '../render'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, fileSize, Ic, Modal, Seg } from './bits'
@@ -18,6 +18,10 @@ const saved = (): Options => {
 }
 const left = (s: number) => (s > 90 ? `${bn(Math.round(s / 60))} মিনিট` : `${bn(Math.max(1, Math.round(s)))} সেকেন্ড`)
 
+/** Sample words a template or a design brought in that nobody has replaced yet. */
+const SAMPLE = /এখানে [^"]*লিখুন|নাম লিখুন|পদবি বা পরিচয়|বিজ্ঞাপনদাতার নাম|XXX/
+const unfilled = (clips: Clip[]) => clips.filter((c) => SAMPLE.test(JSON.stringify([c.text?.text, c.lower, c.frame?.title, c.ad?.text, c.ad?.sub, c.graphic?.text, c.graphic?.sub])))
+
 export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
   const project = useStudio(s, (x) => x.project)
   const missing = useStudio(s, (x) => x.missing)
@@ -25,6 +29,7 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
   const [o, setO] = useState(saved)
   const lost = missingUsed(project, missing)
   const cap = exportCapability()
+  const blank = unfilled(project.clips)
   const total = projectEnd(project)
   const change = (d: Partial<Options>) => {
     const n = { ...o, ...d }
@@ -62,6 +67,22 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
           {!cap.ok && (
             <div className="note bad">
               <p>{cap.reason}</p>
+            </div>
+          )}
+          {blank.length > 0 && (
+            <div className="note" data-testid="unfilled">
+              <p>{bn(blank.length)} জায়গায় এখনো নমুনা লেখা রয়ে গেছে (যেমন “নাম লিখুন”)। না বদলালে ভিডিওতে এভাবেই আসবে।</p>
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  s.select([blank[0].id])
+                  s.player.seek(blank[0].start + Math.min(1.5, blank[0].dur / 2))
+                  close()
+                }}
+              >
+                লেখাটি দেখান
+              </button>
             </div>
           )}
           {lost.length > 0 ? (

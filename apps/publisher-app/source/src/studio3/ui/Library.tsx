@@ -3,29 +3,41 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { playSfx, SAMPLE_RATE } from '../../lib/videoEdit/audio'
 import type { SfxKind } from '../../lib/videoEdit/draw'
 import { musicBuffer } from '../../lib/videoEdit/music'
-import type { TransitionId } from '../../lib/videoEdit/config'
+import { parseTimed, looksTimed, spreadPlain, toSrt } from '../../lib/videoEdit/subtitles'
+import { downloadBlob } from '../../lib/videoEdit/wav'
 import { ACCEPT } from '../media'
-import { clipEnd, onTrack, projectEnd, type Clip, type MediaItem } from '../model'
+import { addSubs, applyTemplate, transAll } from '../actions'
+import { clipEnd, filesOf, isAudioType, onTrack, projectEnd, type Clip, type MediaItem, type TransId } from '../model'
 import { useStudio, type Studio } from '../store'
 import { clock, fileSize, IBtn, Ic, bn } from './bits'
+import { NewsPane } from './News'
 import { Thumb } from './Thumb'
-import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MUSIC_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEXTS, TRANS, type Carried, type Thing } from './things'
+import { ThumbCards, type ThumbData } from './ThumbTab'
+import { Tools, type ToolId } from './Tools'
+import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MUSIC_THINGS, READY_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEMPLATES, TEXTS, TRANS, type Carried, type Thing } from './things'
 
-export type LibTab = 'media' | 'text' | 'graphics' | 'frames' | 'scenes' | 'shapes' | 'sound' | 'trans'
+export type LibTab = 'media' | 'looks' | 'text' | 'graphics' | 'frames' | 'brand' | 'scenes' | 'shapes' | 'sound' | 'trans' | 'subs' | 'tools' | 'news' | 'thumb'
 export const LIB_TABS: { id: LibTab; name: string; icon: string }[] = [
   { id: 'media', name: 'মিডিয়া', icon: 'media' },
+  { id: 'looks', name: 'টেমপ্লেট', icon: 'looks' },
+  { id: 'tools', name: 'টুল', icon: 'tools' },
   { id: 'text', name: 'লেখা', icon: 'text' },
   { id: 'graphics', name: 'গ্রাফিক্স', icon: 'chart' },
   { id: 'frames', name: 'ফ্রেম', icon: 'frame' },
-  { id: 'scenes', name: 'দৃশ্য', icon: 'scene' },
-  { id: 'shapes', name: 'শেপ', icon: 'shape' },
-  { id: 'sound', name: 'শব্দ', icon: 'music' },
+  { id: 'brand', name: 'লোগো-বিজ্ঞাপন', icon: 'brand' },
   { id: 'trans', name: 'ট্রানজিশন', icon: 'trans' },
+  { id: 'sound', name: 'শব্দ', icon: 'music' },
+  { id: 'subs', name: 'সাবটাইটেল', icon: 'subs' },
+  { id: 'thumb', name: 'থাম্বনেইল', icon: 'thumb' },
+  { id: 'news', name: 'খবর থেকে', icon: 'link' },
+  { id: 'shapes', name: 'শেপ', icon: 'shape' },
+  { id: 'scenes', name: 'ইন্ট্রো-আউট্রো', icon: 'scene' },
 ]
 const LISTS: Partial<Record<LibTab, Thing[]>> = {
   text: TEXTS,
-  graphics: [...INFO_THINGS, ...GRAPHIC_THINGS],
-  frames: [...FRAME_THINGS, ...LOWER_THINGS, ...BRAND_THINGS],
+  graphics: [...INFO_THINGS, ...READY_THINGS, ...GRAPHIC_THINGS],
+  frames: [...FRAME_THINGS, ...LOWER_THINGS],
+  brand: BRAND_THINGS,
   scenes: SCENE_THINGS,
   shapes: SHAPE_THINGS,
 }
@@ -34,6 +46,15 @@ const LISTS: Partial<Record<LibTab, Thing[]>> = {
 export function placeThing(s: Studio, t: Thing, where?: { track: string | null; start: number }) {
   const long = projectEnd(s.p)
   const clip = t.make(long, s.p)
+  if (t.key === 'ad-foot') {
+    // the frame already on the video gets the advertisement; a second frame would hide it
+    const f = s.p.clips.find((c) => c.frame)
+    if (f) {
+      s.patch(f.id, { frame: { ...f.frame!, footer: 'ad-text', adText: f.frame!.adText || clip.frame!.adText } })
+      s.select([f.id])
+      return
+    }
+  }
   if (clip.type === 'scene') {
     // an intro belongs at the front of the main row, everything else of this kind at its end
     const main = s.p.tracks.find((x) => x.magnet)
@@ -44,11 +65,11 @@ export function placeThing(s: Studio, t: Thing, where?: { track: string | null; 
   s.add(clip, where?.track ?? null, where ? where.start : t.whole ? 0 : s.player.time)
 }
 /** A transition goes to the start of the chosen clip, or of the cut nearest to the playhead. */
-export function placeTrans(s: Studio, id: TransitionId, clip?: Clip) {
+export function placeTrans(s: Studio, id: TransId, clip?: Clip) {
   const p = s.p
   const main = p.tracks.find((t) => t.magnet)
   const cuts = main ? onTrack(p, main.id).slice(1) : []
-  const c = clip ?? p.clips.find((x) => s.state.sel.includes(x.id) && x.start > 0.05 && !['audio', 'music', 'sfx'].includes(x.type)) ?? [...cuts].sort((a, b) => Math.abs(a.start - s.player.time) - Math.abs(b.start - s.player.time))[0]
+  const c = clip ?? p.clips.find((x) => s.state.sel.includes(x.id) && x.start > 0.05 && ['video', 'image', 'scene'].includes(x.type)) ?? [...cuts].sort((a, b) => Math.abs(a.start - s.player.time) - Math.abs(b.start - s.player.time))[0]
   if (!c || c.start < 0.05) {
     s.notify({ text: 'ট্রানজিশন দুই ক্লিপের মাঝে বসে। আগে ভিডিও কাটুন বা আরেকটি ক্লিপ দিন।' })
     return
@@ -75,7 +96,7 @@ const endCarry = () => {
   carry.now = null
 }
 
-export function Library({ s, tab, onAdded }: { s: Studio; tab: LibTab; onAdded: () => void }) {
+export function Library({ s, tab, tool, thumb, onAdded }: { s: Studio; tab: LibTab; tool: { id: ToolId; n: number } | null; thumb: ThumbData; onAdded: () => void }) {
   const [q, setQ] = useState('')
   useEffect(() => setQ(''), [tab])
   const canvas = useStudio(s, (x) => x.project.canvas)
@@ -86,9 +107,13 @@ export function Library({ s, tab, onAdded }: { s: Studio; tab: LibTab; onAdded: 
       {tab === 'sound' && <SoundPane s={s} onAdded={onAdded} />}
       {tab === 'trans' && (
         <>
-          <p className="hint">দুই ক্লিপের মাঝে বসে। টাইমলাইনের কোনো ক্লিপের ওপর টেনে ছাড়ুন, অথবা এখানে চাপুন।</p>
+          <p className="hint">টেনে টাইমলাইনের দুই ক্লিপের জোড়ায় ছাড়ুন, কাছের জোড়াটি নিজে জ্বলে উঠবে। চাপলে লাল দাগের কাছের জোড়ায় বসে।</p>
+          <TransAll s={s} />
+          {[...new Set(TRANS.map((t) => t.group))].map((g) => (
+          <section key={g}>
+          <h3>{g}</h3>
           <div className="cards">
-            {TRANS.map((t) => (
+            {TRANS.filter((t) => t.group === g).map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -108,8 +133,15 @@ export function Library({ s, tab, onAdded }: { s: Studio; tab: LibTab; onAdded: 
               </button>
             ))}
           </div>
+          </section>
+          ))}
         </>
       )}
+      {tab === 'looks' && <Looks s={s} onAdded={onAdded} />}
+      {tab === 'subs' && <SubsTab s={s} onAdded={onAdded} />}
+      {tab === 'tools' && <Tools s={s} open={tool} onDone={onAdded} />}
+      {tab === 'news' && <NewsPane s={s} onDone={onAdded} />}
+      {tab === 'thumb' && <ThumbCards d={thumb} onPick={onAdded} />}
       {list && (
         <>
           {list.length > 14 && <Search value={q} onChange={setQ} />}
@@ -142,6 +174,7 @@ function Card({ t, s, onAdded, children }: { t: Thing; s: Studio; onAdded: () =>
       }}
     >
       {children}
+      {t.isNew && <i className="new">নতুন</i>}
       <span>{t.name}</span>
     </button>
   )
@@ -176,6 +209,111 @@ function Groups({ list, q, row, children }: { list: Thing[]; q: string; row?: bo
   )
 }
 
+function TransAll({ s }: { s: Studio }) {
+  const last = useStudio(s, (x) => x.project.clips.find((c) => c.trans !== 'none' && c.start > 0.05 && !isAudioType(c.type))?.trans)
+  if (!last) return null
+  return (
+    <div className="two">
+      <button type="button" className="btn sm" onClick={() => transAll(s, last)} data-testid="trans-all">
+        “{TRANS.find((t) => t.id === last)?.name}” সব জোড়ায়
+      </button>
+      <button type="button" className="btn sm" onClick={() => transAll(s, 'none')}>
+        সব সরান
+      </button>
+    </div>
+  )
+}
+
+function Looks({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+  const canvas = useStudio(s, (x) => x.project.canvas)
+  return (
+    <>
+      <p className="hint">এক চাপে ফ্রেম, লোগো, মিউজিক ও নাম-পরিচয় বসে। আরেকটি বাছলে আগেরটির জায়গা নেয়, আপনার শিরোনাম ও ভিডিও ঠিক থাকে।</p>
+      {[...new Set(TEMPLATES.map((t) => t.group))].map((g) => (
+        <section key={g}>
+          <h3>{g}</h3>
+          <div className="cards">
+            {TEMPLATES.filter((t) => t.group === g).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className="card"
+                title={t.hint}
+                data-testid={`look-${t.id}`}
+                onClick={() => {
+                  applyTemplate(s, t)
+                  onAdded()
+                }}
+              >
+                <Thumb look={t} kit={s.shared.kit} canvas={canvas} />
+                <span>{t.name}</span>
+                <small>{t.hint}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}
+
+function SubsTab({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+  const now = useStudio(s, (x) => x.project.clips.find((c) => c.type === 'subs'))
+  const [text, setText] = useState('')
+  const pick = useRef<HTMLInputElement>(null)
+  const put = (raw: string) => {
+    const timed = looksTimed(raw)
+    const end = projectEnd(s.p)
+    const items = timed ? parseTimed(raw) : spreadPlain(raw, 0, end)
+    if (!addSubs(s, items)) {
+      s.notify({ text: timed ? 'ফাইলে পড়ার মতো কোনো লাইন পাওয়া যায়নি।' : end ? 'আগে কথাগুলো লিখুন বা পেস্ট করুন।' : 'আগে টাইমলাইনে ভিডিও দিন।' })
+      return
+    }
+    setText('')
+    s.player.seek(items[0].at + 0.1)
+    onAdded()
+  }
+  return (
+    <>
+      <p className="hint">SRT বা VTT ফাইল দিলে সময়সহ বসে। সাধারণ লেখা পেস্ট করলে পুরো ভিডিও জুড়ে ভাগ হয়ে যায়, পরে সময় আগে-পিছে করা যায়।</p>
+      <button type="button" className="btn full" onClick={() => pick.current?.click()}>
+        <Ic n="folder" s={16} /> SRT / VTT ফাইল দিন
+      </button>
+      <input
+        ref={pick}
+        type="file"
+        hidden
+        accept=".srt,.vtt,.txt,text/plain"
+        data-testid="srt-input"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void f.text().then(put)
+        }}
+      />
+      <div className="f">
+        <label className="f-top" htmlFor="subs-text">
+          অথবা এখানে লিখুন, প্রতি লাইনে একটি করে
+        </label>
+        <textarea id="subs-text" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'বন্যায় ঘর ভেসে গেছে।\nতিন দিন ধরে স্কুলে আছি।'} />
+      </div>
+      <button type="button" className="btn pri full" disabled={!text.trim()} onClick={() => put(text)} data-testid="subs-put">
+        ভিডিওতে বসান
+      </button>
+      {now && (
+        <div className="two">
+          <button type="button" className="btn sm" onClick={() => s.select([now.id])}>
+            লাইনগুলো দেখুন ও বদলান
+          </button>
+          <button type="button" className="btn sm" onClick={() => downloadBlob(new Blob([toSrt(now.subs!.items.map((x) => ({ ...x, at: x.at + now.start, end: x.end + now.start })))], { type: 'text/plain' }), `${s.p.name}.srt`)}>
+            <Ic n="download" s={14} /> SRT নামান
+          </button>
+        </div>
+      )}
+    </>
+  )
+}
+
 // ---- the project's own files ----
 
 function MediaPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
@@ -185,7 +323,7 @@ function MediaPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
   const strips = useStudio(s, (x) => x.strips)
   const hd = useStudio(s, (x) => x.hdReady)
   const pick = useRef<HTMLInputElement>(null)
-  const used = new Set(clips.map((c) => c.media))
+  const used = new Set(clips.flatMap(filesOf))
   return (
     <>
       <button type="button" className="btn pri full" onClick={() => pick.current?.click()} data-testid="add-files">
@@ -351,7 +489,10 @@ function SoundPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
           <div key={t.key} className={`row ${on === t.key ? 'on' : ''}`} draggable onDragStart={(e) => startCarry(e, { thing: t })} onDragEnd={endCarry}>
             <IBtn n={on === t.key ? 'pause' : 'play'} fill label={`${t.name} শুনুন`} s={15} onClick={() => void hear(t)} />
             <div>
-              <b>{t.name}</b>
+              <b>
+                {t.name}
+                {t.isNew && <i className="new">নতুন</i>}
+              </b>
               <small>{t.hint}</small>
             </div>
             <IBtn

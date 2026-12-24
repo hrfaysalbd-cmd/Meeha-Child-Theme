@@ -1721,6 +1721,172 @@ const PIECES: Record<MusicId, Piece> = {
       swell(k, at(7, 2), k.beat * 2, 0.55)
     },
   },
+  // ---- r67 ----
+  // F major, 100 BPM. F - Dm - Bb - C: plucky marimba questions, soft claps: how and why.
+  explainer: {
+    bpm: 100,
+    bars: 8,
+    write(k, at) {
+      const chords = [[53, 57, 60], [50, 53, 57], [46, 50, 53], [48, 52, 55]]
+      const steps = [0, 0.75, 1.5, 2, 2.75, 3.5]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, c, at(bar, 0), k.beat * 4, 0.35, 900)
+        steps.forEach((b, i) => marimba(k, c[(i * 2) % 3] + 12 + (i === 4 ? 12 : 0), at(bar, b), i ? 0.55 : 0.8, i % 2 ? 0.3 : -0.3))
+        bass(k, c[0] - 12, at(bar, 0), k.beat * 0.7, 0.7)
+        bass(k, c[0] - 12, at(bar, 2.5), k.beat * 0.5, 0.5)
+        clap(k, at(bar, 1), 0.22)
+        clap(k, at(bar, 3), 0.25)
+        for (let e = 0; e < 8; e++) shaker(k, at(bar, e / 2), e % 2 ? 0.4 : 0.2)
+      }
+      for (const [n, b] of motif(77, false)) marimba(k, n, at(0, b), 0.8, 0)
+      for (const [n, b] of motif(77, false)) bell(k, n, at(4, b), 0.35, 0.2)
+    },
+  },
+  // E minor, 128 BPM. Em - C - G - D: a modern beat for quick cuts.
+  reel: {
+    bpm: 128,
+    bars: 8,
+    write(k, at) {
+      const chords = [[52, 55, 59], [48, 52, 55], [55, 59, 62], [50, 54, 57]]
+      const roots = [40, 36, 43, 38]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        const r = roots[bar % 4]
+        for (let b = 0; b < 4; b++) kick(k, at(bar, b), 0.95)
+        for (let b = 0; b < 4; b++) hat(k, at(bar, b + 0.5), 0.9, true)
+        for (let s = 0; s < 16; s++) hat(k, at(bar, s / 4), s % 4 === 0 ? 0.2 : 0.35)
+        clap(k, at(bar, 1), 0.7)
+        clap(k, at(bar, 3), 0.7)
+        for (const b of [0.5, 1.5, 2.5, 3.5]) bass(k, r, at(bar, b), k.beat * 0.4, 0.95)
+        for (const b of [0, 0.75, 1.5, 2.75]) stab(k, c.map((n) => n + 12), at(bar, b), k.beat * 0.25, 0.4)
+        if (bar >= 4) for (let e = 0; e < 8; e++) pulseNote(k, c[e % 3] + 24, at(bar, e / 2), k.beat * 0.3, 0.6, e % 2 ? 0.4 : -0.4)
+      }
+      for (const [n, b] of motif(76, true)) bell(k, n, at(0, b), 0.6, 0)
+      swell(k, at(3, 2), k.beat * 2, 0.7)
+      swell(k, at(7, 2), k.beat * 2, 0.9)
+    },
+  },
+  // B minor, 66 BPM. Bm - G - Em - F#: a few piano notes in an empty room, a clock.
+  mystery: {
+    bpm: 66,
+    bars: 8,
+    write(k, at) {
+      const chords = [[47, 50, 54], [43, 47, 50], [40, 43, 47], [42, 46, 49]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, c, at(bar, 0), k.beat * 4, 0.75, 480)
+        epiano(k, c[2] + 24, at(bar, 0.5), k.beat * 2, 0.55, 0.3)
+        epiano(k, c[1] + 24, at(bar, bar % 2 ? 2.5 : 3), k.beat * 1.5, 0.4, -0.35)
+        for (let b = 0; b < 4; b++) tick(k, at(bar, b), b % 2 ? 0.25 : 0.4, b % 2 ? 0.4 : -0.4)
+        if (bar % 2 === 0) timpani(k, c[0] - 12, at(bar, 0), 0.4)
+      }
+      for (const [n, b] of motif(71, true)) epiano(k, n, at(0, b + 1), k.beat, 0.5, 0)
+      swell(k, at(7, 1), k.beat * 3, 0.5)
+    },
+  },
+  // G major, 84 BPM. G - D - Em - C: climbing piano, strings and light drums join half-way.
+  hope: {
+    bpm: 84,
+    bars: 8,
+    write(k, at) {
+      const chords = [[55, 59, 62], [50, 54, 57], [52, 55, 59], [48, 52, 55]]
+      const roots = [43, 38, 40, 36]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, c, at(bar, 0), k.beat * 4, bar < 4 ? 0.6 : 1, bar < 4 ? 900 : 1500)
+        for (let e = 0; e < 8; e++) epiano(k, [c[0], c[1], c[2], c[0] + 12][e % 4] + (e > 3 ? 12 : 0), at(bar, e / 2), k.beat * 0.7, e ? 0.42 : 0.65, e % 2 ? 0.3 : -0.3)
+        bass(k, roots[bar % 4], at(bar, 0), k.beat * 3.6, 0.65)
+        if (bar >= 4) {
+          kick(k, at(bar, 0), 0.6)
+          kick(k, at(bar, 2.5), 0.4)
+          snare(k, at(bar, 1), 0.2)
+          snare(k, at(bar, 3), 0.24)
+          for (let e = 0; e < 8; e++) shaker(k, at(bar, e / 2), 0.35)
+        }
+      }
+      for (const [n, b] of motif(79, false)) bell(k, n, at(0, b), 0.5, 0)
+      for (const [n, b] of motif(79, false)) flute(k, n, at(4, b), k.beat * 1.2, 0.5)
+      swell(k, at(3, 2), k.beat * 2, 0.6)
+    },
+  },
+  // D mixolydian, 104 BPM. Dotara riff, tabla, flute answering: the road and the village.
+  baul: {
+    bpm: 104,
+    bars: 8,
+    write(k, at) {
+      const riff = [62, 69, 66, 69, 64, 69, 67, 66]
+      for (let bar = 0; bar < 8; bar++) {
+        const shift = [0, 0, -2, 0][bar % 4]
+        drone(k, 50 + shift, at(bar, 0), 0.5, -0.2)
+        riff.forEach((n, i) => pluck(k, n + shift, at(bar, i / 2), i % 2 ? 0.5 : 0.8, i % 2 ? 0.25 : -0.15, 0.55))
+        const beats: ['dha' | 'na' | 'ge' | 'ti' | 'dhi', number][] = [['dha', 0], ['ti', 0.5], ['na', 1], ['ge', 1.5], ['dhi', 2], ['ti', 2.5], ['na', 3], ['ge', 3.5]]
+        for (const [s, b] of beats) tabla(k, s, at(bar, b), b % 1 ? 0.5 : 0.8)
+        bass(k, 38 + shift, at(bar, 0), k.beat * 1.5, 0.5)
+      }
+      for (const [n, b] of motif(74, false)) flute(k, n, at(0, b), k.beat * 1.1, 0.7)
+      for (const [n, b] of [[78, 0], [76, 1], [74, 2], [72, 3]] as const) flute(k, n, at(5, b), k.beat, 0.55)
+    },
+  },
+  // A minor pentatonic, 70 BPM. Long flute lines over soft keys: a rainy afternoon.
+  monsoon: {
+    bpm: 70,
+    bars: 8,
+    write(k, at) {
+      const chords = [[45, 52, 57], [41, 48, 53], [48, 52, 55], [43, 50, 55]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, c, at(bar, 0), k.beat * 4, 0.65, 700)
+        for (const [i, b] of [[0, 0], [1, 1], [2, 2], [1, 3]] as const) epiano(k, c[i] + 12, at(bar, b), k.beat * 1.4, 0.35, i ? 0.25 : -0.25)
+        for (let e = 0; e < 8; e++) shaker(k, at(bar, e / 2), 0.16)
+      }
+      for (const [n, b] of motif(69, true)) flute(k, n, at(0, b), k.beat * 1.4, 0.6)
+      for (const [bar, n, b, len] of [[2, 76, 0, 2], [2, 74, 2, 1.5], [4, 72, 0, 2.5], [5, 69, 0, 3], [6, 74, 1, 2]] as const) flute(k, n, at(bar, b), k.beat * len, 0.5)
+    },
+  },
+  // D minor, 60 BPM. Dm - Bb - F - C: low strings, slow plucks: archive pictures.
+  archive: {
+    bpm: 60,
+    bars: 8,
+    write(k, at) {
+      const chords = [[50, 53, 57], [46, 50, 53], [53, 57, 60], [48, 52, 55]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, [c[0] - 12, ...c], at(bar, 0), k.beat * 4, 0.95, 620)
+        pluck(k, c[0], at(bar, 0), 0.55, -0.2, 0.35)
+        pluck(k, c[2], at(bar, 1.5), 0.4, 0.2, 0.35)
+        pluck(k, c[1] + 12, at(bar, 2.5), 0.4, 0, 0.35)
+        if (bar % 4 === 0) timpani(k, 38, at(bar, 0), 0.5)
+      }
+      for (const [n, b] of motif(62, true)) flute(k, n + 12, at(0, b), k.beat * 1.3, 0.45)
+      for (const [n, b] of motif(62, true)) epiano(k, n + 12, at(4, b), k.beat * 1.2, 0.45, 0)
+      swell(k, at(7, 0), k.beat * 4, 0.45)
+    },
+  },
+  // C minor, 132 BPM. Cm - Ab - Bb - G: running sixteenths and drums under a headline round-up.
+  fastdesk: {
+    bpm: 132,
+    bars: 8,
+    write(k, at) {
+      const chords = [[48, 51, 55], [44, 48, 51], [46, 50, 53], [43, 47, 50]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        for (let s = 0; s < 16; s++) pulseNote(k, c[[0, 1, 2, 1][s % 4]] + 12, at(bar, s / 4), k.beat * 0.2, s % 4 ? 0.45 : 0.85, s % 2 ? 0.3 : -0.3)
+        pad(k, c, at(bar, 0), k.beat * 4, 0.45, 900)
+        for (const b of [0, 1.5, 3]) bass(k, c[0] - 12, at(bar, b), k.beat * 0.7, 0.85)
+        kick(k, at(bar, 0), 0.85)
+        kick(k, at(bar, 1.5), 0.55)
+        kick(k, at(bar, 2.5), 0.6)
+        snare(k, at(bar, 1), 0.35)
+        snare(k, at(bar, 3), 0.38)
+        for (let e = 0; e < 8; e++) hat(k, at(bar, e / 2), e % 2 ? 0.6 : 0.3)
+      }
+      for (const [n, b] of motif(72, true)) stab(k, [n, n - 12], at(0, b), k.beat * 0.5, 0.5)
+      for (const [n, b] of motif(72, true)) bell(k, n + 12, at(4, b), 0.45, 0)
+      timpani(k, 36, at(0, 0), 0.7)
+      swell(k, at(7, 2), k.beat * 2, 0.7)
+    },
+  },
 }
 
 const cache = new Map<MusicId, Promise<AudioBuffer>>()

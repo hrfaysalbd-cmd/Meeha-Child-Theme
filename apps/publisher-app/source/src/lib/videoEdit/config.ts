@@ -49,6 +49,8 @@ export type MusicId = 'signature' | 'pulse' | 'calm' | 'showbiz' | 'desi' | 'inv
   | 'hottalk' | 'debate' | 'emotional' | 'heartfelt' | 'excited' | 'upbeat' | 'fiery' | 'rally' | 'weighty' | 'analysis'
   // round 46: the professional studio pack
   | 'urgent' | 'probe' | 'condolence' | 'victory' | 'matchday' | 'ballot' | 'corporate' | 'nature' | 'digital' | 'eid' | 'documentary' | 'talkshow' | 'bulletin' | 'tension'
+  // r67
+  | 'explainer' | 'reel' | 'mystery' | 'hope' | 'baul' | 'monsoon' | 'archive' | 'fastdesk'
 
 /** Round 26: the music library is shown in collapsible groups. */
 export type MusicGroup = 'talk' | 'news' | 'human' | 'fun' | 'deep'
@@ -78,31 +80,40 @@ export const MUSIC: { id: MusicId; name: string; hint: string; group: MusicGroup
   { id: 'anthem', name: 'জাতীয় ও উৎসব', hint: 'জাতীয় দিবস, বিজয়, উৎসব · বড় কর্ড ও টিম্পানি', group: 'fun' },
   { id: 'village', name: 'গ্রামবাংলা', hint: 'গ্রাম, লোকজ সংস্কৃতি, মেলা · তার-বাদ্য, তবলা ও বাঁশি', group: 'fun' },
   // round 30: beds for talk shows and speeches (kept light in the voice band)
-  { id: 'hottalk', name: 'হট টক', hint: 'টকশো, তীব্র প্রশ্ন · টানটান নিচু ছন্দ', group: 'talk', isNew: true },
-  { id: 'debate', name: 'তর্ক-বিতর্ক', hint: 'বিতর্ক, পাল্টাপাল্টি যুক্তি · চলমান বেস ও ড্রাম', group: 'talk', isNew: true },
-  { id: 'fiery', name: 'জ্বালাময়ী ভাষণ', hint: 'হিট স্পিচ, জোরালো বক্তব্য · টিম্পানি ও ব্রাস', group: 'talk', isNew: true },
-  { id: 'rally', name: 'জনসভা ও মিছিল', hint: 'সমাবেশ, স্লোগান, আন্দোলন · জোরালো বিট ও তালি', group: 'talk', isNew: true },
-  { id: 'excited', name: 'উত্তেজিত আলোচনা', hint: 'উচ্ছ্বসিত কথা, ভালো খবর · উজ্জ্বল ছন্দ ও তালি', group: 'talk', isNew: true },
-  { id: 'upbeat', name: 'চনমনে কথা', hint: 'হালকা আড্ডা, ভ্লগ, টিপস · মারিম্বা ও শেকার', group: 'talk', isNew: true },
-  { id: 'emotional', name: 'আবেগের কথা', hint: 'আবেগী সাক্ষাৎকার, স্মৃতিচারণ · নরম পিয়ানো ও স্ট্রিং', group: 'talk', isNew: true },
-  { id: 'heartfelt', name: 'হৃদয়ছোঁয়া', hint: 'আশার গল্প, মানবিক বার্তা · তার-বাদ্য ও ঘণ্টা', group: 'talk', isNew: true },
-  { id: 'weighty', name: 'শান্ত কিন্তু ওজনদার', hint: 'গম্ভীর বার্তা, সম্পাদকীয় · গভীর ড্রোন ও দূরের ঘণ্টা', group: 'talk', isNew: true },
-  { id: 'analysis', name: 'বিশ্লেষণ', hint: 'ব্যাখ্যা, বিশ্লেষণ, তথ্যভিত্তিক কথা · নিচু স্পন্দন ও টিকটিক', group: 'talk', isNew: true },
+  { id: 'hottalk', name: 'হট টক', hint: 'টকশো, তীব্র প্রশ্ন · টানটান নিচু ছন্দ', group: 'talk' },
+  { id: 'debate', name: 'তর্ক-বিতর্ক', hint: 'বিতর্ক, পাল্টাপাল্টি যুক্তি · চলমান বেস ও ড্রাম', group: 'talk' },
+  { id: 'fiery', name: 'জ্বালাময়ী ভাষণ', hint: 'হিট স্পিচ, জোরালো বক্তব্য · টিম্পানি ও ব্রাস', group: 'talk' },
+  { id: 'rally', name: 'জনসভা ও মিছিল', hint: 'সমাবেশ, স্লোগান, আন্দোলন · জোরালো বিট ও তালি', group: 'talk' },
+  { id: 'excited', name: 'উত্তেজিত আলোচনা', hint: 'উচ্ছ্বসিত কথা, ভালো খবর · উজ্জ্বল ছন্দ ও তালি', group: 'talk' },
+  { id: 'upbeat', name: 'চনমনে কথা', hint: 'হালকা আড্ডা, ভ্লগ, টিপস · মারিম্বা ও শেকার', group: 'talk' },
+  { id: 'emotional', name: 'আবেগের কথা', hint: 'আবেগী সাক্ষাৎকার, স্মৃতিচারণ · নরম পিয়ানো ও স্ট্রিং', group: 'talk' },
+  { id: 'heartfelt', name: 'হৃদয়ছোঁয়া', hint: 'আশার গল্প, মানবিক বার্তা · তার-বাদ্য ও ঘণ্টা', group: 'talk' },
+  { id: 'weighty', name: 'শান্ত কিন্তু ওজনদার', hint: 'গম্ভীর বার্তা, সম্পাদকীয় · গভীর ড্রোন ও দূরের ঘণ্টা', group: 'talk' },
+  { id: 'analysis', name: 'বিশ্লেষণ', hint: 'ব্যাখ্যা, বিশ্লেষণ, তথ্যভিত্তিক কথা · নিচু স্পন্দন ও টিকটিক', group: 'talk' },
   // round 46: professional studio pack (all original, synthesised in music.ts)
-  { id: 'urgent', name: 'জরুরি সংকেত', hint: 'ব্রেকিং, জরুরি ঘোষণা · দ্রুত স্ট্রিং-অস্টিনাটো ও টিকটিক', group: 'news', isNew: true },
-  { id: 'bulletin', name: 'সকালের বুলেটিন', hint: 'নিয়মিত বুলেটিন, শিরোনাম পাঠ · উজ্জ্বল পালস ও বেল', group: 'news', isNew: true },
-  { id: 'ballot', name: 'ভোটের হাওয়া', hint: 'নির্বাচন, রাজনীতি, সংসদ · নিরপেক্ষ, স্থির ছন্দ', group: 'news', isNew: true },
-  { id: 'corporate', name: 'বাজার ও ব্যবসা', hint: 'অর্থনীতি, বাজেট, শেয়ারবাজার · করপোরেট প্লাক ও তালি', group: 'news', isNew: true },
-  { id: 'digital', name: 'ডিজিটাল প্রযুক্তি', hint: 'প্রযুক্তি, স্টার্টআপ, এআই · আধুনিক সিন্থ পালস', group: 'news', isNew: true },
-  { id: 'probe', name: 'গোপন অনুসন্ধান', hint: 'তদন্ত, দুর্নীতি, রহস্য · অন্ধকার ড্রোন ও হৃৎস্পন্দন', group: 'deep', isNew: true },
-  { id: 'tension', name: 'টানটান উত্তেজনা', hint: 'সংঘাত, উদ্ধার, শ্বাসরুদ্ধকর মুহূর্ত · টিম্পানি ও স্ট্রিং', group: 'deep', isNew: true },
-  { id: 'matchday', name: 'মাঠের উত্তাপ', hint: 'খেলা, হাইলাইটস, জয় · দ্রুত ড্রাম ও ব্রাস', group: 'deep', isNew: true },
-  { id: 'documentary', name: 'ডকুমেন্টারি আবহ', hint: 'দীর্ঘ প্রতিবেদন, ফিচার · প্যাড, ড্রোন ও দূরের ঘণ্টা', group: 'deep', isNew: true },
-  { id: 'condolence', name: 'শোকবার্তা', hint: 'মৃত্যু, শোক, স্মরণ · খুব ধীর পিয়ানো ও স্ট্রিং', group: 'human', isNew: true },
-  { id: 'nature', name: 'প্রকৃতির শান্তি', hint: 'আবহাওয়া, পরিবেশ, কৃষি · বাঁশি, মারিম্বা ও নরম প্যাড', group: 'human', isNew: true },
-  { id: 'talkshow', name: 'টকশো লাইট', hint: 'হালকা আলোচনা, অতিথি পর্ব · ই-পিয়ানো ও নরম ড্রাম', group: 'talk', isNew: true },
-  { id: 'victory', name: 'বিজয়ের সুর', hint: 'বিজয় দিবস, স্বাধীনতা, জাতীয় গর্ব · নিজস্ব মৌলিক সুর (জাতীয় সংগীত নয়)', group: 'fun', isNew: true },
-  { id: 'eid', name: 'ঈদ আনন্দ', hint: 'ঈদ, পূজা, উৎসব, শুভেচ্ছা · তবলা, দোতারা ও ঘণ্টা', group: 'fun', isNew: true },
+  { id: 'urgent', name: 'জরুরি সংকেত', hint: 'ব্রেকিং, জরুরি ঘোষণা · দ্রুত স্ট্রিং-অস্টিনাটো ও টিকটিক', group: 'news' },
+  { id: 'bulletin', name: 'সকালের বুলেটিন', hint: 'নিয়মিত বুলেটিন, শিরোনাম পাঠ · উজ্জ্বল পালস ও বেল', group: 'news' },
+  { id: 'ballot', name: 'ভোটের হাওয়া', hint: 'নির্বাচন, রাজনীতি, সংসদ · নিরপেক্ষ, স্থির ছন্দ', group: 'news' },
+  { id: 'corporate', name: 'বাজার ও ব্যবসা', hint: 'অর্থনীতি, বাজেট, শেয়ারবাজার · করপোরেট প্লাক ও তালি', group: 'news' },
+  { id: 'digital', name: 'ডিজিটাল প্রযুক্তি', hint: 'প্রযুক্তি, স্টার্টআপ, এআই · আধুনিক সিন্থ পালস', group: 'news' },
+  { id: 'probe', name: 'গোপন অনুসন্ধান', hint: 'তদন্ত, দুর্নীতি, রহস্য · অন্ধকার ড্রোন ও হৃৎস্পন্দন', group: 'deep' },
+  { id: 'tension', name: 'টানটান উত্তেজনা', hint: 'সংঘাত, উদ্ধার, শ্বাসরুদ্ধকর মুহূর্ত · টিম্পানি ও স্ট্রিং', group: 'deep' },
+  { id: 'matchday', name: 'মাঠের উত্তাপ', hint: 'খেলা, হাইলাইটস, জয় · দ্রুত ড্রাম ও ব্রাস', group: 'deep' },
+  { id: 'documentary', name: 'ডকুমেন্টারি আবহ', hint: 'দীর্ঘ প্রতিবেদন, ফিচার · প্যাড, ড্রোন ও দূরের ঘণ্টা', group: 'deep' },
+  { id: 'condolence', name: 'শোকবার্তা', hint: 'মৃত্যু, শোক, স্মরণ · খুব ধীর পিয়ানো ও স্ট্রিং', group: 'human' },
+  { id: 'nature', name: 'প্রকৃতির শান্তি', hint: 'আবহাওয়া, পরিবেশ, কৃষি · বাঁশি, মারিম্বা ও নরম প্যাড', group: 'human' },
+  { id: 'talkshow', name: 'টকশো লাইট', hint: 'হালকা আলোচনা, অতিথি পর্ব · ই-পিয়ানো ও নরম ড্রাম', group: 'talk' },
+  { id: 'victory', name: 'বিজয়ের সুর', hint: 'বিজয় দিবস, স্বাধীনতা, জাতীয় গর্ব · নিজস্ব মৌলিক সুর (জাতীয় সংগীত নয়)', group: 'fun' },
+  { id: 'eid', name: 'ঈদ আনন্দ', hint: 'ঈদ, পূজা, উৎসব, শুভেচ্ছা · তবলা, দোতারা ও ঘণ্টা', group: 'fun' },
+  // r67
+  { id: 'explainer', name: 'সহজ ব্যাখ্যা', hint: 'কী, কেন, কীভাবে · কৌতূহলী মারিম্বা ও আঙুলের তুড়ি', group: 'talk', isNew: true },
+  { id: 'reel', name: 'রিলের ছন্দ', hint: 'ছোট রিল, দ্রুত কাট · আধুনিক বিট ও মোটা বেস', group: 'fun', isNew: true },
+  { id: 'mystery', name: 'নিখোঁজ রহস্য', hint: 'নিখোঁজ, খুন, রহস্য · ফাঁকা পিয়ানো ও টিকটিক', group: 'deep', isNew: true },
+  { id: 'hope', name: 'ঘুরে দাঁড়ানো', hint: 'সাফল্য, ত্রাণ, ভালো খবর · উঠতে থাকা পিয়ানো ও স্ট্রিং', group: 'human', isNew: true },
+  { id: 'baul', name: 'বাউল পথ', hint: 'লোকগান, গ্রাম, ভ্রমণ · দোতারা, তবলা ও বাঁশি', group: 'fun', isNew: true },
+  { id: 'monsoon', name: 'বর্ষার বিকেল', hint: 'বৃষ্টি, নদী, প্রকৃতি · ধীর বাঁশি ও নরম পিয়ানো', group: 'human', isNew: true },
+  { id: 'archive', name: 'ইতিহাসের পাতা', hint: 'মুক্তিযুদ্ধ, ফিরে দেখা, আর্কাইভ · গভীর প্যাড ও ধীর তার-বাদ্য', group: 'deep', isNew: true },
+  { id: 'fastdesk', name: 'দ্রুত শিরোনাম', hint: 'এক মিনিটের খবর, শিরোনাম পাঠ · ছুটন্ত পালস ও ড্রাম', group: 'news', isNew: true },
 ]
 
 /** Round 46: moods for the filter chips of the music library. */
@@ -128,6 +139,7 @@ export const MUSIC_MOOD_OF: Record<MusicId, MusicMood[]> = {
   heartfelt: ['talk', 'calm'], excited: ['talk', 'energy'], upbeat: ['talk', 'festive'], fiery: ['talk', 'proud'], rally: ['talk', 'energy'], weighty: ['talk', 'ambient'],
   analysis: ['talk', 'neutral'], urgent: ['urgent'], probe: ['dark'], condolence: ['sad'], victory: ['proud'], matchday: ['energy'], ballot: ['neutral'],
   corporate: ['business'], nature: ['calm'], digital: ['tech'], eid: ['festive'], documentary: ['ambient'], talkshow: ['talk', 'calm'], bulletin: ['neutral', 'urgent'], tension: ['dark', 'urgent'],
+  explainer: ['talk', 'neutral'], reel: ['energy'], mystery: ['dark'], hope: ['calm', 'proud'], baul: ['festive', 'calm'], monsoon: ['calm', 'ambient'], archive: ['ambient', 'sad'], fastdesk: ['urgent', 'neutral'],
 }
 
 export const DEFAULT_MUSIC: MusicId = 'signature'
@@ -485,6 +497,19 @@ export type ThumbTemplate =
   | 'showbiz'
   | 'economy'
   | 'campus'
+  // r67
+  | 'stack'
+  | 'beforeafter'
+  | 'newspaper'
+  | 'place'
+  | 'cctv'
+  | 'tri'
+  | 'sidebar'
+  | 'popquote'
+  | 'torn'
+  | 'spotlight'
+  | 'file'
+  | 'mourning'
 
 /** Round 26: the thumbnail's shape. 'video' = the video's own shape. */
 export type ThumbSize = '16:9' | '9:16' | '1:1' | '4:5' | 'video'
@@ -730,21 +755,21 @@ export interface FrameInfo {
 
 export const FRAMES: FrameInfo[] = [
   // round 46: subject desks
-  { id: 'vote', name: 'নির্বাচনী ডেস্ক', hint: 'গাঢ় সবুজ-নীল, টিক চিহ্নের ব্যালট ও চলমান ফলাফল-বার', label: 'নির্বাচন', swatch: ['#0B3B2E', '#F2C230'], group: 'desk', isNew: true },
-  { id: 'budget', name: 'বাজেট ও অর্থনীতি', hint: 'নেভি, ওঠানামা করা বার-চার্ট ও ৳ চিহ্ন', label: 'বাজেট', swatch: ['#0A1A3A', '#34D399'], group: 'desk', isNew: true },
-  { id: 'court', name: 'আদালত ও আইন', hint: 'মেরুন-কালো, সোনালি দাঁড়িপাল্লা ও স্তম্ভ', label: 'আদালত', swatch: ['#3A0D12', '#D4AF37'], group: 'desk', isNew: true },
-  { id: 'accident', name: 'দুর্ঘটনা ও উদ্ধার', hint: 'গাঢ় ধূসর, হলুদ-কালো সতর্ক রেখা ও কমলা বাতি', label: 'দুর্ঘটনা', swatch: ['#1C1C1E', '#F59E0B'], group: 'desk', isNew: true },
-  { id: 'medical', name: 'স্বাস্থ্য ও চিকিৎসা', hint: 'সাদা-টিল, স্পন্দিত চিকিৎসা-চিহ্ন ও ইসিজি', label: 'স্বাস্থ্য', swatch: ['#F0FDFA', '#0D9488'], group: 'desk', isNew: true },
-  { id: 'education', name: 'শিক্ষা ও ক্যাম্পাস', hint: 'ইন্ডিগো, খাতার রেখা ও গ্র্যাজুয়েশন টুপি', label: 'শিক্ষা', swatch: ['#1E1B6B', '#FBBF24'], group: 'desk', isNew: true },
-  { id: 'stadium', name: 'স্টেডিয়াম', hint: 'রাতের মাঠ, ফ্লাডলাইটের আলো ও স্কোরবোর্ড', label: 'খেলা', swatch: ['#052E1B', '#E11D48'], group: 'desk', isNew: true },
-  { id: 'glamour', name: 'রেড কার্পেট', hint: 'কালো-লাল কার্পেট, সোনালি স্পটলাইট ও ঝিকমিক', label: 'বিনোদন', swatch: ['#1A0006', '#F5C542'], group: 'desk', isNew: true },
-  { id: 'agri', name: 'কৃষি ও গ্রাম', hint: 'সবুজ ধানক্ষেত, দোলা খাওয়া শিষ ও সূর্য', label: 'কৃষি', swatch: ['#14532D', '#FACC15'], group: 'desk', isNew: true },
-  { id: 'religion', name: 'ধর্ম ও উৎসব', hint: 'গাঢ় সবুজ-নীল, চাঁদ-তারা ও নকশি কারুকাজ', label: 'ধর্ম', swatch: ['#0A2A3A', '#E7C873'], group: 'desk', isNew: true },
-  { id: 'tricolor', name: 'ত্রিরঙা স্রোত', hint: 'গাঢ় নীল, উপরে লাল-হলুদ-সবুজ বার বয়ে চলে', label: 'শিরোনাম', swatch: ['#0A1430', '#FFC20E'], group: 'color', isNew: true },
-  { id: 'ribbon', name: 'রঙিন ফিতা', hint: 'সাদা, উপরে তিন রঙের ফিতা পতাকার মতো দোলে', label: 'শিরোনাম', swatch: ['#FFFFFF', '#12A150'], group: 'color', isNew: true },
-  { id: 'rhythm', name: 'রঙের ছন্দ', hint: 'কালো, তিন রঙের ভাগ ছন্দে বড়-ছোট হয়, ঝিলিক', label: 'সর্বশেষ', swatch: ['#0A0A0A', '#CC2A1F'], group: 'color', isNew: true },
-  { id: 'festive', name: 'উৎসবের আলো', hint: 'সবুজ-নীল, উপরে তিন রঙের চলমান বাতি', label: 'শিরোনাম', swatch: ['#063B2C', '#FFC20E'], group: 'color', isNew: true },
-  { id: 'signal', name: 'সিগন্যাল বার', hint: 'গাঢ় স্লেট, তিন রঙ পালা করে জ্বলে, সর্বশেষ ব্যাজ', label: 'সর্বশেষ', swatch: ['#0F172A', '#12A150'], group: 'color', isNew: true },
+  { id: 'vote', name: 'নির্বাচনী ডেস্ক', hint: 'গাঢ় সবুজ-নীল, টিক চিহ্নের ব্যালট ও চলমান ফলাফল-বার', label: 'নির্বাচন', swatch: ['#0B3B2E', '#F2C230'], group: 'desk' },
+  { id: 'budget', name: 'বাজেট ও অর্থনীতি', hint: 'নেভি, ওঠানামা করা বার-চার্ট ও ৳ চিহ্ন', label: 'বাজেট', swatch: ['#0A1A3A', '#34D399'], group: 'desk' },
+  { id: 'court', name: 'আদালত ও আইন', hint: 'মেরুন-কালো, সোনালি দাঁড়িপাল্লা ও স্তম্ভ', label: 'আদালত', swatch: ['#3A0D12', '#D4AF37'], group: 'desk' },
+  { id: 'accident', name: 'দুর্ঘটনা ও উদ্ধার', hint: 'গাঢ় ধূসর, হলুদ-কালো সতর্ক রেখা ও কমলা বাতি', label: 'দুর্ঘটনা', swatch: ['#1C1C1E', '#F59E0B'], group: 'desk' },
+  { id: 'medical', name: 'স্বাস্থ্য ও চিকিৎসা', hint: 'সাদা-টিল, স্পন্দিত চিকিৎসা-চিহ্ন ও ইসিজি', label: 'স্বাস্থ্য', swatch: ['#F0FDFA', '#0D9488'], group: 'desk' },
+  { id: 'education', name: 'শিক্ষা ও ক্যাম্পাস', hint: 'ইন্ডিগো, খাতার রেখা ও গ্র্যাজুয়েশন টুপি', label: 'শিক্ষা', swatch: ['#1E1B6B', '#FBBF24'], group: 'desk' },
+  { id: 'stadium', name: 'স্টেডিয়াম', hint: 'রাতের মাঠ, ফ্লাডলাইটের আলো ও স্কোরবোর্ড', label: 'খেলা', swatch: ['#052E1B', '#E11D48'], group: 'desk' },
+  { id: 'glamour', name: 'রেড কার্পেট', hint: 'কালো-লাল কার্পেট, সোনালি স্পটলাইট ও ঝিকমিক', label: 'বিনোদন', swatch: ['#1A0006', '#F5C542'], group: 'desk' },
+  { id: 'agri', name: 'কৃষি ও গ্রাম', hint: 'সবুজ ধানক্ষেত, দোলা খাওয়া শিষ ও সূর্য', label: 'কৃষি', swatch: ['#14532D', '#FACC15'], group: 'desk' },
+  { id: 'religion', name: 'ধর্ম ও উৎসব', hint: 'গাঢ় সবুজ-নীল, চাঁদ-তারা ও নকশি কারুকাজ', label: 'ধর্ম', swatch: ['#0A2A3A', '#E7C873'], group: 'desk' },
+  { id: 'tricolor', name: 'ত্রিরঙা স্রোত', hint: 'গাঢ় নীল, উপরে লাল-হলুদ-সবুজ বার বয়ে চলে', label: 'শিরোনাম', swatch: ['#0A1430', '#FFC20E'], group: 'color' },
+  { id: 'ribbon', name: 'রঙিন ফিতা', hint: 'সাদা, উপরে তিন রঙের ফিতা পতাকার মতো দোলে', label: 'শিরোনাম', swatch: ['#FFFFFF', '#12A150'], group: 'color' },
+  { id: 'rhythm', name: 'রঙের ছন্দ', hint: 'কালো, তিন রঙের ভাগ ছন্দে বড়-ছোট হয়, ঝিলিক', label: 'সর্বশেষ', swatch: ['#0A0A0A', '#CC2A1F'], group: 'color' },
+  { id: 'festive', name: 'উৎসবের আলো', hint: 'সবুজ-নীল, উপরে তিন রঙের চলমান বাতি', label: 'শিরোনাম', swatch: ['#063B2C', '#FFC20E'], group: 'color' },
+  { id: 'signal', name: 'সিগন্যাল বার', hint: 'গাঢ় স্লেট, তিন রঙ পালা করে জ্বলে, সর্বশেষ ব্যাজ', label: 'সর্বশেষ', swatch: ['#0F172A', '#12A150'], group: 'color' },
   { id: 'world', name: 'আন্তর্জাতিক', hint: 'নীল, ঘুরন্ত তারের গ্লোব', label: 'বিশ্ব', swatch: ['#071A44', '#FFC20E'], group: 'nil' },
   { id: 'crime', name: 'অপরাধ', hint: 'কালো, লাল-নীল পুলিশ আলো, হলুদ টেপ', label: 'অপরাধ', swatch: ['#0A0A0A', '#FACC15'], group: 'breaking' },
   { id: 'gold', name: 'প্রিমিয়াম সোনালি', hint: 'কালো ও সোনালি রেখা, ঝিলিক', label: 'বিশেষ', swatch: ['#0B0905', '#D6B45E'], group: 'special' },
@@ -803,20 +828,20 @@ export interface SceneInfo<T extends string> {
 
 export const INTROS: SceneInfo<IntroId>[] = [
   // round 46: professional studio pack
-  { id: 'i-election', name: 'নির্বাচনী ইন্ট্রো', hint: 'ব্যালটে টিক পড়ে, “নির্বাচন”, তারপর শিরোনাম', duration: 3.6, group: 'desk', isNew: true },
-  { id: 'i-budget', name: 'বাজেট ইন্ট্রো', hint: 'বার-চার্ট ওঠে, ৳ কয়েন ঘোরে, শিরোনাম', duration: 3.6, group: 'desk', isNew: true },
-  { id: 'i-court', name: 'আদালত ইন্ট্রো', hint: 'হাতুড়ির আঘাত, দাঁড়িপাল্লা দোলে, শিরোনাম', duration: 3.6, group: 'desk', isNew: true },
-  { id: 'i-weather', name: 'আবহাওয়া বার্তা', hint: 'আকাশ, সূর্য ও ভেসে আসা মেঘ-বৃষ্টি, শিরোনাম', duration: 3.6, group: 'desk', isNew: true },
-  { id: 'i-scoreboard', name: 'স্কোরবোর্ড', hint: 'ফ্লাডলাইট জ্বলে, স্কোরবোর্ডে শিরোনাম উল্টে আসে', duration: 3.4, group: 'desk', isNew: true },
-  { id: 'i-tri-burst', name: 'ত্রিরঙা বিস্ফোরণ', hint: 'লাল-হলুদ-সবুজ বলয় ছড়িয়ে পড়ে, লোগো, শিরোনাম', duration: 3.4, group: 'color', isNew: true },
-  { id: 'i-ticker', name: 'টিভি টিকার ওপেন', hint: 'চলমান “সর্বশেষ” টিকার সারি, মাঝে শিরোনামের বাক্স', duration: 3.4, group: 'breaking', isNew: true },
-  { id: 'i-docu', name: 'ডকুমেন্টারি ওপেন', hint: 'সিনেমার কালো পট্টি, আলোর রেখা, ধীরে শিরোনাম', duration: 4, group: 'special', isNew: true },
-  { id: 'i-eid', name: 'উৎসবের শুভেচ্ছা', hint: 'চাঁদ, ঝুলন্ত বাতি ও তারা — ঈদ, পূজা, উৎসব', duration: 3.8, group: 'topic', isNew: true },
-  { id: 'i-mourn', name: 'শোক ও স্মরণ', hint: 'কালো পটভূমি, মোমবাতির আলো, সংযত শিরোনাম', duration: 4, group: 'special', isNew: true },
-  { id: 'shatter', name: 'ব্রেকিং শক', hint: 'সাদা ঝলক, কাচের টুকরো জুড়ে লাল স্ল্যাব, ঝাঁকুনি', duration: 3.8, group: 'breaking', isNew: true },
-  { id: 'globe', name: 'ঘুরন্ত গ্লোব', hint: 'ঘুরন্ত পৃথিবী, সোনালি কক্ষপথ, মাঝে লোগো', duration: 4, group: 'nil', isNew: true },
-  { id: 'kinetic', name: 'কাইনেটিক শিরোনাম', hint: 'শিরোনামের প্রতিটি শব্দ রঙ বদলে ঝাঁপিয়ে আসে', duration: 3.8, group: 'news', isNew: true },
-  { id: 'split', name: 'স্প্লিট রিভিল', hint: 'নীল-সোনালি দুই ভাগ সরে লোগো, তারপর শিরোনাম', duration: 3.4, group: 'nil', isNew: true },
+  { id: 'i-election', name: 'নির্বাচনী ইন্ট্রো', hint: 'ব্যালটে টিক পড়ে, “নির্বাচন”, তারপর শিরোনাম', duration: 3.6, group: 'desk' },
+  { id: 'i-budget', name: 'বাজেট ইন্ট্রো', hint: 'বার-চার্ট ওঠে, ৳ কয়েন ঘোরে, শিরোনাম', duration: 3.6, group: 'desk' },
+  { id: 'i-court', name: 'আদালত ইন্ট্রো', hint: 'হাতুড়ির আঘাত, দাঁড়িপাল্লা দোলে, শিরোনাম', duration: 3.6, group: 'desk' },
+  { id: 'i-weather', name: 'আবহাওয়া বার্তা', hint: 'আকাশ, সূর্য ও ভেসে আসা মেঘ-বৃষ্টি, শিরোনাম', duration: 3.6, group: 'desk' },
+  { id: 'i-scoreboard', name: 'স্কোরবোর্ড', hint: 'ফ্লাডলাইট জ্বলে, স্কোরবোর্ডে শিরোনাম উল্টে আসে', duration: 3.4, group: 'desk' },
+  { id: 'i-tri-burst', name: 'ত্রিরঙা বিস্ফোরণ', hint: 'লাল-হলুদ-সবুজ বলয় ছড়িয়ে পড়ে, লোগো, শিরোনাম', duration: 3.4, group: 'color' },
+  { id: 'i-ticker', name: 'টিভি টিকার ওপেন', hint: 'চলমান “সর্বশেষ” টিকার সারি, মাঝে শিরোনামের বাক্স', duration: 3.4, group: 'breaking' },
+  { id: 'i-docu', name: 'ডকুমেন্টারি ওপেন', hint: 'সিনেমার কালো পট্টি, আলোর রেখা, ধীরে শিরোনাম', duration: 4, group: 'special' },
+  { id: 'i-eid', name: 'উৎসবের শুভেচ্ছা', hint: 'চাঁদ, ঝুলন্ত বাতি ও তারা — ঈদ, পূজা, উৎসব', duration: 3.8, group: 'topic' },
+  { id: 'i-mourn', name: 'শোক ও স্মরণ', hint: 'কালো পটভূমি, মোমবাতির আলো, সংযত শিরোনাম', duration: 4, group: 'special' },
+  { id: 'shatter', name: 'ব্রেকিং শক', hint: 'সাদা ঝলক, কাচের টুকরো জুড়ে লাল স্ল্যাব, ঝাঁকুনি', duration: 3.8, group: 'breaking' },
+  { id: 'globe', name: 'ঘুরন্ত গ্লোব', hint: 'ঘুরন্ত পৃথিবী, সোনালি কক্ষপথ, মাঝে লোগো', duration: 4, group: 'nil' },
+  { id: 'kinetic', name: 'কাইনেটিক শিরোনাম', hint: 'শিরোনামের প্রতিটি শব্দ রঙ বদলে ঝাঁপিয়ে আসে', duration: 3.8, group: 'news' },
+  { id: 'split', name: 'স্প্লিট রিভিল', hint: 'নীল-সোনালি দুই ভাগ সরে লোগো, তারপর শিরোনাম', duration: 3.4, group: 'nil' },
   { id: 'nil-reveal', name: 'মিহা নীল রিভিল', hint: 'সোনালি রেখা থেকে লোগো, তারপর শিরোনাম', duration: 3.6, group: 'nil' },
   { id: 'tv-open', name: 'টিভি নিউজ ওপেনিং', hint: 'ঘুরন্ত বলয়, আলোর রেখা, লোয়ার-থার্ডে শিরোনাম', duration: 4, group: 'nil' },
   { id: 'meeha-logo', name: 'মিহা লোগো এনিমেশন', hint: 'আপনার দেওয়া লোগো এনিমেশন (৩.৫ সেকেন্ড)', group: 'brand' },
@@ -834,16 +859,16 @@ export const INTROS: SceneInfo<IntroId>[] = [
 
 export const OUTROS: SceneInfo<OutroId>[] = [
   // round 46: professional studio pack
-  { id: 'o-tri', name: 'ত্রিরঙা এন্ড কার্ড', hint: 'তিন রঙের বার সরে লোগো ও “ফলো করুন”', duration: 4.5, group: 'color', isNew: true },
-  { id: 'o-website', name: 'ওয়েবসাইট কার্ড', hint: 'ব্রাউজারের ঠিকানায় meeha.news টাইপ হয়, কার্সার চাপে', duration: 4.5, group: 'nil', isNew: true },
-  { id: 'o-next', name: 'পরের খবর', hint: '“পরের খবর দেখতে চোখ রাখুন” — তীর ও কার্ডের সারি', duration: 4, group: 'news', isNew: true },
-  { id: 'o-social-grid', name: 'সোশ্যাল গ্রিড', hint: 'ফেসবুক, ইউটিউব, ইনস্টাগ্রাম ও ওয়েবসাইটের টাইল উল্টে আসে', duration: 4.5, group: 'nil', isNew: true },
-  { id: 'o-wave', name: 'ঢেউ ধন্যবাদ', hint: 'নীল ঢেউ উঠে আসে, “দেখার জন্য ধন্যবাদ”', duration: 4, group: 'news', isNew: true },
-  { id: 'o-signoff', name: 'আজকের মতো বিদায়', hint: '“এই ছিল আজকের খবর” — তারিখ, লোগো ও ঠিকানা', duration: 4.5, group: 'news', isNew: true },
-  { id: 'o-mourn', name: 'শোক বার্তা', hint: 'সংযত সাদা-কালো, “গভীর শোক ও সমবেদনা”', duration: 4.5, group: 'special', isNew: true },
-  { id: 'subscribe', name: 'সাবস্ক্রাইব করুন', hint: 'বড় বোতাম, কার্সার চাপ দেয়, বেল বাজে', duration: 5, group: 'nil', isNew: true },
-  { id: 'staytuned', name: 'চোখ রাখুন', hint: 'ঘুরন্ত আলোর রশ্মি, লোগো নেমে আসে, ঠিকানা', duration: 4.5, group: 'nil', isNew: true },
-  { id: 'thanks-burst', name: 'রঙিন ধন্যবাদ', hint: 'কনফেটি, “দেখার জন্য ধন্যবাদ”, লাইক · শেয়ার · কমেন্ট', duration: 4, group: 'news', isNew: true },
+  { id: 'o-tri', name: 'ত্রিরঙা এন্ড কার্ড', hint: 'তিন রঙের বার সরে লোগো ও “ফলো করুন”', duration: 4.5, group: 'color' },
+  { id: 'o-website', name: 'ওয়েবসাইট কার্ড', hint: 'ব্রাউজারের ঠিকানায় meeha.news টাইপ হয়, কার্সার চাপে', duration: 4.5, group: 'nil' },
+  { id: 'o-next', name: 'পরের খবর', hint: '“পরের খবর দেখতে চোখ রাখুন” — তীর ও কার্ডের সারি', duration: 4, group: 'news' },
+  { id: 'o-social-grid', name: 'সোশ্যাল গ্রিড', hint: 'ফেসবুক, ইউটিউব, ইনস্টাগ্রাম ও ওয়েবসাইটের টাইল উল্টে আসে', duration: 4.5, group: 'nil' },
+  { id: 'o-wave', name: 'ঢেউ ধন্যবাদ', hint: 'নীল ঢেউ উঠে আসে, “দেখার জন্য ধন্যবাদ”', duration: 4, group: 'news' },
+  { id: 'o-signoff', name: 'আজকের মতো বিদায়', hint: '“এই ছিল আজকের খবর” — তারিখ, লোগো ও ঠিকানা', duration: 4.5, group: 'news' },
+  { id: 'o-mourn', name: 'শোক বার্তা', hint: 'সংযত সাদা-কালো, “গভীর শোক ও সমবেদনা”', duration: 4.5, group: 'special' },
+  { id: 'subscribe', name: 'সাবস্ক্রাইব করুন', hint: 'বড় বোতাম, কার্সার চাপ দেয়, বেল বাজে', duration: 5, group: 'nil' },
+  { id: 'staytuned', name: 'চোখ রাখুন', hint: 'ঘুরন্ত আলোর রশ্মি, লোগো নেমে আসে, ঠিকানা', duration: 4.5, group: 'nil' },
+  { id: 'thanks-burst', name: 'রঙিন ধন্যবাদ', hint: 'কনফেটি, “দেখার জন্য ধন্যবাদ”, লাইক · শেয়ার · কমেন্ট', duration: 4, group: 'news' },
   { id: 'nil-end', name: 'মিহা নীল এন্ড কার্ড', hint: 'লোগো, “ফলো করুন”, সোশ্যাল আইকন ও ঠিকানা', duration: 5, group: 'nil' },
   { id: 'endscreen', name: 'ইউটিউব এন্ড স্ক্রিন', hint: 'ইউটিউবের “পরের ভিডিও” ও সাবস্ক্রাইবের জায়গা রেখে (২০ সে. পর্যন্ত লাগে না, ৮ সে.)', duration: 8, group: 'nil' },
   { id: 'credits', name: 'ক্রেডিট', hint: 'প্রতিবেদক, সম্পাদনা ও তারিখ', duration: 4.5, group: 'nil' },
@@ -1057,8 +1082,9 @@ export function graphicAspect(kind: GraphicKind) {
 
 export const STICKER_COLORS = ['#EF4444', '#FACC15', '#22C55E', '#FFFFFF', '#025AB2']
 
-export type ThumbGroup = 'nil' | 'news' | 'breaking' | 'face' | 'impact' | 'topic'
+export type ThumbGroup = 'fresh' | 'nil' | 'news' | 'breaking' | 'face' | 'impact' | 'topic'
 export const THUMB_GROUPS: { id: ThumbGroup; name: string; hint: string }[] = [
+  { id: 'fresh', name: 'নতুন নকশা', hint: 'পত্রিকা, আগে ও এখন, সিসিটিভি, গোপন নথি…' },
   { id: 'nil', name: 'মিহা নীল', hint: 'ফটোকার্ডের নীল-সোনালি নকশা' },
   { id: 'news', name: 'সংবাদ', hint: 'সাধারণ খবরের থাম্বনেইল' },
   { id: 'breaking', name: 'ব্রেকিং ও লাইভ', hint: 'জরুরি, সরাসরি, এক্সক্লুসিভ' },
@@ -1068,14 +1094,26 @@ export const THUMB_GROUPS: { id: ThumbGroup; name: string; hint: string }[] = [
 ]
 
 export const THUMB_TEMPLATES: { id: ThumbTemplate; name: string; hint: string; group: ThumbGroup; isNew?: boolean }[] = [
+  { id: 'stack', name: 'ধাপে ধাপে লাইন', hint: 'প্রতিটি লাইন আলাদা রঙের বারে', group: 'fresh', isNew: true },
+  { id: 'beforeafter', name: 'আগে ও এখন', hint: 'দুই ছবি পাশাপাশি; ছোট লাইনে “আগে | এখন” লিখে বদলানো যায়', group: 'fresh', isNew: true },
+  { id: 'newspaper', name: 'পত্রিকার পাতা', hint: 'পত্রিকার নাম, তারিখ, সাদাকালো ছবি', group: 'fresh', isNew: true },
+  { id: 'place', name: 'জায়গার পিন', hint: 'ওপরে বড় করে জায়গার নাম, মানচিত্রের পিন', group: 'fresh', isNew: true },
+  { id: 'cctv', name: 'সিসিটিভি', hint: 'রেকর্ডিংয়ের চিহ্ন, সময়, ধূসর ছবি', group: 'fresh', isNew: true },
+  { id: 'tri', name: 'তিন রঙের বার', hint: 'লাল-হলুদ-সবুজ দাগ, সাদা পট্টি', group: 'fresh', isNew: true },
+  { id: 'sidebar', name: 'পাশের দণ্ড', hint: 'বাঁ পাশে লম্বা রঙিন দণ্ডে বিভাগের নাম', group: 'fresh', isNew: true },
+  { id: 'popquote', name: 'কথার বেলুন', hint: 'বক্তার মুখ আর বেলুনে তাঁর কথা', group: 'fresh', isNew: true },
+  { id: 'torn', name: 'ছেঁড়া কাগজ', hint: 'ছেঁড়া কাগজের ফালিতে শিরোনাম', group: 'fresh', isNew: true },
+  { id: 'spotlight', name: 'আলোর বৃত্ত', hint: 'সব অন্ধকার, এক জায়গায় আলো', group: 'fresh', isNew: true },
+  { id: 'file', name: 'গোপন নথি', hint: 'ফাইলে আটকানো ছবি, লাল সিল', group: 'fresh', isNew: true },
+  { id: 'mourning', name: 'শোক', hint: 'সাদাকালো, সংযত, নাম ও সাল', group: 'fresh', isNew: true },
   { id: 'nil-bar', name: 'নীল পট্টি', hint: 'নিচে নেভি পট্টি, সোনালি দাগ', group: 'nil' },
   { id: 'nil-split', name: 'নীল ভাগ', hint: 'একপাশে ছবি, অন্যপাশে লেখা', group: 'nil' },
   { id: 'nil-frame', name: 'নীল ফ্রেম', hint: 'ছবি ফ্রেমে, সোনালি কোণ', group: 'nil' },
   { id: 'nil-quote', name: 'নীল উক্তি', hint: 'বড় উদ্ধৃতি চিহ্ন, বক্তার নাম', group: 'nil' },
   { id: 'nil-card', name: 'সাদা কার্ড', hint: 'সাদা কার্ডে নেভি লেখা, মার্কার', group: 'nil' },
-  { id: 'nil-poster', name: 'নীল পোস্টার', hint: 'নিচে তির্যক নীল অংশ, সোনালি দাগ', group: 'nil', isNew: true },
-  { id: 'nil-circle', name: 'নীল বৃত্ত', hint: 'গোল ছবি, চারপাশে বলয়', group: 'nil', isNew: true },
-  { id: 'cinematic', name: 'সিনেমাটিক', hint: 'উপর-নিচে কালো পট্টি, সিনেমার মতো', group: 'news', isNew: true },
+  { id: 'nil-poster', name: 'নীল পোস্টার', hint: 'নিচে তির্যক নীল অংশ, সোনালি দাগ', group: 'nil' },
+  { id: 'nil-circle', name: 'নীল বৃত্ত', hint: 'গোল ছবি, চারপাশে বলয়', group: 'nil' },
+  { id: 'cinematic', name: 'সিনেমাটিক', hint: 'উপর-নিচে কালো পট্টি, সিনেমার মতো', group: 'news' },
   { id: 'bold', name: 'বড় শিরোনাম', hint: 'নিচে গাঢ় পট্টিতে বড় লেখা', group: 'news' },
   { id: 'top', name: 'উপরে শিরোনাম', hint: 'উপরে রঙিন পট্টি', group: 'news' },
   { id: 'lower', name: 'টিভি লোয়ার থার্ড', hint: 'টিভির মতো নামফলক', group: 'news' },
@@ -1085,7 +1123,7 @@ export const THUMB_TEMPLATES: { id: ThumbTemplate; name: string; hint: string; g
   { id: 'live', name: 'সরাসরি', hint: 'লাইভ চিহ্ন ও লাল পট্টি', group: 'breaking' },
   { id: 'alert', name: 'জরুরি সতর্কতা', hint: 'হলুদ-কালো সতর্ক দাগ', group: 'breaking' },
   { id: 'exclusive', name: 'এক্সক্লুসিভ', hint: 'কোণে সোনালি ফিতা', group: 'breaking' },
-  { id: 'urgent', name: 'জরুরি বার্তা', hint: 'উপরে লাল “জরুরি” পট্টি, নিচে কালো', group: 'breaking', isNew: true },
+  { id: 'urgent', name: 'জরুরি বার্তা', hint: 'উপরে লাল “জরুরি” পট্টি, নিচে কালো', group: 'breaking' },
   { id: 'face', name: 'মুখের ছবি', hint: 'গোল ফ্রেমে মুখ, পাশে শিরোনাম', group: 'face' },
   { id: 'duo', name: 'মুখোমুখি', hint: 'দুই ছবি, মাঝে “বনাম”', group: 'face' },
   { id: 'interview', name: 'সাক্ষাৎকার', hint: 'বড় মুখ, নাম ও উক্তি', group: 'face' },
@@ -1094,14 +1132,14 @@ export const THUMB_TEMPLATES: { id: ThumbTemplate; name: string; hint: string; g
   { id: 'number', name: 'বড় সংখ্যা', hint: 'শিরোনামের সংখ্যা বিশাল করে', group: 'impact' },
   { id: 'shock', name: 'চমক', hint: 'দাগ-দেওয়া বড় লেখা, বিস্ফোরণ ব্যাজ', group: 'impact' },
   { id: 'pointer', name: 'তীর দিয়ে দেখানো', hint: 'লেখা থেকে তীর ছবির দিকে', group: 'impact' },
-  { id: 'factcheck', name: 'ফ্যাক্টচেক', hint: 'সিলমোহর, সঠিক/ভুল চিহ্ন', group: 'impact', isNew: true },
-  { id: 'neon', name: 'নিয়ন', hint: 'জ্বলজ্বলে নিয়ন রেখা ও লেখা', group: 'impact', isNew: true },
+  { id: 'factcheck', name: 'ফ্যাক্টচেক', hint: 'সিলমোহর, সঠিক/ভুল চিহ্ন', group: 'impact' },
+  { id: 'neon', name: 'নিয়ন', hint: 'জ্বলজ্বলে নিয়ন রেখা ও লেখা', group: 'impact' },
   { id: 'sports', name: 'খেলা', hint: 'তির্যক সবুজ দাগ, স্কোরের মতো ব্যাজ', group: 'topic' },
   { id: 'showbiz', name: 'বিনোদন', hint: 'গোলাপি-বেগুনি ঝলক', group: 'topic' },
   { id: 'economy', name: 'অর্থনীতি', hint: 'ঊর্ধ্বমুখী রেখা, সবুজ-সোনালি', group: 'topic' },
-  { id: 'campus', name: 'শিক্ষা ও ক্যাম্পাস', hint: 'খাতার দাগ, নীল কালি', group: 'topic' },  { id: 'weather', name: 'আবহাওয়া', hint: 'আকাশি আভা, সূর্য ও মেঘ', group: 'topic', isNew: true },
-  { id: 'crime', name: 'অপরাধ', hint: 'হলুদ পুলিশ টেপ, গাঢ় কোণ', group: 'topic', isNew: true },
-
+  { id: 'campus', name: 'শিক্ষা ও ক্যাম্পাস', hint: 'খাতার দাগ, নীল কালি', group: 'topic' },
+  { id: 'weather', name: 'আবহাওয়া', hint: 'আকাশি আভা, সূর্য ও মেঘ', group: 'topic' },
+  { id: 'crime', name: 'অপরাধ', hint: 'হলুদ পুলিশ টেপ, গাঢ় কোণ', group: 'topic' },
 ]
 
 export const THUMB_SIZES: { id: ThumbSize; name: string; hint: string }[] = [

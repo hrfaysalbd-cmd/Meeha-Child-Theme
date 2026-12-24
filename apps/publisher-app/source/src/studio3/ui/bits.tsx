@@ -1,6 +1,9 @@
 /** r66 — the studio's small parts: icons, buttons and the inspector's fields. */
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { bnDigits } from '../../lib/videoEdit/motion'
+import { parseStamp } from '../../lib/videoEdit/subtitles'
+import type { MediaKind } from '../model'
+import { useStudio, type Studio } from '../store'
 
 const PATHS: Record<string, string> = {
   play: 'M7 4v16l13-8z',
@@ -29,6 +32,15 @@ const PATHS: Record<string, string> = {
   text: 'M5 6V4h14v2M12 4v16M9 20h6',
   chart: 'M4 20h16M6 16v-4M11 16V6M16 16v-7',
   frame: 'M3 5h18v14H3zM3 15h18M7 17.500h7',
+  looks: 'M4 4h16v7H4zM4 14h7v6H4zM14 14h6v6h-6z',
+  tools: 'M14.500 5.500a4 4 0 0 0-5 5L4 16l4 4l5.500-5.500a4 4 0 0 0 5-5l-2.500 2.500l-3-1l-1-3z',
+  brand: 'M12 3l2.600 5.600l6 .700l-4.500 4.100l1.200 6L12 16.400l-5.300 3l1.200-6L3.400 9.300l6-.700z',
+  subs: 'M3 6h18v12H3zM6 14h5M13 14h5M6 10.500h3',
+  thumb: 'M3 5h18v14H3zM7 9.500v.100M3 16l5-4l4 3l3.500-3l5.500 5',
+  pin: 'M12 21v-6M8 3h8l-1 6l3 3v2H6v-2l3-3z',
+  clock: 'M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 8v4.500l3 2',
+  hook: 'M13 3L5 13.500h5.500L10 21l8.500-11H13z',
+  bleep: 'M4 9v6h4l5 4V5L8 9zM16 9.500h5M16 14.500h5',
   scene: 'M4 9h16v11H4zM4 9l2-5h4L8 9M12 9l2-5h4l-2 5',
   shape: 'M4 4h8v8H4zM16 12a4 4 0 1 1 0 8a4 4 0 0 1 0-8',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0',
@@ -123,6 +135,28 @@ export function Num({ label, value, digits = 1, min = -Infinity, max = Infinity,
   )
 }
 
+/** A moment typed as 1:23.5 (or in Bengali digits), or taken from the playhead. */
+export function TimeIn({ label, value, onChange, s }: { label: string; value: number | null; onChange: (v: number | null) => void; s: Studio }) {
+  const [text, setText] = useState<string | null>(null)
+  const done = () => {
+    if (text === null) return
+    const v = parseStamp(text)
+    setText(null)
+    onChange(text.trim() ? (v === null ? value : v) : null)
+  }
+  return (
+    <div className="tin">
+      <label>
+        <span>{label}</span>
+        <input inputMode="decimal" placeholder="০:০০" value={text ?? (value === null ? '' : clock(value, true))} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      </label>
+      <button type="button" className="ib" title="লাল দাগের সময়টি নিন" aria-label={`${label}: লাল দাগের সময়টি নিন`} onClick={() => onChange(Math.round(s.player.time * 100) / 100)}>
+        <Ic n="pin" s={15} />
+      </button>
+    </div>
+  )
+}
+
 export function Seg<T extends string>({ label, value, options, onChange }: { label?: string; value: T; options: { id: T; name: string; hint?: string }[]; onChange: (v: T) => void }) {
   return (
     <div className="f">
@@ -181,6 +215,43 @@ export function Txt({ label, value, onChange, rows = 1, hint, placeholder, focus
       </label>
       {rows > 1 ? <textarea ref={ref} id={id} rows={rows} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} /> : <input id={id} type="text" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />}
       {hint && <p className="hint">{hint}</p>}
+    </div>
+  )
+}
+
+/** A file of the project, or a new one from the computer (it goes to the folder, not on the timeline). */
+export function FilePick({ s, label, kinds, value, empty = 'এখনো নেই', onChange }: { s: Studio; label: string; kinds: MediaKind[]; value: string; empty?: string; onChange: (id: string) => void }) {
+  const all = useStudio(s, (x) => x.project.media)
+  const ref = useRef<HTMLInputElement>(null)
+  const list = all.filter((m) => kinds.includes(m.kind))
+  return (
+    <div className="f">
+      <div className="f-top">{label}</div>
+      <div className="fpick">
+        <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+          <option value="">{empty}</option>
+          {list.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="btn sm" onClick={() => ref.current?.click()}>
+          <Ic n="plus" s={14} /> ফাইল
+        </button>
+        <input
+          ref={ref}
+          type="file"
+          hidden
+          data-testid="pick-file"
+          accept={kinds.map((k) => `${k}/*`).join(',')}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = ''
+            if (f) void s.takeOne(f, kinds).then((m) => m && onChange(m.id))
+          }}
+        />
+      </div>
     </div>
   )
 }

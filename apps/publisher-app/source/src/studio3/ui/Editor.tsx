@@ -1,5 +1,6 @@
 /** r66 — the studio's screen: top bar, library, picture, settings, timeline. On a phone the library and settings are sheets. */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { addBleep } from '../actions'
 import { clipEnd, missingUsed, projectEnd } from '../model'
 import { useStudio, type Studio } from '../store'
 import { bn, IBtn, Ic, Modal } from './bits'
@@ -8,7 +9,9 @@ import { Inspector } from './Inspector'
 import { LIB_TABS, Library, type LibTab } from './Library'
 import { MissingDialog } from './Missing'
 import { Stage, Transport } from './Stage'
+import { ThumbSettings, ThumbStage, useThumb } from './ThumbTab'
 import { Timeline } from './Timeline'
+import type { ToolId } from './Tools'
 
 const useNarrow = () => {
   const q = '(max-width: 900px)'
@@ -36,6 +39,9 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   const [sheet, setSheet] = useState<'lib' | 'insp' | null>(null)
   const [dialog, setDialog] = useState<'export' | 'lost' | 'help' | null>(null)
   const [focusText, setFocusText] = useState(0)
+  const [tool, setTool] = useState<{ id: ToolId; n: number } | null>(null)
+  const thumbing = tab === 'thumb'
+  const thumb = useThumb(s, thumbing)
   const [tlH, setTlH] = useState(() => Number(localStorage.getItem('meeha-studio3:tl')) || 300)
   const lost = missingUsed(project, missing)
 
@@ -56,14 +62,15 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
     return () => clearTimeout(t)
   }, [notice, s])
   useEffect(() => {
-    if (!sel.length && sheet === 'insp') setSheet(null)
-  }, [sel.length, sheet])
+    if (!sel.length && sheet === 'insp' && !thumbing) setSheet(null)
+  }, [sel.length, sheet, thumbing])
 
   const editText = useCallback(() => {
     setFocusText((n) => n + 1)
     if (matchMedia('(max-width: 900px)').matches) setSheet('insp')
   }, [])
 
+  const held = useRef<number | null>(null)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
@@ -94,6 +101,13 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
       else if (mod) return
       else if (e.shiftKey && code === 'KeyZ') go(() => document.querySelector<HTMLElement>('[data-fit]')?.click())
       else if (code === 'KeyS') go(() => s.split())
+      else if (code === 'KeyB')
+        go(() => {
+          if (e.repeat) return
+          const now = s.player.time
+          if (!s.player.playing) addBleep(s, now, now + 0.6)
+          else held.current = now
+        })
       else if (k === 'delete' || k === 'backspace') go(() => s.remove(e.shiftKey))
       else if (k === 'escape') s.select([])
       else if (k === 'home') go(() => s.player.seek(0))
@@ -109,8 +123,20 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
         if (to !== undefined) go(() => s.player.seek(to))
       }
     }
+    // B held while playing covers what was said meanwhile; a hand is about a fifth of a second late
+    const up = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyB' || held.current === null) return
+      const from = held.current
+      held.current = null
+      const to = s.player.time
+      addBleep(s, from - 0.2, to - from > 0.3 ? to - 0.05 : from + 0.4)
+    }
     window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    window.addEventListener('keyup', up)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('keyup', up)
+    }
   }, [s, sel, dialog])
 
   const size = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -136,7 +162,15 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   const openTab = (id: LibTab) => {
     if (narrow) setSheet(sheet === 'lib' && tab === id ? null : 'lib')
     setTab(id)
+    if (id === 'thumb') s.player.pause()
   }
+  const openTool = (id: LibTab, t?: ToolId) => {
+    setTab(id)
+    if (t) setTool((x) => ({ id: t, n: (x?.n ?? 0) + 1 }))
+    if (narrow) setSheet('lib')
+  }
+  const lib = <Library s={s} tab={tab} tool={tool} thumb={thumb} onAdded={added} />
+  const insp = thumbing ? <ThumbSettings d={thumb} /> : <Inspector s={s} focusText={focusText} />
   const rail = (
     <nav className="rail" aria-label="লাইব্রেরি">
       {LIB_TABS.map((t) => (
@@ -175,10 +209,21 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
       {!narrow && rail}
       {!narrow && (
         <aside className="side" aria-label="লাইব্রেরি">
-          <Library s={s} tab={tab} onAdded={added} />
+          {lib}
         </aside>
       )}
       <main className="mid">
+        {thumbing ? (
+          <ThumbStage
+            d={thumb}
+            onBack={() => {
+              setTab('media')
+              setSheet(null)
+            }}
+            onOpen={narrow ? setSheet : undefined}
+          />
+        ) : (
+        <>
         <Stage s={s} onEditText={editText} />
         <Transport s={s}>
           {narrow && sel.length > 0 && (
@@ -188,15 +233,17 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
           )}
           {!narrow && <IBtn n="full" label="পুরো পর্দায় দেখুন" onClick={() => void document.querySelector('.st3 .mid')?.requestFullscreen?.()} />}
         </Transport>
+        </>
+        )}
       </main>
       {!narrow && (
         <aside className="right" aria-label="সেটিংস">
-          <Inspector s={s} focusText={focusText} />
+          {insp}
         </aside>
       )}
       <div className="bottom">
         <div className="grip" onPointerDown={size} role="separator" aria-orientation="horizontal" aria-label="টাইমলাইনের উচ্চতা" />
-        <Timeline s={s} small={narrow} />
+        <Timeline s={s} small={narrow} onOpen={openTool} />
       </div>
       {narrow && rail}
       {narrow && sheet && (
@@ -205,7 +252,7 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
             <b>{sheet === 'lib' ? LIB_TABS.find((t) => t.id === tab)!.name : 'সেটিংস'}</b>
             <IBtn n="x" label="বন্ধ করুন" onClick={() => setSheet(null)} />
           </div>
-          <div className="sheet-in">{sheet === 'lib' ? <Library s={s} tab={tab} onAdded={added} /> : <Inspector s={s} focusText={focusText} />}</div>
+          <div className="sheet-in">{sheet === 'lib' ? lib : insp}</div>
         </div>
       )}
 
@@ -246,6 +293,7 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
 const KEYS: [string, string][] = [
   ['Space', 'চালান বা থামান'],
   ['S', 'লাল দাগে কাটুন'],
+  ['B', 'লাল দাগে বিপ। চলার সময় চেপে ধরলে ততক্ষণ বিপ'],
   ['Delete', 'মুছুন'],
   ['Shift + Delete', 'মুছে ফাঁকা জায়গা বন্ধ করুন'],
   ['Ctrl + Z / Ctrl + Y', 'আগের অবস্থা / আবার করুন'],

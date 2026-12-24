@@ -15,6 +15,8 @@ export type LibSfx = 'ident' | 'breaking' | 'riser' | 'impact' | 'ticking' | 'ty
   // round 46
   | 'whoosh-fast' | 'whoosh-deep' | 'whoosh-air' | 'riser-long' | 'boom' | 'glitch-data' | 'typewriter' | 'shutter' | 'ping' | 'clock'
   | 'heart-fast' | 'siren-soft' | 'crowd' | 'paper' | 'swoosh-up' | 'bassdrop' | 'magic' | 'stamp'
+  // r67
+  | 'click' | 'bubble' | 'whip' | 'rewind' | 'news-open' | 'count-beep' | 'rec-beep' | 'phone' | 'message' | 'radio' | 'gavel' | 'school-bell' | 'monitor' | 'cheer' | 'whistle' | 'dhol' | 'wind' | 'water' | 'fire' | 'train' | 'horn' | 'steps'
 export type SfxId = BaseSfx | LibSfx
 
 export type SfxGroup = 'brand' | 'move' | 'news' | 'fx' | 'texture'
@@ -31,50 +33,73 @@ export const SFX: { id: SfxId; name: string; hint: string; group: SfxGroup; len:
   { id: 'ident', name: 'মিহা সাউন্ড লোগো', hint: 'চার-নোটের মিহা সুর, ঘণ্টা ও আঘাত — শুরু বা শেষে', group: 'brand', len: 2.8 },
   { id: 'breaking', name: 'ব্রেকিং অ্যালার্ট', hint: 'জরুরি বিপ-বিপ ও আঘাত', group: 'brand', len: 2.2 },
   { id: 'chime', name: 'চাইম', hint: 'নরম ঘণ্টা — শিরোনাম আসার সময়', group: 'brand', len: 1.7 },
-  { id: 'sting', name: 'নিউজ স্টিং', hint: 'ব্রাসের মতো জোরালো কর্ড ও আঘাত — শিরোনামের ঝটকা', group: 'brand', len: 1.8, isNew: true },
+  { id: 'sting', name: 'নিউজ স্টিং', hint: 'ব্রাসের মতো জোরালো কর্ড ও আঘাত — শিরোনামের ঝটকা', group: 'brand', len: 1.8 },
   { id: 'whoosh', name: 'হুশ', hint: 'দ্রুত বাতাস — দৃশ্য বদলাতে', group: 'move', len: 0.8 },
   { id: 'soft', name: 'নরম হুশ', hint: 'হালকা বাতাস — লেখা আসতে', group: 'move', len: 0.6 },
   { id: 'riser', name: 'রাইজার', hint: 'উত্তেজনা বাড়ে — বড় তথ্যের আগে', group: 'move', len: 2.2 },
   { id: 'reverse', name: 'উল্টো সুইপ', hint: 'ধীরে ফুলে উঠে থামে — কাটের আগে', group: 'move', len: 1.4 },
-  { id: 'transition', name: 'সিনেমাটিক ট্রানজিশন', hint: 'রাইজার, হুশ আর গম্ভীর বুম একসাথে', group: 'move', len: 2.4, isNew: true },
-  { id: 'swipeup', name: 'সোয়াইপ আপ', hint: 'দ্রুত ওপরে ওঠা ঝিলিক — লেখা বা ছবি আসতে', group: 'move', len: 0.5, isNew: true },
+  { id: 'transition', name: 'সিনেমাটিক ট্রানজিশন', hint: 'রাইজার, হুশ আর গম্ভীর বুম একসাথে', group: 'move', len: 2.4 },
+  { id: 'swipeup', name: 'সোয়াইপ আপ', hint: 'দ্রুত ওপরে ওঠা ঝিলিক — লেখা বা ছবি আসতে', group: 'move', len: 0.5 },
   { id: 'ticking', name: 'ঘড়ির টিকটিক', hint: 'সময় গোনা, ডেডলাইন', group: 'news', len: 2.1 },
   { id: 'typing', name: 'টাইপিং', hint: 'কিবোর্ডে লেখা — নথি, বিবৃতি', group: 'news', len: 1.8 },
   { id: 'camera', name: 'ক্যামেরা ক্লিক', hint: 'ছবি তোলার শাটার', group: 'news', len: 0.5 },
   { id: 'notify', name: 'নোটিফিকেশন', hint: 'দুই সুরের টুং — নতুন তথ্য', group: 'news', len: 1.2 },
   { id: 'cash', name: 'টাকা-পয়সা', hint: 'কয়েনের টুংটাং — অর্থনীতি, দাম', group: 'news', len: 1.3 },
-  { id: 'siren', name: 'সাইরেন', hint: 'ওঠানামা করা সাইরেন — দুর্ঘটনা, অপরাধ, উদ্ধার', group: 'news', len: 2.6, isNew: true },
-  { id: 'thunder', name: 'বজ্রপাত', hint: 'কড়কড় শব্দ আর গুমগুম — ঝড়, আবহাওয়া', group: 'news', len: 3, isNew: true },
-  { id: 'rain', name: 'বৃষ্টি', hint: 'ঝিরঝির বৃষ্টি — বর্ষা, বন্যা, আবহাওয়া', group: 'news', len: 3, isNew: true },
-  { id: 'applause', name: 'হাততালি', hint: 'ছোট দলের হাততালি — পুরস্কার, সাফল্য', group: 'news', len: 2.6, isNew: true },
+  { id: 'siren', name: 'সাইরেন', hint: 'ওঠানামা করা সাইরেন — দুর্ঘটনা, অপরাধ, উদ্ধার', group: 'news', len: 2.6 },
+  { id: 'thunder', name: 'বজ্রপাত', hint: 'কড়কড় শব্দ আর গুমগুম — ঝড়, আবহাওয়া', group: 'news', len: 3 },
+  { id: 'rain', name: 'বৃষ্টি', hint: 'ঝিরঝির বৃষ্টি — বর্ষা, বন্যা, আবহাওয়া', group: 'news', len: 3 },
+  { id: 'applause', name: 'হাততালি', hint: 'ছোট দলের হাততালি — পুরস্কার, সাফল্য', group: 'news', len: 2.6 },
   { id: 'hit', name: 'আঘাত', hint: 'গভীর ধাক্কা — চমকে দেওয়া তথ্য', group: 'fx', len: 1 },
   { id: 'impact', name: 'বড় ইমপ্যাক্ট', hint: 'সিনেমার মতো গম্ভীর বুম', group: 'fx', len: 2.6 },
   { id: 'heartbeat', name: 'হার্টবিট', hint: 'দুটি হৃৎস্পন্দন — উত্তেজনা, অপরাধ', group: 'fx', len: 1.6 },
   { id: 'drumroll', name: 'ড্রামরোল', hint: 'ঘোষণার আগে স্নেয়ার রোল', group: 'fx', len: 2.3 },
   { id: 'glitch', name: 'গ্লিচ', hint: 'ডিজিটাল ঝিলিক — প্রযুক্তি, সাইবার', group: 'fx', len: 0.7 },
   { id: 'pop', name: 'পপ', hint: 'ছোট্ট টুপ — স্টিকার বা লেখা ফুটে উঠতে', group: 'fx', len: 0.35 },
-  { id: 'success', name: 'সঠিক / টিক', hint: 'দুই সুরে ওঠা টুং — সত্য, সঠিক তথ্য', group: 'fx', len: 1, isNew: true },
-  { id: 'buzzer', name: 'ভুল / বাজার', hint: 'নিচু ব্যাঁ — গুজব, ভুল তথ্য', group: 'fx', len: 0.8, isNew: true },
-  { id: 'sparkle', name: 'ঝিকমিক', hint: 'উঁচু ছোট ঘণ্টার ঝিকমিক — বিনোদন, উৎসব', group: 'fx', len: 1.6, isNew: true },
+  { id: 'success', name: 'সঠিক / টিক', hint: 'দুই সুরে ওঠা টুং — সত্য, সঠিক তথ্য', group: 'fx', len: 1 },
+  { id: 'buzzer', name: 'ভুল / বাজার', hint: 'নিচু ব্যাঁ — গুজব, ভুল তথ্য', group: 'fx', len: 0.8 },
+  { id: 'sparkle', name: 'ঝিকমিক', hint: 'উঁচু ছোট ঘণ্টার ঝিকমিক — বিনোদন, উৎসব', group: 'fx', len: 1.6 },
   // round 46: professional studio pack
-  { id: 'whoosh-fast', name: 'দ্রুত হুশ', hint: 'ঝটপট বাতাস — দ্রুত কাট, লেখা ছুটে আসা', group: 'move', len: 0.45, isNew: true },
-  { id: 'whoosh-deep', name: 'গভীর হুশ', hint: 'ভারী, নিচু বাতাস — বড় দৃশ্য বদল', group: 'move', len: 1.1, isNew: true },
-  { id: 'whoosh-air', name: 'বাতাসের হুশ', hint: 'নরম, চওড়া বাতাস — শান্ত ট্রানজিশন', group: 'move', len: 1.2, isNew: true },
-  { id: 'riser-long', name: 'লম্বা রাইজার', hint: '৪ সেকেন্ড ধরে উত্তেজনা বাড়ে — বড় ঘোষণার আগে', group: 'move', len: 4.2, isNew: true },
-  { id: 'swoosh-up', name: 'ওপরে সুশ', hint: 'নিচ থেকে ওপরে ঝলক — শিরোনাম বা গ্রাফ উঠতে', group: 'move', len: 0.7, isNew: true },
-  { id: 'boom', name: 'সিনেমাটিক বুম', hint: 'গভীর বুম ও লম্বা গুমগুম — বড় তথ্য', group: 'fx', len: 3, isNew: true },
-  { id: 'bassdrop', name: 'বেস ড্রপ', hint: 'নেমে যাওয়া গভীর বেস — রিলের মোড় ঘোরানো মুহূর্ত', group: 'fx', len: 1.6, isNew: true },
-  { id: 'glitch-data', name: 'ডেটা গ্লিচ', hint: 'ডিজিটাল কড়কড় ও বিপ — সাইবার, ফাঁস হওয়া তথ্য', group: 'fx', len: 0.9, isNew: true },
-  { id: 'magic', name: 'জাদুর ঝিলিক', hint: 'ওপরে ওঠা ঝিকমিক — চমক, প্রকাশ', group: 'fx', len: 1.8, isNew: true },
-  { id: 'stamp', name: 'সিলমোহর', hint: 'ভারী সিলের ঠক — অনুমোদিত, যাচাই করা, ভোট', group: 'fx', len: 0.6, isNew: true },
-  { id: 'typewriter', name: 'টাইপরাইটার', hint: 'পুরোনো টাইপরাইটার, শেষে ঘণ্টা ও রোলার', group: 'news', len: 2.2, isNew: true },
-  { id: 'shutter', name: 'ক্যামেরা শাটার (সিরিজ)', hint: 'পরপর তিনটি শাটার — সংবাদ সম্মেলন', group: 'news', len: 0.9, isNew: true },
-  { id: 'ping', name: 'নোটিফিকেশন পিং', hint: 'এক সুরের পরিষ্কার টুং — নতুন আপডেট', group: 'news', len: 0.9, isNew: true },
-  { id: 'siren-soft', name: 'নরম সাইরেন', hint: 'দূরের, দুই সুরের মৃদু সাইরেন — ভয় না দেখিয়ে জরুরি ভাব', group: 'news', len: 2.6, isNew: true },
-  { id: 'clock', name: 'টিক-টক ঘড়ি', hint: 'ধীর, গম্ভীর দেয়ালঘড়ি — অপেক্ষা, সময়সীমা', group: 'texture', len: 3, isNew: true },
-  { id: 'heart-fast', name: 'দ্রুত হৃৎস্পন্দন', hint: 'বাড়তে থাকা হৃৎস্পন্দন — উত্তেজনা, উদ্ধার', group: 'texture', len: 2.4, isNew: true },
-  { id: 'crowd', name: 'ভিড়ের গুঞ্জন', hint: 'মানুষের মৃদু গুঞ্জন — সমাবেশ, বাজার, সভা', group: 'texture', len: 3.2, isNew: true },
-  { id: 'paper', name: 'কাগজ ওল্টানো', hint: 'পাতা ওল্টানোর খসখস — নথি, রিপোর্ট, বাজেট', group: 'texture', len: 0.8, isNew: true },
+  { id: 'whoosh-fast', name: 'দ্রুত হুশ', hint: 'ঝটপট বাতাস — দ্রুত কাট, লেখা ছুটে আসা', group: 'move', len: 0.45 },
+  { id: 'whoosh-deep', name: 'গভীর হুশ', hint: 'ভারী, নিচু বাতাস — বড় দৃশ্য বদল', group: 'move', len: 1.1 },
+  { id: 'whoosh-air', name: 'বাতাসের হুশ', hint: 'নরম, চওড়া বাতাস — শান্ত ট্রানজিশন', group: 'move', len: 1.2 },
+  { id: 'riser-long', name: 'লম্বা রাইজার', hint: '৪ সেকেন্ড ধরে উত্তেজনা বাড়ে — বড় ঘোষণার আগে', group: 'move', len: 4.2 },
+  { id: 'swoosh-up', name: 'ওপরে সুশ', hint: 'নিচ থেকে ওপরে ঝলক — শিরোনাম বা গ্রাফ উঠতে', group: 'move', len: 0.7 },
+  { id: 'boom', name: 'সিনেমাটিক বুম', hint: 'গভীর বুম ও লম্বা গুমগুম — বড় তথ্য', group: 'fx', len: 3 },
+  { id: 'bassdrop', name: 'বেস ড্রপ', hint: 'নেমে যাওয়া গভীর বেস — রিলের মোড় ঘোরানো মুহূর্ত', group: 'fx', len: 1.6 },
+  { id: 'glitch-data', name: 'ডেটা গ্লিচ', hint: 'ডিজিটাল কড়কড় ও বিপ — সাইবার, ফাঁস হওয়া তথ্য', group: 'fx', len: 0.9 },
+  { id: 'magic', name: 'জাদুর ঝিলিক', hint: 'ওপরে ওঠা ঝিকমিক — চমক, প্রকাশ', group: 'fx', len: 1.8 },
+  { id: 'stamp', name: 'সিলমোহর', hint: 'ভারী সিলের ঠক — অনুমোদিত, যাচাই করা, ভোট', group: 'fx', len: 0.6 },
+  { id: 'typewriter', name: 'টাইপরাইটার', hint: 'পুরোনো টাইপরাইটার, শেষে ঘণ্টা ও রোলার', group: 'news', len: 2.2 },
+  { id: 'shutter', name: 'ক্যামেরা শাটার (সিরিজ)', hint: 'পরপর তিনটি শাটার — সংবাদ সম্মেলন', group: 'news', len: 0.9 },
+  { id: 'ping', name: 'নোটিফিকেশন পিং', hint: 'এক সুরের পরিষ্কার টুং — নতুন আপডেট', group: 'news', len: 0.9 },
+  { id: 'siren-soft', name: 'নরম সাইরেন', hint: 'দূরের, দুই সুরের মৃদু সাইরেন — ভয় না দেখিয়ে জরুরি ভাব', group: 'news', len: 2.6 },
+  { id: 'clock', name: 'টিক-টক ঘড়ি', hint: 'ধীর, গম্ভীর দেয়ালঘড়ি — অপেক্ষা, সময়সীমা', group: 'texture', len: 3 },
+  { id: 'heart-fast', name: 'দ্রুত হৃৎস্পন্দন', hint: 'বাড়তে থাকা হৃৎস্পন্দন — উত্তেজনা, উদ্ধার', group: 'texture', len: 2.4 },
+  { id: 'crowd', name: 'ভিড়ের গুঞ্জন', hint: 'মানুষের মৃদু গুঞ্জন — সমাবেশ, বাজার, সভা', group: 'texture', len: 3.2 },
+  { id: 'paper', name: 'কাগজ ওল্টানো', hint: 'পাতা ওল্টানোর খসখস — নথি, রিপোর্ট, বাজেট', group: 'texture', len: 0.8 },
+  // r67
+  { id: 'click', name: 'মাউস ক্লিক', hint: 'ছোট ক্লিক — ওয়েবসাইট, অনলাইন আবেদন', group: 'fx', len: 0.2, isNew: true },
+  { id: 'bubble', name: 'বুদবুদ', hint: 'হালকা টুপ — মেসেজ বা বাবল উঠতে', group: 'fx', len: 0.4, isNew: true },
+  { id: 'whip', name: 'চাবুক কাট', hint: 'খুব দ্রুত সাঁই — রিলের কাটে', group: 'move', len: 0.35, isNew: true },
+  { id: 'rewind', name: 'ফিতা উল্টো ঘোরা', hint: 'পুরোনো টেপ পেছনে যায় — ফিরে দেখা', group: 'move', len: 1.2, isNew: true },
+  { id: 'news-open', name: 'খবরের শুরু', hint: 'তিন ধাপে ওঠা জোরালো সুর — শিরোনামের আগে', group: 'brand', len: 2.4, isNew: true },
+  { id: 'count-beep', name: 'কাউন্টডাউন বিপ', hint: '৩, ২, ১ তারপর লম্বা বিপ', group: 'news', len: 3.4, isNew: true },
+  { id: 'rec-beep', name: 'ক্যামেরা রেকর্ড', hint: 'রেকর্ড শুরুর দুটি বিপ — ফাঁস হওয়া বা সিসিটিভি ভিডিও', group: 'news', len: 0.6, isNew: true },
+  { id: 'phone', name: 'ফোনের রিং', hint: 'পুরোনো ফোনের ক্রিং ক্রিং — ফোনালাপ', group: 'news', len: 2, isNew: true },
+  { id: 'message', name: 'মেসেজ এলো', hint: 'দুই সুরের ছোট টুং — স্ক্রিনশট, চ্যাট', group: 'news', len: 0.7, isNew: true },
+  { id: 'radio', name: 'রেডিওর খসখস', hint: 'সিগন্যাল ধরার শব্দ — ইতিহাস, পুলিশ বার্তা', group: 'news', len: 1.4, isNew: true },
+  { id: 'gavel', name: 'আদালতের হাতুড়ি', hint: 'দুবার কাঠের ঠক — রায়, আদালত', group: 'news', len: 0.9, isNew: true },
+  { id: 'school-bell', name: 'স্কুলের ঘণ্টা', hint: 'পেতলের ঘণ্টা — শিক্ষা, পরীক্ষা', group: 'news', len: 2.4, isNew: true },
+  { id: 'monitor', name: 'হাসপাতালের মনিটর', hint: 'নিয়মিত বিপ — স্বাস্থ্য, চিকিৎসা', group: 'news', len: 2.6, isNew: true },
+  { id: 'cheer', name: 'দর্শকের উল্লাস', hint: 'স্টেডিয়ামের গর্জন — গোল, ছক্কা, জয়', group: 'texture', len: 2.8, isNew: true },
+  { id: 'whistle', name: 'রেফারির বাঁশি', hint: 'খেলা শুরু বা শেষের বাঁশি', group: 'news', len: 1, isNew: true },
+  { id: 'dhol', name: 'ঢোলের বাড়ি', hint: 'উৎসব, মেলা, মিছিল', group: 'texture', len: 2, isNew: true },
+  { id: 'wind', name: 'ঝোড়ো হাওয়া', hint: 'ঘূর্ণিঝড়, শীত, ফাঁকা মাঠ', group: 'texture', len: 3, isNew: true },
+  { id: 'water', name: 'পানির ঢেউ', hint: 'নদী, বন্যা, ভাঙন', group: 'texture', len: 3, isNew: true },
+  { id: 'fire', name: 'আগুনের চড়চড়', hint: 'অগ্নিকাণ্ডের আবহ', group: 'texture', len: 2.8, isNew: true },
+  { id: 'train', name: 'ট্রেনের ঝিকঝিক', hint: 'রেল, যাত্রা, ঈদের ভিড়', group: 'texture', len: 2.8, isNew: true },
+  { id: 'horn', name: 'গাড়ির হর্ন', hint: 'যানজট, সড়ক', group: 'news', len: 0.9, isNew: true },
+  { id: 'steps', name: 'পায়ের শব্দ', hint: 'হাঁটা — অনুসন্ধান, নিখোঁজ', group: 'texture', len: 2.2, isNew: true },
 ]
 
 export const SFX_IDS = SFX.map((s) => s.id)
@@ -607,6 +632,166 @@ export function synthLib(ctx: BaseAudioContext, out: AudioNode, kind: SfxId, whe
       burst(ctx, g, when, 0.18, 'bandpass', 3000, 0.7, 0.18, 0.06, 371, 6000)
       burst(ctx, g, when + 0.2, 0.25, 'bandpass', 4500, 0.6, 0.22, 0.04, 372, 2000)
       burst(ctx, g, when + 0.45, 0.08, 'highpass', 2500, 0.6, 0.12, 0.002, 373)
+      return true
+    }
+    // ---- r67 ----
+    case 'click': {
+      burst(ctx, g, when, 0.012, 'bandpass', 3800, 2, 0.5, 0.0005, 401)
+      burst(ctx, g, when + 0.07, 0.01, 'bandpass', 2900, 2, 0.3, 0.0005, 402)
+      return true
+    }
+    case 'bubble': {
+      tone(ctx, g, 320, when, 0.3, 0.01, 0.14, 'sine', 900)
+      tone(ctx, g, 480, when + 0.12, 0.16, 0.01, 0.14, 'sine', 1300)
+      return true
+    }
+    case 'whip': {
+      burst(ctx, g, when, 0.18, 'bandpass', 1200, 1.4, 0.6, 0.06, 411, 7500)
+      burst(ctx, g, when + 0.09, 0.05, 'highpass', 5000, 0.6, 0.35, 0.002, 412)
+      return true
+    }
+    case 'rewind': {
+      for (let i = 0; i < 16; i++) {
+        const t = when + i * 0.062
+        tone(ctx, g, 700 + ((i * 397) % 900), t, 0.07, 0.004, 0.05, 'triangle', 1500 + ((i * 251) % 1400))
+      }
+      burst(ctx, g, when, 1, 'bandpass', 2600, 0.8, 0.1, 0.1, 421, 5200)
+      burst(ctx, g, when + 1.02, 0.06, 'lowpass', 1500, 0.8, 0.4, 0.001, 422)
+      return true
+    }
+    case 'news-open': {
+      const steps: [number[], number, number][] = [
+        [[57, 62], 0, 0.3],
+        [[59, 64], 0.32, 0.3],
+        [[62, 66, 69], 0.64, 1.6],
+      ]
+      for (const [notes, at, len] of steps) {
+        for (const n of notes) {
+          tone(ctx, g, hz(n), when + at, 0.09, 0.015, len, 'sawtooth')
+          tone(ctx, g, hz(n) * 1.004, when + at, 0.07, 0.015, len, 'sawtooth')
+        }
+        boom(ctx, g, when + at, at > 0.6 ? 0.6 : 0.35, 120, 42, at > 0.6 ? 1.4 : 0.25)
+      }
+      burst(ctx, g, when + 0.64, 1.2, 'highpass', 6000, 0.6, 0.1, 0.002, 431)
+      return true
+    }
+    case 'count-beep': {
+      for (let i = 0; i < 3; i++) tone(ctx, g, 880, when + i * 0.8, 0.22, 0.003, 0.16)
+      tone(ctx, g, 1320, when + 2.4, 0.24, 0.003, 0.8)
+      return true
+    }
+    case 'rec-beep': {
+      tone(ctx, g, 2000, when, 0.16, 0.002, 0.1)
+      tone(ctx, g, 2000, when + 0.22, 0.16, 0.002, 0.1)
+      return true
+    }
+    case 'phone': {
+      for (const s of [0, 1]) for (let i = 0; i < 18; i++) {
+        tone(ctx, g, i % 2 ? 1330 : 1600, when + s + i * 0.034, 0.09, 0.001, 0.08)
+        tone(ctx, g, i % 2 ? 3400 : 4100, when + s + i * 0.034, 0.02, 0.001, 0.04)
+      }
+      return true
+    }
+    case 'message': {
+      tone(ctx, g, hz(88), when, 0.16, 0.003, 0.16)
+      tone(ctx, g, hz(93), when + 0.11, 0.16, 0.003, 0.4)
+      return true
+    }
+    case 'radio': {
+      burst(ctx, g, when, 0.5, 'bandpass', 1800, 1.5, 0.3, 0.02, 441, 900)
+      burst(ctx, g, when + 0.45, 0.7, 'bandpass', 900, 1.5, 0.28, 0.05, 442, 3200)
+      tone(ctx, g, 500, when + 0.2, 0.05, 0.05, 0.7, 'sine', 2600)
+      burst(ctx, g, when + 1.22, 0.05, 'highpass', 2500, 0.7, 0.3, 0.001, 443)
+      return true
+    }
+    case 'gavel': {
+      for (const t of [0, 0.34]) {
+        tone(ctx, g, 420, when + t, 0.5, 0.001, 0.09, 'triangle', 210)
+        tone(ctx, g, 170, when + t, 0.4, 0.001, 0.16, 'sine', 100)
+        burst(ctx, g, when + t, 0.05, 'bandpass', 1600, 1.2, 0.5, 0.001, 451)
+      }
+      return true
+    }
+    case 'school-bell': {
+      for (const t of [0, 0.55, 1.1]) for (const [m, a] of [[1, 0.16], [2.76, 0.09], [5.4, 0.05]] as const) tone(ctx, g, 620 * m, when + t, a, 0.002, 1.2 / m + 0.2)
+      return true
+    }
+    case 'monitor': {
+      for (const t of [0, 0.85, 1.7]) tone(ctx, g, 1046, when + t, 0.16, 0.004, 0.14)
+      return true
+    }
+    case 'cheer': {
+      for (const [f, a, s] of [[700, 0.3, 461], [1400, 0.24, 462], [2600, 0.12, 463]] as const) burst(ctx, g, when, 2.1, 'bandpass', f, 0.6, a, 0.5, s, f * 1.25)
+      let seed = 465
+      const r = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+      for (let i = 0; i < 16; i++) tone(ctx, g, 500 + r() * 500, when + 0.1 + r() * 1.7, 0.02, 0.08, 0.35, 'sawtooth', 700 + r() * 500)
+      return true
+    }
+    case 'whistle': {
+      const o = ctx.createOscillator()
+      o.frequency.value = 2750
+      const lfo = ctx.createOscillator()
+      lfo.frequency.value = 30
+      const depth = ctx.createGain()
+      depth.gain.value = 130
+      lfo.connect(depth).connect(o.frequency)
+      const og = ctx.createGain()
+      og.gain.setValueAtTime(0.0001, when)
+      og.gain.linearRampToValueAtTime(0.2, when + 0.03)
+      og.gain.setValueAtTime(0.2, when + 0.75)
+      og.gain.linearRampToValueAtTime(0.0001, when + 0.9)
+      o.connect(og).connect(g)
+      for (const n of [o, lfo]) {
+        n.start(when)
+        n.stop(when + 0.95)
+      }
+      return true
+    }
+    case 'dhol': {
+      const hits: [number, boolean][] = [[0, true], [0.25, false], [0.375, false], [0.5, true], [0.75, false], [1, true], [1.125, true], [1.25, false], [1.5, true], [1.75, false]]
+      for (const [t, low] of hits) {
+        tone(ctx, g, low ? 130 : 330, when + t, low ? 0.55 : 0.2, 0.002, low ? 0.24 : 0.09, 'sine', low ? 62 : 260)
+        burst(ctx, g, when + t, 0.04, 'bandpass', low ? 700 : 2400, 1, low ? 0.16 : 0.28, 0.001, 471)
+      }
+      return true
+    }
+    case 'wind': {
+      burst(ctx, g, when, 1.5, 'bandpass', 380, 2.2, 0.55, 1.3, 481, 760)
+      burst(ctx, g, when + 0.9, 1.1, 'bandpass', 640, 2.4, 0.4, 0.9, 482, 300)
+      return true
+    }
+    case 'water': {
+      for (const t of [0, 1]) burst(ctx, g, when + t, 1.1, 'lowpass', 500, 0.7, 0.45, 0.8, 491 + t, 1500)
+      burst(ctx, g, when + 0.5, 1.5, 'bandpass', 2400, 0.6, 0.08, 0.9, 493, 1200)
+      return true
+    }
+    case 'fire': {
+      burst(ctx, g, when, 1.6, 'lowpass', 420, 0.7, 0.3, 1, 501, 260)
+      let seed = 503
+      const r = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff)
+      for (let i = 0; i < 46; i++) burst(ctx, g, when + r() * 2.6, 0.012, 'bandpass', 1500 + r() * 4000, 2, 0.15 + r() * 0.4, 0.0005, 510 + i)
+      return true
+    }
+    case 'train': {
+      for (let i = 0; i < 4; i++) for (const [t, a] of [[0, 0.5], [0.13, 0.35]] as const) {
+        const at = when + i * 0.66 + t
+        burst(ctx, g, at, 0.09, 'bandpass', 420, 1.2, a, 0.002, 561)
+        tone(ctx, g, 95, at, a * 0.7, 0.002, 0.14, 'triangle', 60)
+      }
+      burst(ctx, g, when, 1.7, 'lowpass', 300, 0.7, 0.2, 0.9, 563, 260)
+      return true
+    }
+    case 'horn': {
+      for (const f of [415, 523]) for (const [t, d] of [[0, 0.16], [0.26, 0.5]] as const) tone(ctx, g, f, when + t, 0.1, 0.01, d, 'sawtooth')
+      return true
+    }
+    case 'steps': {
+      for (let i = 0; i < 4; i++) {
+        const t = when + i * 0.52
+        tone(ctx, g, i % 2 ? 105 : 120, t, 0.4, 0.002, 0.09, 'sine', 60)
+        burst(ctx, g, t, 0.05, 'lowpass', 900, 0.8, 0.35, 0.002, 571 + i)
+        burst(ctx, g, t + 0.09, 0.04, 'bandpass', 2200, 0.8, 0.1, 0.004, 575 + i)
+      }
       return true
     }
     default:

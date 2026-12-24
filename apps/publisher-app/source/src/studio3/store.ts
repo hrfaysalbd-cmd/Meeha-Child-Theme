@@ -16,6 +16,8 @@ import {
   canvasOf,
   clipEnd,
   duplicateClips,
+  filesOf,
+  followEnd,
   insertClip,
   isAudioType,
   mainTrack,
@@ -64,6 +66,8 @@ export interface State {
   render: RenderState
   /** Correspondent's files whose HD has reached the site since. */
   hdReady: { item: MediaItem; id: number }[]
+  /** Times chosen in the tools, shown on the timeline. */
+  marks: [number, number][]
 }
 
 export interface Shared {
@@ -121,7 +125,7 @@ export class Studio {
     this.unlock = unlock
     this.bank = new Bank(dir)
     this.player = new Player(this.bank, shared.kit, project)
-    this.state = { project, sel: [], missing: new Set(), save: 'saved', backedUp: null, canUndo: false, canRedo: false, jobs: [], strips: {}, peaks: {}, notice: null, render: { kind: 'idle' }, hdReady: [] }
+    this.state = { project, sel: [], missing: new Set(), save: 'saved', backedUp: null, canUndo: false, canRedo: false, jobs: [], strips: {}, peaks: {}, notice: null, render: { kind: 'idle' }, hdReady: [], marks: [] }
   }
 
   static async open(root: Dir, folder: string, mode: StoreMode, shared: Shared): Promise<Studio> {
@@ -171,8 +175,9 @@ export class Studio {
   /** Every change goes through here. Changes with the same `key` close together are one undo step (a drag, a slider). */
   edit(fn: (p: Project) => Project, key = '') {
     const old = this.p
-    const next = fn(old)
-    if (next === old) return
+    const made = fn(old)
+    if (made === old) return
+    const next = followEnd(old, made, this.state.sel)
     const now = performance.now()
     if (!key || key !== this.lastKey || now - this.lastAt > 1500) {
       this.past.push(old)
@@ -323,7 +328,10 @@ export class Studio {
 
   // ---- files ----
 
-  private job(label: string, ratio: number | null = null) {
+  mark(marks: [number, number][]) {
+    this.set({ marks })
+  }
+  job(label: string, ratio: number | null = null) {
     const id = uid()
     this.set({ jobs: [...this.state.jobs, { id, label, ratio }] })
     let told = 0
@@ -353,6 +361,28 @@ export class Studio {
       } catch (e) {
         this.fail(new Error(`${file.name}: ${say(e)}`))
       }
+    }
+  }
+  /** One file into the project, not onto the timeline (a thumbnail's face, an advertiser's picture). */
+  async takeOne(file: File, kinds: MediaItem['kind'][]): Promise<MediaItem | null> {
+    try {
+      const k = kindOf(file)
+      if (!k || !kinds.includes(k)) throw new Error(kinds.length > 1 ? 'এখানে ছবি বা ভিডিও দিন।' : kinds[0] === 'image' ? 'এখানে একটি ছবি দিন।' : 'এখানে একটি ভিডিও দিন।')
+      return this.p.media.find((m) => m.size === file.size && m.name === file.name && !this.state.missing.has(m.id)) ?? (await this.take(file))
+    } catch (e) {
+      this.fail(new Error(`${file.name}: ${say(e)}`))
+      return null
+    }
+  }
+  /** Runs a longer job with its own line at the bottom; a fault is told to the user. */
+  async work(label: string, fn: (at: (r: number) => void, signal: AbortSignal) => Promise<void>) {
+    const j = this.job(label, 0)
+    try {
+      await fn(j.at, this.stop.signal)
+    } catch (e) {
+      this.fail(e)
+    } finally {
+      j.end()
     }
   }
   private async take(file: File): Promise<MediaItem | null> {
@@ -514,7 +544,13 @@ export class Studio {
   }
 
   removeMedia(id: string) {
-    this.edit((p) => pack({ ...p, media: p.media.filter((m) => m.id !== id), clips: p.clips.filter((c) => c.media !== id) }))
+    this.edit((p) => pack({ ...p, media: p.media.filter((m) => m.id !== id), clips: p.clips.flatMap((c) => {
+        if (!filesOf(c).includes(id)) return [c]
+        // an advertisement or a frame stays, without the picture
+        if (c.type === 'ad') return [{ ...c, media: undefined }]
+        if (c.frame) return [{ ...c, frame: { ...c.frame, adMedia: '' } }]
+        return []
+      }), ...(p.thumb && (p.thumb.image === id || p.thumb.face === id) ? { thumb: { ...p.thumb, image: p.thumb.image === id ? '' : p.thumb.image, face: p.thumb.face === id ? '' : p.thumb.face } } : {}) }))
   }
 
   /** Timeline pictures, waves and light copies for files that have none yet, one after another. */

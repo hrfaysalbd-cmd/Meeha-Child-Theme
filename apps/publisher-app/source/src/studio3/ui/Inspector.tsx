@@ -1,14 +1,20 @@
 /** r66 — the settings of what is chosen, on the right (a sheet on phones). */
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react'
-import { FRAMES, GRAPHIC_COLORS, GRAPHICS, LOOK_FILTERS, LOWER_THIRDS, MUSIC, STICKER_COLORS, TRANSITIONS } from '../../lib/videoEdit/config'
+import { BLEEP_SOUNDS, FRAME_SIZES, FRAMES, GRAPHIC_COLORS, GRAPHICS, LOGO_STYLES, LOOK_FILTERS, MUSIC, STICKER_COLORS, SUB_STYLES, WATERMARK_STYLES } from '../../lib/videoEdit/config'
 import { decodeImage } from '../media'
-import { ANIMS, BASIC_SHAPES, CANVASES, DEFAULT_LOOK3, hasBox, INFO_COLORS, INFO_KINDS, isAudioType, maxDur, mediaOf, MOTIONS, patchClip, setSpeed, type Clip, type MotionId, type View } from '../model'
+import { ALL_TRANS, ANIMS, BASIC_SHAPES, CANVASES, DEFAULT_LOOK3, hasBox, INFO_COLORS, INFO_KINDS, isAudioType, LEVELS, LOWERS, maxDur, mediaOf, MOTIONS, patchClip, setSpeed, type Clip, type Corner, type MotionId, type View } from '../model'
 import { useStudio, type Studio } from '../store'
-import { bn, Colour, Ic, Num, Pick, Range, Sec, Seg, Toggle, Txt } from './bits'
+import { bn, clock, Colour, FilePick, Ic, Num, Pick, Range, Sec, Seg, Toggle, Txt } from './bits'
 import { TYPE_NAME } from './things'
 
 const pct = (v: number) => `${bn(v * 100)}%`
 const secs = (v: number) => `${bn(v, 1)} সে.`
+const CORNERS: { id: Corner; name: string }[] = [
+  { id: 'tl', name: 'বাঁ ওপর' },
+  { id: 'tr', name: 'ডান ওপর' },
+  { id: 'bl', name: 'বাঁ নিচ' },
+  { id: 'br', name: 'ডান নিচ' },
+]
 
 export function Inspector({ s, focusText }: { s: Studio; focusText: number }) {
   const project = useStudio(s, (x) => x.project)
@@ -98,7 +104,8 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
           <Txt label="নাম" value={c.lower.text} onChange={(text) => set({ lower: { ...c.lower!, text } }, 'lt')} focusKey={focusText} />
           <Txt label="পরিচয়" value={c.lower.sub} onChange={(sub) => set({ lower: { ...c.lower!, sub } }, 'ls')} />
           <People s={s} onPick={(text, sub) => set({ lower: { ...c.lower!, text, sub } })} />
-          <Pick label="ডিজাইন" value={c.lower.style} options={LOWER_THIRDS} onChange={(style) => set({ lower: { ...c.lower!, style } })} />
+          <Pick label="ডিজাইন" value={c.lower.style} options={LOWERS} onChange={(style) => set({ lower: { ...c.lower!, style } })} />
+          <Range label="আকার" value={c.lower.scale} min={0.6} max={2} step={0.05} show={pct} onChange={(scale) => set({ lower: { ...c.lower!, scale } }, 'lz')} onDone={done} reset={1} />
           <Seg
             label="কোথায়"
             value={c.lower.pos}
@@ -113,7 +120,9 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
           />
         </Sec>
       )}
-      {c.frame && <FramePane c={c} set={set} focusText={focusText} />}
+      {c.frame && <FramePane s={s} c={c} set={set} focusText={focusText} />}
+      {c.ad && <AdPane s={s} c={c} set={set} focusText={focusText} />}
+      {c.subs && <SubsPane s={s} c={c} set={set} />}
       {c.scene && (
         <Sec title="লেখা ও শব্দ">
           <Txt label="শিরোনাম" rows={3} value={c.scene.text} placeholder={project.name} hint="খালি রাখলে প্রজেক্টের নাম আসবে। যেসব দৃশ্যে শিরোনাম নেই, সেখানে দেখা যাবে না।" onChange={(text) => set({ scene: { ...c.scene!, text } }, 'sc')} focusKey={focusText} />
@@ -121,34 +130,24 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
         </Sec>
       )}
       {c.brand && (
-        <Sec title="লোগো">
-          {c.brand.kind === 'logo' && (
-            <Seg
-              label="কোন কোণে"
-              value={c.brand.corner}
-              options={[
-                { id: 'tl', name: 'বাঁ ওপর' },
-                { id: 'tr', name: 'ডান ওপর' },
-                { id: 'bl', name: 'বাঁ নিচ' },
-                { id: 'br', name: 'ডান নিচ' },
-              ]}
-              onChange={(corner) => set({ brand: { ...c.brand!, corner } })}
-            />
+        <Sec title={c.brand.kind === 'logo' ? 'লোগো' : 'ওয়াটারমার্ক'}>
+          {c.brand.kind === 'logo' ? (
+            <>
+              <Seg label="কোন কোণে" value={c.brand.corner} options={CORNERS} onChange={(corner) => set({ brand: { ...c.brand!, corner } })} />
+              <Seg label="ধরন" value={c.brand.anim} options={LOGO_STYLES} onChange={(anim) => set({ brand: { ...c.brand!, anim } })} />
+            </>
+          ) : (
+            <Seg label="ধরন" value={c.brand.style} options={WATERMARK_STYLES} onChange={(style) => set({ brand: { ...c.brand!, style } })} />
           )}
           <Range label="আকার" value={c.brand.size} min={3} max={14} step={0.5} show={(v) => bn(v, 1)} onChange={(size) => set({ brand: { ...c.brand!, size } }, 'bs')} onDone={done} reset={6} />
+          {c.brand.anim !== 'static' && c.brand.kind === 'logo' && <Range label="কত পর পর নড়বে" value={c.brand.every} min={5} max={60} step={1} show={(v) => `${bn(v)} সে.`} onChange={(every) => set({ brand: { ...c.brand!, every } }, 'be')} onDone={done} />}
           {c.brand.kind === 'logo' && <Toggle label="পেছনে সাদা প্লেট" value={c.brand.plate} onChange={(plate) => set({ brand: { ...c.brand!, plate } })} />}
-          {c.brand.kind === 'logo' && (
-            <Seg
-              label="নড়াচড়া"
-              value={c.brand.anim}
-              options={[
-                { id: 'reveal', name: 'ফুটে ওঠা' },
-                { id: 'spin', name: 'ঘোরা' },
-                { id: 'pulse', name: 'স্পন্দন' },
-                { id: 'static', name: 'স্থির' },
-              ]}
-              onChange={(anim) => set({ brand: { ...c.brand!, anim } })}
-            />
+          {c.brand.kind === 'watermark' && (
+            <>
+              <Range label="কত স্পষ্ট" value={c.brand.alpha} min={0.15} max={1} step={0.05} show={pct} onChange={(alpha) => set({ brand: { ...c.brand!, alpha } }, 'ba')} onDone={done} />
+              <Range label="কত পর পর জায়গা বদলাবে" value={c.brand.every} min={5} max={60} step={1} show={(v) => `${bn(v)} সে.`} onChange={(every) => set({ brand: { ...c.brand!, every } }, 'be')} onDone={done} />
+              <Toggle label="ওয়েবসাইটের নাম সহ" value={c.brand.site} onChange={(site) => set({ brand: { ...c.brand!, site } })} />
+            </>
           )}
         </Sec>
       )}
@@ -200,6 +199,18 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
           <Range label="জুম" value={c.zoom} min={1} max={4} show={pct} onChange={(zoom) => set({ zoom }, 'zo')} onDone={done} reset={1} />
           <Range label="ডানে-বাঁয়ে" value={c.panX} min={-1} max={1} show={pct} onChange={(panX) => set({ panX }, 'px')} onDone={done} reset={0} />
           <Range label="ওপরে-নিচে" value={c.panY} min={-1} max={1} show={pct} onChange={(panY) => set({ panY }, 'py')} onDone={done} reset={0} />
+          <Seg
+            label="ঘোরান"
+            value={String(c.turn)}
+            options={[
+              { id: '0', name: 'সোজা' },
+              { id: '90', name: '৯০°' },
+              { id: '180', name: '১৮০°' },
+              { id: '270', name: '২৭০°' },
+            ]}
+            onChange={(v) => set({ turn: Number(v) as Clip['turn'] })}
+          />
+          {c.follow && <Toggle label="ক্যামেরা মানুষকে অনুসরণ করবে" value onChange={() => set({ follow: undefined })} />}
           <Toggle label="উল্টো (আয়নার মতো)" value={c.flip} onChange={(flip) => set({ flip })} />
           <div className="two">
             <button type="button" className="btn sm" onClick={() => set({ x: 0, y: 0, w: 1, h: 1, rot: 0, radius: 0, border: 0 })}>
@@ -242,7 +253,19 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
           <Range label="আওয়াজ" value={c.vol} min={0} max={2} show={pct} onChange={(vol) => set({ vol }, 'vo')} onDone={done} reset={1} />
           <Range label="শুরুতে আস্তে বাড়বে" value={c.fadeIn} min={0} max={Math.min(5, c.dur / 2)} step={0.1} show={secs} onChange={(fadeIn) => set({ fadeIn }, 'fi')} onDone={done} reset={0} />
           <Range label="শেষে আস্তে কমবে" value={c.fadeOut} min={0} max={Math.min(5, c.dur / 2)} step={0.1} show={secs} onChange={(fadeOut) => set({ fadeOut }, 'fo')} onDone={done} reset={0} />
-          <Toggle label="কণ্ঠ পরিষ্কার" hint="গুমগুম কমে, কথা সামনে আসে" value={c.clean} onChange={(clean) => set({ clean })} />
+          <Seg
+            label="কণ্ঠ পরিষ্কার"
+            value={c.clean}
+            options={[
+              { id: 'off', name: 'বন্ধ' },
+              { id: 'clear', name: 'পরিষ্কার', hint: 'গুমগুম কমে, কথা সামনে আসে' },
+              { id: 'strong', name: 'জোরালো', hint: 'মাঠের আওয়াজে, দূরের কথায়' },
+            ]}
+            onChange={(clean) => set({ clean })}
+          />
+          <Seg label="পেছনের আওয়াজ কমান" value={c.denoise} options={LEVELS} onChange={(denoise) => set({ denoise })} />
+          <Seg label="পেছনের গান কমান" value={c.unmusic} options={LEVELS} onChange={(unmusic) => set({ unmusic })} />
+          {(c.denoise !== 'off' || c.unmusic !== 'off') && <p className="hint">আওয়াজ ও গান কমালে কণ্ঠ একটু বদলাতে পারে। শুনে মাত্রা ঠিক করুন।</p>}
         </Sec>
       )}
       {(c.type === 'music' || c.type === 'sfx') && (
@@ -256,6 +279,39 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
               <Range label="শেষে আস্তে কমবে" value={c.fadeOut} min={0} max={8} step={0.1} show={secs} onChange={(fadeOut) => set({ fadeOut }, 'fo')} onDone={done} reset={2} />
             </>
           )}
+        </Sec>
+      )}
+
+      {c.type === 'progress' && c.progress && (
+        <Sec title="দাগের রং">
+          <Seg
+            value={c.progress.color}
+            options={[
+              { id: 'tri', name: 'তিন রং' },
+              { id: 'red', name: 'লাল' },
+              { id: 'yellow', name: 'হলুদ' },
+              { id: 'blue', name: 'নীল' },
+              { id: 'white', name: 'সাদা' },
+            ]}
+            onChange={(color) => set({ progress: { color } })}
+          />
+        </Sec>
+      )}
+      {c.bleep && (
+        <Sec title="গালি ঢাকা">
+          <Pick label="কোন শব্দ বাজবে" value={c.bleep.sound} options={BLEEP_SOUNDS} onChange={(sound) => set({ bleep: { sound } })} />
+          <Range label="বিপের আওয়াজ" value={c.vol} min={0} max={1.5} show={pct} onChange={(vol) => set({ vol }, 'vo')} onDone={done} reset={1} />
+          <p className="hint">এই ক্লিপ যতক্ষণ, ততক্ষণ ভিডিওর কণ্ঠ নেমে যায়। টাইমলাইনে কিনারা টেনে শব্দটির ওপর মিলিয়ে নিন।</p>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              s.player.seek(Math.max(0, c.start - 1))
+              void s.player.play()
+            }}
+          >
+            <Ic n="play" s={14} fill /> আগে থেকে শুনুন
+          </button>
         </Sec>
       )}
 
@@ -279,7 +335,7 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
       )}
       {(media || c.type === 'scene') && c.start > 0.05 && (
         <Sec title="ট্রানজিশন" open={c.trans !== 'none'}>
-          <Pick label="এই ক্লিপে ঢোকার সময়" value={c.trans} options={TRANSITIONS} onChange={(trans) => set({ trans })} />
+          <Pick label="এই ক্লিপে ঢোকার সময়" value={c.trans} options={ALL_TRANS} onChange={(trans) => set({ trans })} />
           {c.trans !== 'none' && <Range label="সময়" value={c.transDur} min={0.3} max={1.5} step={0.1} show={secs} onChange={(transDur) => set({ transDur }, 'td')} onDone={done} reset={0.6} />}
         </Sec>
       )}
@@ -298,6 +354,7 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
             </>
           )}
         </div>
+        {hasBox(c) && <SizeSlider s={s} c={c} />}
         {(c.type === 'video' || c.type === 'audio') && (
           <>
             <Range label="গতি" value={c.speed} min={0.25} max={4} step={0.05} show={(v) => `${bn(v, 2)}×`} onChange={(v) => s.edit((p) => setSpeed(p, c.id, v), `sp:${c.id}`)} onDone={done} reset={1} />
@@ -306,6 +363,30 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
         )}
       </Sec>
     </div>
+  )
+}
+
+/** Bigger or smaller round its own middle, words and all. */
+function SizeSlider({ s, c }: { s: Studio; c: Clip }) {
+  // measured from the size it had when the panel opened, so the slider always starts in the middle
+  const [base] = useState(() => ({ w: c.w, h: c.h, size: c.text?.size ?? 0 }))
+  const k = c.w / base.w
+  return (
+    <Range
+      label="ছোট-বড়"
+      value={Math.min(3, Math.max(0.3, k))}
+      min={0.3}
+      max={3}
+      step={0.02}
+      show={pct}
+      reset={1}
+      onDone={() => s.endGesture()}
+      onChange={(z) => {
+        const w = base.w * z
+        const h = base.h * z
+        s.patch(c.id, (x) => ({ w, h, x: x.x + (x.w - w) / 2, y: x.y + (x.h - h) / 2, ...(x.text ? { text: { ...x.text, size: Math.min(0.6, Math.max(0.01, base.size * z)) } } : {}) }), 'size')
+      }}
+    />
   )
 }
 
@@ -407,6 +488,8 @@ function InfoPane({ c, set, focusText }: { c: Clip; set: SetClip; focusText: num
       {!table && !words && (
         <Txt label="একক (টাকা, %, জন)" value={g.unit} onChange={(unit) => up({ unit }, 'iu')} />
       )}
+      <Range label="শিরোনামের আকার" value={g.titleScale} min={0.5} max={2.5} step={0.05} show={pct} onChange={(titleScale) => up({ titleScale }, 'iz')} reset={1} />
+      <Range label="ভেতরের লেখার আকার" value={g.textScale} min={0.5} max={2.5} step={0.05} show={pct} onChange={(textScale) => up({ textScale }, 'iw')} reset={1} />
       <Txt label="সূত্র" value={g.source} placeholder="যেমন: বিবিএস" onChange={(source) => up({ source }, 'is')} />
       {g.kind !== 'donut' && (
         <div className="f">
@@ -423,7 +506,7 @@ function InfoPane({ c, set, focusText }: { c: Clip; set: SetClip; focusText: num
   )
 }
 
-function FramePane({ c, set, focusText }: { c: Clip; set: SetClip; focusText: number }) {
+function FramePane({ s, c, set, focusText }: { s: Studio; c: Clip; set: SetClip; focusText: number }) {
   const f = c.frame!
   const up = (d: Partial<typeof f>, key = '') => set({ frame: { ...f, ...d } }, key)
   return (
@@ -431,6 +514,15 @@ function FramePane({ c, set, focusText }: { c: Clip; set: SetClip; focusText: nu
       <Pick label="ডিজাইন" value={f.id} options={FRAMES} onChange={(id) => up({ id })} />
       <Txt label="শিরোনাম" rows={3} value={f.title} onChange={(title) => up({ title }, 'ft')} focusKey={focusText} />
       <Range label="শিরোনামের আকার" value={f.titleScale} min={0.7} max={2} show={pct} onChange={(titleScale) => up({ titleScale }, 'fs')} reset={1} />
+      <Seg
+        label="শিরোনামের হরফ"
+        value={f.titleFont}
+        options={[
+          { id: 'sans', name: 'সাধারণ' },
+          { id: 'display', name: 'মোটা শিরোনাম' },
+        ]}
+        onChange={(titleFont) => up({ titleFont })}
+      />
       <Txt label="ছোট শিরোনাম (জেলা, বিভাগ)" value={f.kicker} onChange={(kicker) => up({ kicker }, 'fk')} />
       <Seg
         label="শিরোনাম কোথায়"
@@ -458,15 +550,110 @@ function FramePane({ c, set, focusText }: { c: Clip; set: SetClip; focusText: nu
         options={[
           { id: 'ticker', name: 'টিকার' },
           { id: 'brand', name: 'ওয়েবসাইট' },
-          { id: 'ad-text', name: 'বিজ্ঞাপন' },
+          { id: 'ad-text', name: 'বিজ্ঞাপন (লেখা)' },
+          { id: 'ad-image', name: 'বিজ্ঞাপন (ব্যানার)' },
           { id: 'none', name: 'নেই' },
         ]}
         onChange={(footer) => up({ footer })}
       />
       {f.footer === 'ticker' && <Txt label="টিকারের খবর" rows={3} value={f.ticker} hint="খালি রাখলে শিরোনামটি চলবে। কয়েকটি খবর | দিয়ে আলাদা করুন।" onChange={(ticker) => up({ ticker }, 'fi')} />}
       {f.footer === 'ad-text' && <Txt label="বিজ্ঞাপনের লেখা" value={f.adText} onChange={(adText) => up({ adText }, 'fa')} />}
+      {f.footer === 'ad-image' && (
+        <>
+          <FilePick s={s} label="ব্যানারের ছবি" kinds={['image']} value={f.adMedia} onChange={(adMedia) => up({ adMedia })} />
+          <p className="hint">লম্বাটে ব্যানার (যেমন ১৯২০×২০০) সবচেয়ে ভালো বসে। ছবি কাটা হয় না।</p>
+        </>
+      )}
+      <Pick label="পট্টির মাপ" value={f.size} options={FRAME_SIZES} onChange={(size) => up({ size })} />
+      <Range label="ওপরের পট্টি উঁচু" value={f.top} min={1} max={2} step={0.05} show={pct} onChange={(top) => up({ top }, 'fu')} reset={1} />
+      <Range label="নিচের পট্টি উঁচু" value={f.bottom} min={1} max={2} step={0.05} show={pct} onChange={(bottom) => up({ bottom }, 'fd')} reset={1} />
+      <Seg
+        label="নড়াচড়া"
+        value={f.motion}
+        options={[
+          { id: 'lively', name: 'প্রাণবন্ত' },
+          { id: 'calm', name: 'শান্ত' },
+        ]}
+        onChange={(motion) => up({ motion })}
+      />
       <Toggle label="তারিখ" value={f.date} onChange={(date) => up({ date })} />
       <Toggle label="ভিডিও ফ্রেমের ভেতরে বসবে" hint="বন্ধ করলে ভিডিও পুরো পর্দায় থাকে, ফ্রেম তার ওপরে" value={f.inset} onChange={(inset) => up({ inset })} />
+    </Sec>
+  )
+}
+
+function AdPane({ s, c, set, focusText }: { s: Studio; c: Clip; set: SetClip; focusText: number }) {
+  const a = c.ad!
+  const up = (d: Partial<typeof a>, key = '') => set({ ad: { ...a, ...d } }, key)
+  return (
+    <Sec title="কোণার বিজ্ঞাপন">
+      <FilePick s={s} label="ছবি বা ছোট ভিডিও" kinds={['image', 'video']} value={c.media ?? ''} empty="শুধু লেখা" onChange={(media) => set({ media: media || undefined })} />
+      <Txt label="লেখা" value={a.text} placeholder="বিজ্ঞাপনদাতার নাম" onChange={(text) => up({ text }, 'at')} focusKey={focusText} />
+      <Txt label="ছোট লেখা" value={a.sub} placeholder="ফোন বা ঠিকানা" onChange={(sub) => up({ sub }, 'as')} />
+      {c.media && a.text && <Range label="ছবি ও লেখা পালা করে বদলাবে" value={a.swap} min={2} max={15} step={0.5} show={secs} onChange={(swap) => up({ swap }, 'aw')} reset={4} />}
+      <Seg label="কোন কোণে" value={a.corner} options={CORNERS} onChange={(corner) => up({ corner })} />
+      <Range label="আকার" value={a.size} min={4} max={24} step={0.5} show={(v) => bn(v, 1)} onChange={(size) => up({ size }, 'az')} />
+      <Seg
+        label="কখন দেখাবে"
+        value={a.show}
+        options={[
+          { id: 'always', name: 'সব সময়' },
+          { id: 'cycle', name: 'মাঝে মাঝে' },
+        ]}
+        onChange={(show) => up({ show })}
+      />
+      {a.show === 'cycle' && (
+        <div className="nums">
+          <Num label="কত পর পর" unit="সে." digits={0} min={10} max={300} value={a.every} onChange={(every) => up({ every })} />
+          <Num label="কতক্ষণ থাকবে" unit="সে." digits={0} min={3} max={120} value={a.stay} onChange={(stay) => up({ stay })} />
+        </div>
+      )}
+      <Seg
+        label="বদলানোর ধরন"
+        value={a.anim}
+        options={[
+          { id: 'flip', name: 'উল্টে' },
+          { id: 'roll', name: 'গড়িয়ে' },
+          { id: 'fade', name: 'মিলিয়ে' },
+        ]}
+        onChange={(anim) => up({ anim })}
+      />
+      <Colour label="লেখার প্লেটের রং" value={a.accent} onChange={(accent) => up({ accent }, 'ac')} />
+      <Toggle label="পেছনে প্লেট" value={a.plate} onChange={(plate) => up({ plate })} />
+      <Toggle label="“বিজ্ঞাপন” লেখা থাকবে" hint="পাঠকের কাছে স্বচ্ছ থাকতে চালু রাখুন" value={a.label} onChange={(label) => up({ label })} />
+    </Sec>
+  )
+}
+
+function SubsPane({ s, c, set }: { s: Studio; c: Clip; set: SetClip }) {
+  const u = c.subs!
+  const up = (d: Partial<typeof u>, key = '') => set({ subs: { ...u, ...d } }, key)
+  const line = (i: number, d: Partial<(typeof u.items)[number]>, key = '') => up({ items: u.items.map((x, j) => (j === i ? { ...x, ...d } : x)) }, key)
+  return (
+    <Sec title="সাবটাইটেল">
+      <Seg label="ধরন" value={u.style} options={SUB_STYLES} onChange={(style) => up({ style })} />
+      <Range label="লেখার আকার" value={u.size} min={0.6} max={2} step={0.05} show={pct} onChange={(size) => up({ size }, 'uz')} reset={1} />
+      <div className="nums">
+        <button type="button" className="btn sm" onClick={() => up({ items: u.items.map((x) => ({ ...x, at: Math.max(0, x.at - 0.2), end: Math.max(0.2, x.end - 0.2) })) })}>
+          সব ০.২ সে. আগে
+        </button>
+        <button type="button" className="btn sm" onClick={() => up({ items: u.items.map((x) => ({ ...x, at: x.at + 0.2, end: x.end + 0.2 })) })}>
+          সব ০.২ সে. পরে
+        </button>
+      </div>
+      <ul className="lines">
+        {u.items.slice(0, 300).map((x, i) => (
+          <li key={i}>
+            <button type="button" className="val" title="এই সময়ে যান" onClick={() => s.player.seek(c.start + x.at + 0.05)}>
+              {clock(c.start + x.at, true)}
+            </button>
+            <input value={x.text} aria-label={`সাবটাইটেল ${bn(i + 1)}`} onChange={(e) => line(i, { text: e.target.value }, `ul${i}`)} />
+            <button type="button" className="ib" title="লাইনটি বাদ" aria-label="লাইনটি বাদ" onClick={() => up({ items: u.items.filter((_, j) => j !== i) })}>
+              <Ic n="x" s={14} />
+            </button>
+          </li>
+        ))}
+      </ul>
     </Sec>
   )
 }

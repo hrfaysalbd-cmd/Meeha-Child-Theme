@@ -4,18 +4,24 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as RPE } from 'react'
 import { kindOf, PEAKS_PER_SEC, STRIP_H, type Strip } from '../media'
-import { addTrack, clipEnd, isAudioType, mediaOf, moveClips, projectEnd, removeTrack, shiftTrack, snapPoints, trackKindFor, trimClip, type Clip, type Track } from '../model'
+import { addTrack, clipEnd, isAudioType, mediaOf, moveClips, projectEnd, removeTrack, shiftTrack, snapPoints, trackKindFor, trimClip, type Clip, type Project, type Track } from '../model'
 import { useStudio, type Studio } from '../store'
+import { clipBefore } from '../compose'
 import { bn, clock, IBtn, Ic } from './bits'
-import { placeThing, placeTrans } from './Library'
-import { CARRY, carry, clipLabel, TYPE_NAME } from './things'
+import { placeThing, placeTrans, startCarry, type LibTab } from './Library'
+import { CARRY, carry, clipLabel, TRANS, TYPE_NAME } from './things'
+import type { ToolId } from './Tools'
 
 const MIN_Z = 2
 const MAX_Z = 260
-const rowH = (t: Track) => (t.magnet ? 64 : t.kind === 'audio' ? 44 : 42)
+const rowH = (t: Track) => (t.magnet ? 64 : t.kind === 'audio' ? 44 : 34)
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
 
-export function Timeline({ s, small }: { s: Studio; small: boolean }) {
+const PICTURE = ['video', 'image', 'scene']
+/** Clips that begin right where another picture ends: the places a transition can go. */
+const joinsOf = (p: Project) => p.clips.filter((c) => PICTURE.includes(c.type) && c.start > 0.05 && clipBefore(p, c))
+
+export function Timeline({ s, small, onOpen }: { s: Studio; small: boolean; onOpen: (tab: LibTab, tool?: ToolId) => void }) {
   const project = useStudio(s, (x) => x.project)
   const sel = useStudio(s, (x) => x.sel)
   const canUndo = useStudio(s, (x) => x.canUndo)
@@ -26,6 +32,10 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   const [view, setView] = useState({ left: 0, w: 900 })
   const [ghost, setGhost] = useState<{ track: string | null; start: number; dur: number } | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
+  /** While a transition is being dragged: the join it will go to. */
+  const [join, setJoin] = useState<string | null>(null)
+  const [carrying, setCarrying] = useState(false)
+  const marks = useStudio(s, (x) => x.marks)
   const box = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const zoomRef = useRef(zoom)
@@ -93,6 +103,15 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   }, [s, HEAD, zoomTo])
   // the whole video stays in view until the user zooms (never while a clip is being dragged)
   const own = useRef(false)
+  // a new row above must not push the main video out of sight
+  const rows = project.tracks.length
+  useEffect(() => {
+    const b = box.current!
+    const el = b.querySelector<HTMLElement>('.tr.main')
+    if (!el) return
+    const low = el.offsetTop + el.offsetHeight - b.clientHeight
+    if (b.scrollTop < low) b.scrollTop = low
+  }, [rows])
   const dragging = useRef(false)
   useEffect(() => {
     if (!own.current && !dragging.current && end > 0) fit()
@@ -235,7 +254,11 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
     const what = carry.now
-    if (what && 'trans' in what) return
+    if (what && 'trans' in what) {
+      setCarrying(true)
+      setJoin(nearJoin(e.clientX, e.clientY)?.id ?? null)
+      return
+    }
     const t = trackAt(e.clientY)
     const row = s.p.tracks.find((x) => x.id === t)
     let kind: Track['kind'] | null = null
@@ -251,6 +274,13 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
     const at = snapTo(timeAt(e.clientX))
     setGhost({ track: row && (!kind || row.kind === kind) && !row.locked ? row.id : null, start: at, dur })
   }
+  /** The join closest to the pointer; its own row counts first. */
+  const nearJoin = (x: number, y: number) => {
+    const row = trackAt(y)
+    const t = timeAt(x)
+    const far = (c: Clip) => Math.abs(c.start - t) * zoomRef.current + (c.track === row ? 0 : 400)
+    return joinsOf(s.p).filter((c) => !s.p.tracks.find((k) => k.id === c.track)?.locked).sort((a, b) => far(a) - far(b))[0]
+  }
   const snapTo = (t: number) => {
     if (!snap) return t
     const p = snapPoints(s.p, new Set(), s.player.time).reduce((a, x) => (Math.abs(x - t) < Math.abs(a - t) ? x : a), Infinity)
@@ -260,12 +290,16 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
     e.preventDefault()
     const g = ghost
     setGhost(null)
+    setJoin(null)
+    setCarrying(false)
     const what = carry.now
     carry.now = null
     const files = [...e.dataTransfer.files]
     if (what && 'trans' in what) {
-      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-clip]')?.dataset.clip
-      placeTrans(s, what.trans, s.p.clips.find((c) => c.id === id))
+      const to = nearJoin(e.clientX, e.clientY)
+      // one taken from another join moves here
+      if (what.from && to && what.from !== to.id) s.patch(what.from, { trans: 'none' })
+      placeTrans(s, what.trans, to)
       return
     }
     const at = g?.start ?? timeAt(e.clientX)
@@ -279,6 +313,7 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   const ticks: number[] = []
   for (let t = Math.floor(view.left / zoom / step) * step; t * zoom < view.left + view.w; t += step) ticks.push(t)
 
+  const joins = useMemo(() => joinsOf(project), [project])
   const byTrack = useMemo(() => {
     const m = new Map<string, Clip[]>()
     for (const c of project.clips) m.set(c.track, [...(m.get(c.track) ?? []), c])
@@ -297,6 +332,18 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
         </button>
         <button type="button" className="tb" title="মুছুন (Delete)" disabled={!sel.length} onClick={() => s.remove()} data-testid="delete">
           <Ic n="trash" s={17} /> মুছুন
+        </button>
+        <button type="button" className="tb" title="সময় লিখে অংশ বাদ দিন বা রাখুন" onClick={() => onOpen('tools', 'cut')} data-testid="tb-times">
+          <Ic n="clock" s={17} /> সময় লিখে কাটুন
+        </button>
+        <button type="button" className="tb" title="সেরা মুহূর্ত ভিডিওর শুরুতে" onClick={() => onOpen('tools', 'hook')} data-testid="tb-hook">
+          <Ic n="hook" s={17} /> হুক
+        </button>
+        <button type="button" className="tb" title="গালি বা নাম ঢাকতে বিপ (B)" onClick={() => onOpen('tools', 'bleep')} data-testid="tb-bleep">
+          <Ic n="bleep" s={17} /> বিপ
+        </button>
+        <button type="button" className="tb" title="দুই ক্লিপের মাঝে ট্রানজিশন" onClick={() => onOpen('trans')} data-testid="tb-trans">
+          <Ic n="trans" s={17} /> ট্রানজিশন
         </button>
         <button type="button" className="tb" title="আরেকটি কপি (Ctrl+D)" disabled={!sel.length} onClick={() => s.duplicate()}>
           <Ic n="copy" s={17} /> কপি
@@ -319,7 +366,7 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
           পুরোটা
         </button>
       </div>
-      <div className="tl-box" ref={box} onDragOver={over} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setGhost(null)} onDrop={drop} style={{ '--head': `${HEAD}px` } as React.CSSProperties}>
+      <div className="tl-box" ref={box} onDragOver={over} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && (setGhost(null), setJoin(null), setCarrying(false))} onDrop={drop} style={{ '--head': `${HEAD}px` } as React.CSSProperties}>
         <div className="tl-in" style={{ width: width + HEAD }}>
           <div className="ruler">
             <div className="corner">{!small && clock(end, true)}</div>
@@ -339,12 +386,42 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
                   // clips far outside the view are not drawn
                   clipEnd(c) * zoom < view.left - 400 || c.start * zoom > view.left + view.w + 400 ? null : <ClipBox key={c.id} s={s} c={c} zoom={zoom} on={sel.includes(c.id)} locked={t.locked} h={rowH(t) - 6} onGrab={grab} from={view.left} to={view.left + view.w} />,
                 )}
+                {joins.map((c) =>
+                  c.track !== t.id || (!t.magnet && c.trans === 'none' && !carrying) || (zoom * c.dur < 24 && !carrying && c.trans === 'none') ? null : (
+                    <button
+                      key={`j${c.id}`}
+                      type="button"
+                      className={`jn ${c.trans !== 'none' ? 'has' : ''} ${carrying ? 'open' : ''} ${join === c.id ? 'hit' : ''}`}
+                      style={{ left: c.start * zoom }}
+                      draggable={c.trans !== 'none'}
+                      title={c.trans === 'none' ? 'এই জোড়ায় ট্রানজিশন দিন' : `ট্রানজিশন: ${TRANS.find((x) => x.id === c.trans)?.name ?? ''}। টেনে অন্য জোড়ায় নেওয়া যায়।`}
+                      aria-label={c.trans === 'none' ? `${clock(c.start)}: এই জোড়ায় ট্রানজিশন দিন` : `${clock(c.start)}: ট্রানজিশন বদলান`}
+                      data-testid="join"
+                      onDragStart={(e) => startCarry(e, { trans: c.trans, from: c.id })}
+                      onDragEnd={() => {
+                        carry.now = null
+                        setJoin(null)
+                        setCarrying(false)
+                      }}
+                      onClick={() => {
+                        s.select([c.id])
+                        s.player.seek(c.start)
+                        onOpen('trans')
+                      }}
+                    >
+                      <Ic n={c.trans === 'none' ? 'plus' : 'trans'} s={13} />
+                    </button>
+                  ),
+                )}
                 {t.magnet && !byTrack.get(t.id)?.length && <p className="tr-empty">ভিডিও বা ছবি টেনে এনে এখানে ছাড়ুন</p>}
                 {ghost?.track === t.id && <div className="ghost" style={{ left: ghost.start * zoom, width: t.magnet ? 4 : Math.max(8, ghost.dur * zoom) }} />}
               </div>
             </div>
           ))}
           {ghost && !ghost.track && <div className="ghost-new" style={{ left: HEAD + ghost.start * zoom }}>নতুন লেয়ারে বসবে</div>}
+          {marks.map(([a, b], i) => (
+            <div key={i} className="mk" style={{ left: HEAD + a * zoom, width: Math.max(2, (b - a) * zoom) }} />
+          ))}
           {guide !== null && <div className="guide" style={{ left: HEAD + guide * zoom }} />}
           <div className="ph" ref={head} style={{ left: HEAD }}>
             <i onPointerDown={scrub} />
@@ -449,11 +526,6 @@ const ClipBox = memo(function ClipBox({ s, c, zoom, on, locked, h, from, to, onG
           {c.speed !== 1 && <b>{bn(c.speed, c.speed % 1 ? 2 : 0)}×</b>}
           {label}
         </span>
-      )}
-      {c.trans !== 'none' && c.start > 0.05 && (
-        <i className="tr-mark" title="ট্রানজিশন">
-          <Ic n="trans" s={13} />
-        </i>
       )}
       {!locked && (
         <>
