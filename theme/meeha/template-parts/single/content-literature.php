@@ -90,6 +90,8 @@ $meeha_cls = 'm-poem m-litsingle' . ( $meeha_gid ? ' m-g-' . $meeha_gid : '' ) .
 
 			<?php echo meeha_lit_recite_html( $meeha_p ); // phpcs:ignore WordPress.Security.EscapeOutput ?>
 
+			<?php meeha_google_buttons(); // r65: after the piece. ?>
+
 			<footer class="m-litfoot">
 				<?php
 				meeha_share_buttons(

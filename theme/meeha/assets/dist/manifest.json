@@ -1,5 +1,5 @@
 {
-    "generated": "2026-12-17T04:38:26+00:00",
+    "generated": "2026-12-23T03:45:59+00:00",
     "bundles": {
         "core": {
             "css": [
@@ -228,8 +228,8 @@
             ],
             "deps": [],
             "css_file": "single.min.css",
-            "css_ver": "2bdf56c37b",
-            "css_bytes": 19911,
+            "css_ver": "e9bb53c913",
+            "css_bytes": 20977,
             "js_file": "single.min.js",
             "js_ver": "fe08a29729",
             "js_bytes": 13062
@@ -455,8 +455,8 @@
             "critical": [],
             "deps": [],
             "css_file": "interview.min.css",
-            "css_ver": "681c0e475b",
-            "css_bytes": 16013,
+            "css_ver": "0ad98d70b3",
+            "css_bytes": 17268,
             "js_file": "interview.min.js",
             "js_ver": "b435ae2c1b",
             "js_bytes": 31664
@@ -492,6 +492,22 @@
             "js_file": "readerwrite.min.js",
             "js_ver": "eebc57ecda",
             "js_bytes": 5725
+        },
+        "interviews": {
+            "css": [
+                "assets/css/interviews.css"
+            ],
+            "js": [
+                "assets/js/interviews.js"
+            ],
+            "critical": [],
+            "deps": [],
+            "css_file": "interviews.min.css",
+            "css_ver": "0342b8418a",
+            "css_bytes": 19361,
+            "js_file": "interviews.min.js",
+            "js_ver": "4c26358fea",
+            "js_bytes": 640
         },
         "assistant": {
             "css": [
@@ -628,8 +644,8 @@
                 "assets/css/live-badge.css",
                 "assets/css/single.css"
             ],
-            "bytes": 71305,
-            "gzip": 14686
+            "bytes": 72371,
+            "gzip": 14893
         },
         "literature": {
             "file": "critical-literature.min.css",

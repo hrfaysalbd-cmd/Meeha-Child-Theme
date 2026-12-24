@@ -282,6 +282,12 @@ export default function Videos() {
                       ...(v.source === 'upload' && v.video_attachment_id
                         ? [
                             {
+                              label: 'Edit in Studio',
+                              icon: <IconWand className="w-4 h-4" />,
+                              hint: 'মূল ভিডিও আপনার ফোল্ডারে নামিয়ে বড় স্টুডিওতে খোলে',
+                              href: `/studio?video=${v.id}`,
+                            },
+                            {
                               label: v.edit ? 'ভিডিও আবার এডিট করুন' : 'এডিট ভিডিও',
                               icon: <IconWand className="w-4 h-4" />,
                               hint: 'ফ্রেম, লোগো, ইন্ট্রো, বিজ্ঞাপন, ক্যাপশন',

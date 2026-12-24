@@ -34,6 +34,8 @@ import {
   IconTrash,
   IconMicrophone,
   IconUnlink,
+  IconMovie,
+  IconExternalLink,
 } from '../components/Icon'
 import { NotificationsProvider, useNotifications } from '../lib/notifications'
 import NotificationBell, { NotificationToasts } from '../components/NotificationBell'
@@ -56,6 +58,8 @@ interface NavItem {
   count?: keyof NotificationCounts | 'inbox'
   /** r63: a sub-item, drawn indented under the item above it */
   sub?: boolean
+  /** r66: a page of its own, opened in a new tab (ভিডিও স্টুডিও) */
+  tab?: boolean
 }
 
 const NAV: NavItem[] = [
@@ -68,6 +72,7 @@ const NAV: NavItem[] = [
   { to: '/app/posts', label: 'নিউজ লিস্ট', icon: IconListDetails },
   { to: '/app/broken-links', label: 'ভাঙা লিংক', icon: IconUnlink, sub: true },
   { to: '/app/videos', label: 'ভিডিও নিউজ', icon: IconVideo, count: 'videos' },
+  { to: '/studio', label: 'ভিডিও স্টুডিও', icon: IconMovie, sub: true, tab: true },
   { to: '/app/live', label: 'লাইভ', icon: IconBroadcast },
   { to: '/app/quotes', label: 'উক্তি', icon: IconQuote },
   { to: '/app/photocard', label: 'ফটোকার্ড', icon: IconPhoto },
@@ -180,6 +185,7 @@ function Shell() {
             key={item.to}
             to={item.to}
             end={item.to === '/app'}
+            target={item.tab ? '_blank' : undefined}
             onClick={() => setMobileOpen(false)}
             className={({ isActive }) =>
               `flex items-center gap-2.5 rounded-xl font-medium mb-0.5 transition ${item.sub ? 'ml-5 pl-3 pr-3 py-2 text-[13px] border-l border-neutral-200 rounded-l-none' : 'px-3 py-2.5 text-[13.5px]'} ${
@@ -189,6 +195,7 @@ function Shell() {
           >
             <item.icon className={item.sub ? 'w-4 h-4' : 'w-[18px] h-[18px]'} />
             <span className="flex-1">{item.label}</span>
+            {item.tab && <IconExternalLink className="w-3.5 h-3.5 text-neutral-400" aria-label="নতুন ট্যাবে খোলে" />}
             {item.count && <CountBadge n={counts?.[item.count]} />}
           </NavLink>
         ))}

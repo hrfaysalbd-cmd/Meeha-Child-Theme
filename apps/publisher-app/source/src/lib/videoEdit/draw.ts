@@ -2861,7 +2861,7 @@ export function drawLogoBug(ctx: Ctx, env: DrawEnv, t: number) {
  * same position stack instead of overlapping. `local` = seconds since it
  * appeared, `dur` = how long it stays (already resolved for "till the end").
  */
-function drawCaption(ctx: Ctx, env: DrawEnv, c: Caption, local: number, dur: number, accent: string, stack: number): number {
+export function drawCaption(ctx: Ctx, env: DrawEnv, c: Caption, local: number, dur: number, accent: string, stack: number): number {
   const v = env.L.video
   const s = (Math.min(v.w, v.h) / 1080) * env.L.k
   const inP = win(local, 0, 0.6)
@@ -5051,6 +5051,21 @@ function drawMainArea(ctx: Ctx, env: DrawEnv, seg: Segment, local: number, src: 
   pipLabel(ctx, p.label, r.x, ly, s, accent)
   pipLabel(ctx, p.mainLabel, L.video.x + 24 * s, p.corner === 'tl' || p.corner === 'tr' ? L.video.y + L.video.h - 88 * s : L.video.y + 24 * s, s, accent)
   ctx.restore()
+}
+
+/** r66 — only the frame's bands (title above, ticker / ad below), for the full-page studio where the picture is a layer of its own. */
+export function drawFrameBands(ctx: Ctx, env: DrawEnv, t: number) {
+  const { L, cfg } = env
+  const theme = themeOf(cfg.frame.id)
+  if (!theme) return
+  if (L.header) drawHeader(ctx, env, theme, L.header, t)
+  if (L.footer) drawFooter(ctx, env, theme, L.footer, t)
+  if (theme.edge && L.header) {
+    const p = ease.outCubic(win(t + FRAME_SETTLE, 0.2, 0.7))
+    ctx.fillStyle = theme.edge
+    ctx.fillRect(L.header.x, cfg.frame.titlePos === 'bottom' ? L.header.y : L.header.y + L.header.h - 5 * L.s, L.header.w * p, 5 * L.s)
+  }
+  if (cfg.frame.id === 'special') drawBrackets(ctx, L.video, t + FRAME_SETTLE, L.s, '#E8B33A')
 }
 
 function drawMain(ctx: Ctx, env: DrawEnv, seg: Segment, local: number, pic: Picture | null, pip: Picture | null = null) {
