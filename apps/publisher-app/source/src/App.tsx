@@ -34,6 +34,8 @@ import Inbox from './pages/Inbox'
 
 // Round 21 — the video editor pulls in the encoder (mediabunny): its own chunk.
 const VideoStudio = lazy(() => import('./pages/VideoStudio'))
+// r66 (Hafiz) — ভিডিও স্টুডিও: full page, its own tab, projects in a folder on the user's computer
+const Studio3 = lazy(() => import('./pages/Studio3'))
 const QuotePolls = lazy(() => import('./pages/QuotePolls'))
 const QuoteWeekly = lazy(() => import('./pages/QuoteWeekly'))
 const CarouselStudio = lazy(() => import('./pages/CarouselStudio'))
@@ -114,6 +116,16 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<Login />} />
+      <Route
+        path="/studio"
+        element={
+          <RequireAuth>
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <Studio3 />
+            </Suspense>
+          </RequireAuth>
+        }
+      />
 
       <Route
         path="/app"
