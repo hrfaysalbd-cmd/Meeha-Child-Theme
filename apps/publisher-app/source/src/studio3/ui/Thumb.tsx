@@ -11,13 +11,28 @@ import type { Thing } from './things'
 
 const none: Pictures = { get: () => null, missing: () => false }
 
-/** Things look different on a light and a dark picture: a quiet blue-grey stands in for the video. */
-function backdrop(g: CanvasRenderingContext2D, W: number, H: number) {
-  const b = g.createLinearGradient(0, 0, W, H)
-  b.addColorStop(0, '#3C5573')
-  b.addColorStop(1, '#1B2C42')
+/** Two plain views, so a transition is seen going from one picture to the other. */
+function view(g: CanvasRenderingContext2D, W: number, H: number, second: boolean) {
+  const [top, low, disc, far, close] = second ? ['#F2B36B', '#F6DDB0', '#FFF3D6', '#8A5A44', '#5B3A33'] : ['#5E93C8', '#BFD9EC', '#FFFFFF', '#4F7A66', '#2F5546']
+  const b = g.createLinearGradient(0, 0, 0, H)
+  b.addColorStop(0, top)
+  b.addColorStop(1, low)
   g.fillStyle = b
   g.fillRect(0, 0, W, H)
+  g.fillStyle = disc
+  g.beginPath()
+  g.arc(W * (second ? 0.3 : 0.72), H * 0.3, H * 0.09, 0, Math.PI * 2)
+  g.fill()
+  const hill = (color: string, y: number, peaks: number[]) => {
+    g.fillStyle = color
+    g.beginPath()
+    g.moveTo(0, H)
+    peaks.forEach((v, i) => g.lineTo((W * i) / (peaks.length - 1), H * (y - v)))
+    g.lineTo(W, H)
+    g.fill()
+  }
+  hill(far, 0.72, second ? [0.02, 0.22, 0.06, 0.16, 0] : [0.05, 0.12, 0.26, 0.08, 0.14])
+  hill(close, 0.86, second ? [0.14, 0.02, 0.1, 0.05] : [0, 0.12, 0.03, 0.1])
 }
 
 export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: TransitionId; kit: Kit; canvas: CanvasId }) {
@@ -49,16 +64,12 @@ export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: Tr
       g.setTransform(k * near.z, 0, 0, k * near.z, -near.x * k * near.z, -near.y * k * near.z)
       if (clip) drawFrame(g, p, Math.min(t, dur - 0.04), none, kit)
       else if (trans) {
-        backdrop(g, W, H)
         const q = Math.min(1, t / 0.9)
-        if (q > 0.5) {
-          g.fillStyle = '#7A4B2A'
-          g.fillRect(0, 0, W, H)
-        }
+        view(g, W, H, q > 0.5)
         if (q < 1) drawTransition(g, trans, q, { x: 0, y: 0, w: W, h: H }, Math.min(W, H) / 1080, kit.scratch.box, kit.logo)
       }
     }
-    const rest = clip ? dur * (thing?.at ?? 0.5) : 0.4
+    const rest = clip ? dur * (thing?.at ?? 0.5) : 0.27
     let raf = 0
     let alive = true
     let drawn = false

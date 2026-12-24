@@ -157,8 +157,12 @@ export class Studio {
     this.stage = c
   }
 
+  private noticeT = 0
   notify(n: Notice | null) {
+    clearTimeout(this.noticeT)
     this.set({ notice: n })
+    // a fault stays until it is read; the rest goes by itself
+    if (n && !n.bad) this.noticeT = window.setTimeout(() => this.set({ notice: null }), n.action ? 14000 : 7000)
   }
   private fail(e: unknown) {
     if (!isAbort(e)) this.notify({ text: say(e), bad: true })
@@ -224,7 +228,7 @@ export class Studio {
     this.edit((p) => insertClip(p, clip, track, start))
     const c = this.p.clips.find((x) => x.id === clip.id)
     // show what was added when the playhead is not on it
-    if (c && !this.player.playing && (this.player.time < c.start || this.player.time >= clipEnd(c))) this.player.seek(c.start + (c.type === 'scene' ? c.dur / 2 : 0))
+    if (c && !this.player.playing && (c.type === 'scene' || this.player.time < c.start || this.player.time >= clipEnd(c))) this.player.seek(c.start + (c.type === 'scene' ? c.dur / 2 : 0))
     this.select([clip.id])
   }
 
@@ -446,6 +450,7 @@ export class Studio {
       const path = await freeName(this.dir, 'media', file.name)
       await copyIn(this.dir, path, file, j.at, this.stop.signal)
       this.swap(m, { path, name: file.name, size: file.size, ...info })
+      if (m.kind !== 'image' && info.duration > m.duration + 0.5) this.notify({ text: `“${file.name}” আগের ফাইলের চেয়ে লম্বা। ঠিক ফাইলটি দিয়েছেন কি না চালিয়ে দেখে নিন।` })
       await this.look(true)
       this.player.refresh()
       this.prepare()

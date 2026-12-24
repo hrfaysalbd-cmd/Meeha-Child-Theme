@@ -30,10 +30,12 @@ class ClipReader {
   private shown = -1
   ready: Promise<void>
   used = 0
+  media: string
   private wake: () => void
 
   constructor(bank: Bank, mediaId: string, width: number, wake: () => void) {
     this.wake = wake
+    this.media = mediaId
     this.ready = bank.video(mediaId).then((v) => {
       if (!v) return
       this.sink = sinkFor(v, width, POOL)
@@ -146,6 +148,7 @@ export class Player {
     this.kit = kit
     this.p = p
     bank.onReady = () => this.draw()
+    bank.onClosed = (id) => this.reopen(id)
     this.warm()
   }
 
@@ -200,6 +203,16 @@ export class Player {
     this.readers.clear()
     this.kit.backs.clear()
     forgetTextLayouts()
+    if (this.playing) this.restart()
+    this.draw()
+  }
+
+  private reopen(media: string) {
+    for (const [id, r] of this.readers) {
+      if (r.media !== media) continue
+      r.stop()
+      this.readers.delete(id)
+    }
     if (this.playing) this.restart()
     this.draw()
   }

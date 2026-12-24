@@ -93,7 +93,7 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
                 onChange={(size) => change({ size })}
               />
               <p className="hint">
-                {clock(total)} মিনিটের ভিডিও, বড়জোর প্রায় {fileSize(estimateBytes(project, o))}। আপনার কম্পিউটারেই তৈরি হয়ে প্রজেক্টের “renders” ফোল্ডারে থাকবে, সার্ভারে যাবে না।
+                {clock(total)} মিনিটের ভিডিও, বড়জোর প্রায় {fileSize(estimateBytes(project, o))}। {s.mode === 'folder' ? 'আপনার কম্পিউটারেই তৈরি হয়ে প্রজেক্টের “renders” ফোল্ডারে থাকবে, সার্ভারে যাবে না।' : 'এই ডিভাইসেই তৈরি হবে, সার্ভারে যাবে না। শেষে ডাউনলোড করে নেবেন।'}
               </p>
               <button type="button" className="btn pri full big" disabled={!total || !cap.ok} onClick={() => void s.render(o)} data-testid="export-start">
                 ভিডিও তৈরি শুরু করুন

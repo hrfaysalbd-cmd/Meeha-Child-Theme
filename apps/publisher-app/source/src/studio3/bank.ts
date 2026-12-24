@@ -29,6 +29,8 @@ export class Bank {
   private sounds = new Map<string, Promise<{ input: Input; sound: SoundIn | null }>>()
   /** A picture has just been decoded: the stage draws again. */
   onReady: () => void = () => undefined
+  /** An open file was closed: whoever reads from it must open it again. */
+  onClosed: (id: string) => void = () => undefined
 
   dir: Dir
 
@@ -76,16 +78,18 @@ export class Bank {
   }
 
   private close(id: string) {
+    const open = this.videos.has(id) || this.sounds.has(id)
     this.videos.get(id)?.then((v) => v?.input.dispose()).catch(() => undefined)
     this.videos.delete(id)
     this.sounds.get(id)?.then((s) => s.input.dispose()).catch(() => undefined)
     this.sounds.delete(id)
+    if (open) this.onClosed(id)
   }
 
   setLight(id: string, f: File) {
     this.light.set(id, f)
     this.videos.get(id)?.then((v) => v?.input.dispose()).catch(() => undefined)
-    this.videos.delete(id)
+    if (this.videos.delete(id)) this.onClosed(id)
   }
 
   /** A decoded still picture, or null while it is being decoded. */

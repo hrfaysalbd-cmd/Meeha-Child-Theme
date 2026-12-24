@@ -97,6 +97,7 @@ export function Library({ s, tab, onAdded }: { s: Studio; tab: LibTab; onAdded: 
                 onDragStart={(e) => startCarry(e, { trans: t.id })}
                 onDragEnd={endCarry}
                 title={t.hint}
+                data-testid={`card-trans-${t.id}`}
                 onClick={() => {
                   placeTrans(s, t.id)
                   onAdded()
