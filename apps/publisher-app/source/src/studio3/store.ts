@@ -104,6 +104,7 @@ export class Studio {
   private stop = new AbortController()
   private renderStop: AbortController | null = null
   private behind: Promise<void> = Promise.resolve()
+  private behindLight: Promise<void> = Promise.resolve()
   private queued = new Set<string>()
   private clip: Clip[] = []
   private unlock: () => void
@@ -211,6 +212,7 @@ export class Studio {
 
   select(ids: string[]) {
     this.set({ sel: ids })
+    this.player.showSettled(ids.length === 1 ? ids[0] : '')
   }
   patch(id: string, d: Partial<Clip> | ((c: Clip) => Partial<Clip>), key = '') {
     this.edit((p) => patchClip(p, id, d), key && `${key}:${id}`)
@@ -220,10 +222,10 @@ export class Studio {
 
   add(clip: Clip, track: string | null = null, start = this.player.time) {
     this.edit((p) => insertClip(p, clip, track, start))
-    this.select([clip.id])
     const c = this.p.clips.find((x) => x.id === clip.id)
     // show what was added when the playhead is not on it
-    if (c && !this.player.playing && (this.player.time < c.start || this.player.time >= clipEnd(c))) this.player.seek(c.start + Math.min(0.8, c.dur / 2))
+    if (c && !this.player.playing && (this.player.time < c.start || this.player.time >= clipEnd(c))) this.player.seek(c.start + (c.type === 'scene' ? c.dur / 2 : 0))
+    this.select([clip.id])
   }
 
   /** A file of the project onto the timeline: `where` = a row and a time, or 'over' = on top of the picture at the playhead. */
@@ -531,7 +533,14 @@ export class Studio {
       const w = await wavePeaks(f, m.duration, this.stop.signal).catch(() => null)
       if (w) this.set({ peaks: { ...this.state.peaks, [id]: w } })
     }
-    if (wantsProxy(m) && !this.bank.light.has(id) && !this.stop.signal.aborted) {
+    // light copies take longest: every file gets its picture first
+    if (wantsProxy(m)) this.behindLight = this.behindLight.then(() => this.makeLight(id)).catch(() => undefined)
+  }
+  private async makeLight(id: string) {
+    const now = () => this.p.media.find((x) => x.id === id)
+    const m = now()
+    const f = this.bank.files.get(id)
+    if (m && f && !this.bank.light.has(id) && !this.stop.signal.aborted) {
       const j = this.job(`এডিটের জন্য হালকা কপি: ${m.name}`, 0)
       try {
         const path = await makeProxy(this.dir, m, f, j.at, this.stop.signal)

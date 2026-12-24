@@ -4,6 +4,7 @@
  */
 import { SAMPLE_RATE } from '../lib/videoEdit/audio'
 import type { Picture } from '../lib/videoEdit/draw'
+import { musicBuffer } from '../lib/videoEdit/music'
 import type { WrappedCanvas } from 'mediabunny'
 import { Bank, sinkFor } from './bank'
 import { drawFrame, forgetTextLayouts, srcTime, type Kit, type Pictures } from './compose'
@@ -136,12 +137,21 @@ export class Player {
   private timers = new Set<(t: number) => void>()
   private states = new Set<() => void>()
   volume = 1
+  /** Getting ready to play (the first sound is being mixed). */
+  starting = false
+  private rest = ''
 
   constructor(bank: Bank, kit: Kit, p: Project) {
     this.bank = bank
     this.kit = kit
     this.p = p
     bank.onReady = () => this.draw()
+    this.warm()
+  }
+
+  /** Music is made in the browser: ready before play is pressed. */
+  private warm() {
+    for (const c of this.p.clips) if (c.music) void musicBuffer(c.music)
   }
 
   onTime(fn: (t: number) => void) {
@@ -172,6 +182,7 @@ export class Player {
   setProject(p: Project) {
     const soundChanged = this.playing && soundKey(p) !== soundKey(this.p)
     this.p = p
+    this.warm()
     for (const [id, r] of this.readers) {
       if (!p.clips.some((c) => c.id === id)) {
         r.stop()
@@ -253,7 +264,7 @@ export class Player {
     ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0)
     // at the very end the last picture stays on instead of an empty screen
     const end = projectEnd(this.p)
-    drawFrame(ctx, this.p, Math.min(this.time, Math.max(0, end - 1 / FPS)), this.pics, this.kit)
+    drawFrame(ctx, this.p, Math.min(this.time, Math.max(0, end - 1 / FPS)), this.pics, this.kit, this.playing ? '' : this.rest)
     if (this.readers.size > 12) {
       const old = [...this.readers].sort((a, b) => a[1].used - b[1].used).slice(0, this.readers.size - 8)
       for (const [id, r] of old) {
@@ -263,7 +274,14 @@ export class Player {
     }
   }
 
+  /** Shows this clip settled until the playhead moves. */
+  showSettled(id: string) {
+    this.rest = id
+    this.draw()
+  }
+
   seek(t: number) {
+    this.rest = ''
     this.time = Math.max(0, Math.min(t, projectEnd(this.p)))
     this.timers.forEach((f) => f(this.time))
     if (this.playing) this.restart()
@@ -271,7 +289,7 @@ export class Player {
   }
 
   toggle() {
-    if (this.playing) this.pause()
+    if (this.playing || this.starting) this.pause()
     else void this.play()
   }
 
@@ -285,6 +303,8 @@ export class Player {
     if (end <= 0) return
     if (this.time >= end - 0.05) this.time = 0
     const run = ++this.run
+    this.starting = true
+    this.states.forEach((f) => f())
     if (!this.ac) this.ac = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' })
     const ac = this.ac
     if (ac.state !== 'running') await ac.resume()
@@ -309,6 +329,8 @@ export class Player {
     if (run !== this.run) return
     this.clock = { at: ac.currentTime + 0.08, from }
     this.playing = true
+    this.starting = false
+    this.rest = ''
     this.states.forEach((f) => f())
     this.draw()
     void this.feed(run, mixer, st, first, out, end)
@@ -359,8 +381,9 @@ export class Player {
 
   pause() {
     this.run++
-    const was = this.playing
+    const was = this.playing || this.starting
     this.playing = false
+    this.starting = false
     this.silence()
     for (const r of this.readers.values()) {
       r.stop()

@@ -88,23 +88,22 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   const fit = useCallback(() => {
     const b = box.current!
     const e = projectEnd(s.p)
-    if (e > 0) zoomTo((b.clientWidth - HEAD - 40) / e, 0)
+    if (e > 0) zoomTo(Math.min(90, (b.clientWidth - HEAD - 60) / e), 0)
     b.scrollLeft = 0
   }, [s, HEAD, zoomTo])
-  // a new project, or the first long clip: show all of it
-  const first = useRef(true)
+  // the whole video stays in view until the user zooms (never while a clip is being dragged)
+  const own = useRef(false)
+  const dragging = useRef(false)
   useEffect(() => {
-    if (first.current && end > 0) {
-      first.current = false
-      fit()
-    }
-  }, [end, fit])
+    if (!own.current && !dragging.current && end > 0) fit()
+  }, [end, fit, view.w])
 
   useEffect(() => {
     const b = box.current!
     const wheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
+      own.current = true
       zoomTo(zoomRef.current * Math.exp(-e.deltaY * 0.004), e.clientX - b.getBoundingClientRect().left - HEAD)
     }
     b.addEventListener('wheel', wheel, { passive: false })
@@ -205,6 +204,7 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
         if (!moved && Math.abs(m.clientX - x0) < 4 && Math.abs(m.clientY - e.clientY) < 6) return
         if (!moved) {
           moved = true
+          dragging.current = true
           s.player.pause()
         }
         last = m
@@ -217,6 +217,7 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
         cancelAnimationFrame(raf)
         if (raf && last) run()
         setGuide(null)
+        dragging.current = false
         s.endGesture()
         if (!moved && already && !many && st.sel.length > 1) s.select([c.id])
       }
@@ -311,10 +312,10 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
           <Ic n="plus" s={15} /> লেয়ার
         </button>
         <span className="sep" />
-        <IBtn n="minus" label="ছোট করে দেখুন" onClick={() => zoomTo(zoom / 1.5)} />
-        <input className="zoom" type="range" aria-label="টাইমলাইনের জুম" min={0} max={1} step={0.01} value={Math.log(zoom / MIN_Z) / Math.log(MAX_Z / MIN_Z)} onChange={(e) => zoomTo(MIN_Z * Math.pow(MAX_Z / MIN_Z, Number(e.target.value)))} />
-        <IBtn n="plus" label="বড় করে দেখুন" onClick={() => zoomTo(zoom * 1.5)} />
-        <button type="button" className="tb" onClick={fit} title="পুরো ভিডিও দেখুন (Shift+Z)" data-fit>
+        <IBtn n="minus" label="ছোট করে দেখুন" onClick={() => { own.current = true; zoomTo(zoom / 1.5) }} />
+        <input className="zoom" type="range" aria-label="টাইমলাইনের জুম" min={0} max={1} step={0.01} value={Math.log(zoom / MIN_Z) / Math.log(MAX_Z / MIN_Z)} onChange={(e) => { own.current = true; zoomTo(MIN_Z * Math.pow(MAX_Z / MIN_Z, Number(e.target.value))) }} />
+        <IBtn n="plus" label="বড় করে দেখুন" onClick={() => { own.current = true; zoomTo(zoom * 1.5) }} />
+        <button type="button" className="tb" onClick={() => { own.current = false; fit() }} title="পুরো ভিডিও দেখুন (Shift+Z)" data-fit>
           পুরোটা
         </button>
       </div>

@@ -106,7 +106,8 @@ export function frameAt(p: Project, T: number): Clip | undefined {
   return activeClips(p, T).reverse().find((c) => c.type === 'frame')
 }
 
-export function drawFrame(ctx: Ctx, p: Project, T: number, pics: Pictures, kit: Kit) {
+/** `rest`: a clip just added or chosen while paused is shown settled, not at the empty first moment of its entrance. */
+export function drawFrame(ctx: Ctx, p: Project, T: number, pics: Pictures, kit: Kit, rest = '') {
   const { w: W, h: H } = canvasOf(p.canvas)
   const s = Math.min(W, H) / 1080
   ctx.save()
@@ -119,7 +120,7 @@ export function drawFrame(ctx: Ctx, p: Project, T: number, pics: Pictures, kit: 
   const frame = [...act].reverse().find((c) => c.type === 'frame')
   for (const c of act) {
     ctx.save()
-    drawClip(ctx, p, c, T, pics, kit, frame, W, H, s)
+    drawClip(ctx, p, c, c.id === rest ? settled(c, T) : T, pics, kit, frame, W, H, s)
     ctx.restore()
   }
   for (const c of p.clips) {
@@ -131,6 +132,12 @@ export function drawFrame(ctx: Ctx, p: Project, T: number, pics: Pictures, kit: 
     drawTransition(ctx, c.trans, (T - c.start + half) / c.transDur, frame?.frame?.inset ? videoArea(p, frame) : { x: 0, y: 0, w: W, h: H }, s, kit.scratch.box, kit.logo)
   }
   ctx.restore()
+}
+
+function settled(c: Clip, T: number) {
+  if (c.type === 'video' || c.type === 'image' || c.type === 'scene') return T
+  const at = c.start + Math.min(c.dur * 0.6, Math.max(1.6, c.animIn === 'none' ? 0 : c.animInDur + 0.4, c.type === 'info' ? 3.2 : 0))
+  return Math.min(Math.max(T, at), c.start + c.dur * 0.7)
 }
 
 function drawClip(ctx: Ctx, p: Project, c: Clip, T: number, pics: Pictures, kit: Kit, frame: Clip | undefined, W: number, H: number, s: number) {

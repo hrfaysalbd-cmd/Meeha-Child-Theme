@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react'
 import { drawTransition } from '../../lib/videoEdit/overlays'
 import type { TransitionId } from '../../lib/videoEdit/config'
-import { drawFrame, type Kit, type Pictures } from '../compose'
+import { boxOf, drawFrame, type Kit, type Pictures } from '../compose'
 import { canvasOf, newProject, type CanvasId } from '../model'
 import type { Thing } from './things'
 
@@ -37,8 +37,16 @@ export function Thumb({ thing, trans, kit, canvas }: { thing?: Thing; trans?: Tr
       p.bg = '#2B4059'
     }
     const dur = clip?.dur ?? 1.4
+    // small things are shown close up; what fills the screen is shown whole
+    let near = { x: 0, y: 0, z: 1 }
+    if (clip && ['graphic', 'text', 'shape', 'blur', 'lower'].includes(clip.type) && clip.shape?.kind !== 'gradient') {
+      const b = clip.type === 'lower' ? { x: 0, y: H * 0.72, w: Math.min(W, H * 0.72), h: H * 0.26 } : boxOf(p, p.clips[0])
+      const z = Math.min(4, Math.max(1, Math.min(W / (b.w * 1.12), H / (b.h * 1.2))))
+      const mid = (at: number, len: number, room: number) => Math.min(room - room / z, Math.max(0, at + len / 2 - room / z / 2))
+      near = { x: mid(b.x, b.w, W), y: mid(b.y, b.h, H), z }
+    }
     const paint = (t: number) => {
-      g.setTransform(k, 0, 0, k, 0, 0)
+      g.setTransform(k * near.z, 0, 0, k * near.z, -near.x * k * near.z, -near.y * k * near.z)
       if (clip) drawFrame(g, p, Math.min(t, dur - 0.04), none, kit)
       else if (trans) {
         backdrop(g, W, H)

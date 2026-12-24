@@ -250,10 +250,14 @@ export function Stage({ s, onEditText }: { s: Studio; onEditText: () => void }) 
 /** Play, the time, and the canvas shape. */
 export function Transport({ s, children }: { s: Studio; children?: React.ReactNode }) {
   const [playing, setPlaying] = useState(s.player.playing)
+  const [wait, setWait] = useState(false)
   const total = useStudio(s, (x) => projectEnd(x.project))
   const t = useRef<HTMLElement>(null)
   const [vol, setVol] = useState(s.player.volume)
-  useEffect(() => s.player.onState(() => setPlaying(s.player.playing)), [s])
+  useEffect(() => s.player.onState(() => {
+    setPlaying(s.player.playing)
+    setWait(s.player.starting)
+  }), [s])
   useEffect(() => {
     const put = (x: number) => {
       if (t.current) t.current.textContent = clock(x, true)
@@ -269,7 +273,7 @@ export function Transport({ s, children }: { s: Studio; children?: React.ReactNo
       </div>
       <div className="tp-mid">
         <IBtn n="left" label="এক ফ্রেম পেছনে (←)" onClick={() => s.player.seek(s.player.time - 1 / 30)} />
-        <button type="button" className="play" aria-label={playing ? 'থামান (Space)' : 'চালান (Space)'} title={playing ? 'থামান (Space)' : 'চালান (Space)'} disabled={!total} onClick={() => s.player.toggle()} data-testid="play">
+        <button type="button" className={`play ${wait ? 'wait' : ''}`} aria-label={playing ? 'থামান (Space)' : 'চালান (Space)'} title={playing ? 'থামান (Space)' : 'চালান (Space)'} disabled={!total} onClick={() => s.player.toggle()} data-testid="play">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d={playing ? 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z' : 'M8 5v14l11-7z'} />
           </svg>
