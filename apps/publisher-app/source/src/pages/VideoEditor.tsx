@@ -361,6 +361,13 @@ export default function VideoEditor() {
       abortRef.current = null
       inflight?.abort()
       populate(null)
+      // r66: the studio hands over the link of a video made there and uploaded to YouTube
+      const yt = new URLSearchParams(location.search).get('yt') ?? ''
+      if (parseYouTubeId(yt)) {
+        setSource('youtube')
+        setYoutubeUrl(yt)
+        setOrientation(isYouTubeShorts(yt) ? 'portrait' : 'landscape')
+      }
       setError('')
       setNotice('')
       setLoading(false)
@@ -1068,6 +1075,20 @@ export default function VideoEditor() {
                           <Button size="sm" variant="secondary" onClick={revertEdit} disabled={!!saving} data-testid="studio-revert">
                             মূল ভিডিওতে ফিরুন
                           </Button>
+                        )}
+                        {/* r66 (Hafiz): the full-page studio; the file goes to the user's own folder */}
+                        {video && fileIsSaved && (
+                          <a
+                            href={`/studio?video=${video.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            data-testid="edit-in-studio"
+                            title="মূল ভিডিও আপনার ফোল্ডারে নামিয়ে বড় স্টুডিওতে খোলে"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f1b2d] px-3 py-1.5 text-[12.5px] font-semibold text-white hover:bg-[#1e3049]"
+                          >
+                            <IconExternalLink className="w-3.5 h-3.5" />
+                            Edit in Studio
+                          </a>
                         )}
                         <Button size="sm" onClick={openStudio} disabled={studioBusy || !!saving} data-testid="studio-open">
                           <IconWand className="w-3.5 h-3.5" />

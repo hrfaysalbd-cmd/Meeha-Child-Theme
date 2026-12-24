@@ -1,0 +1,178 @@
+/**
+ * r66 (Hafiz) — ভিডিও স্টুডিও: a full-page editor of its own, opened in a new tab.
+ *   /studio            the projects in the user's folder
+ *   /studio?video=ID   "Edit in Studio": downloads that video news' files and opens them as a project
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { AdminVideosApi, ApiError, describeError, type Video } from '../lib/api'
+import { listProjects, type Dir, type ProjectInfo, type StoreMode } from '../studio3/storage'
+import { loadShared, projectFromVideo, sourceFiles, Studio, type Shared } from '../studio3/store'
+import { Editor } from '../studio3/ui/Editor'
+import { FolderGate, Home, Wait } from '../studio3/ui/Home'
+import '../studio3/ui/studio.css'
+
+const why = (e: unknown) => (e instanceof ApiError || !(e instanceof Error) || e instanceof TypeError ? describeError(e).message : e.message)
+const LIGHT = 'meeha-studio3:light'
+
+export default function Studio3() {
+  const [light, setLight] = useState(() => localStorage.getItem(LIGHT) === '1')
+  const flip = () => {
+    localStorage.setItem(LIGHT, light ? '0' : '1')
+    setLight(!light)
+  }
+  return (
+    <div className={`st3 ${light ? 'light' : ''}`}>
+      <FolderGate>{(root, mode, change) => <Room key={root.name} root={root} mode={mode} onChange={change} light={light} onLight={flip} />}</FolderGate>
+    </div>
+  )
+}
+
+function Room({ root, mode, onChange, light, onLight }: { root: Dir; mode: StoreMode; onChange: () => void; light: boolean; onLight: () => void }) {
+  const [q, setQ] = useSearchParams()
+  const video = Number(q.get('video')) || 0
+  const [s, setS] = useState<Studio | null>(null)
+  const [wait, setWait] = useState<{ text: string; ratio?: number } | null>(null)
+  const [error, setError] = useState('')
+  const shared = useRef<Promise<Shared> | null>(null)
+  const open = useRef<Studio | null>(null)
+
+  const go = useCallback(
+    async (folder: string) => {
+      setError('')
+      setWait({ text: 'প্রজেক্ট খুলছে' })
+      try {
+        shared.current ??= loadShared()
+        const st = await Studio.open(root, folder, mode, await shared.current)
+        open.current = st
+        setS(st)
+      } catch (e) {
+        shared.current = null
+        setError(e instanceof Error && !(e instanceof DOMException) ? e.message : 'প্রজেক্ট খোলা গেল না। ফোল্ডারটি আছে কি না দেখুন।')
+      } finally {
+        setWait(null)
+      }
+    },
+    [root, mode],
+  )
+  useEffect(() => () => void open.current?.close(), [])
+
+  if (wait) return <Wait {...wait} />
+  if (s)
+    return (
+      <Editor
+        s={s}
+        light={light}
+        onLight={onLight}
+        onHome={() => {
+          setS(null)
+          setWait({ text: 'সেভ হচ্ছে' })
+          open.current = null
+          void s.close().then(() => setWait(null))
+        }}
+      />
+    )
+  if (video)
+    return (
+      <FromVideo
+        id={video}
+        root={root}
+        onOpen={(f) => {
+          setQ({}, { replace: true })
+          void go(f)
+        }}
+        onHome={() => setQ({}, { replace: true })}
+      />
+    )
+  return (
+    <>
+      {error && (
+        <p className="err top-err" role="alert">
+          {error}
+        </p>
+      )}
+      <Home root={root} mode={mode} onOpen={(f) => void go(f)} onChange={onChange} light={light} onLight={onLight} />
+    </>
+  )
+}
+
+/** Downloads the correspondent's files; if this news was opened before, offers that project first. */
+function FromVideo({ id, root, onOpen, onHome }: { id: number; root: Dir; onOpen: (folder: string) => void; onHome: () => void }) {
+  const [old, setOld] = useState<{ v: Video; p: ProjectInfo } | null>(null)
+  const [step, setStep] = useState<{ text: string; ratio?: number }>({ text: 'ভিডিও নিউজ খোঁজা হচ্ছে' })
+  const [error, setError] = useState('')
+  const [again, setAgain] = useState(0)
+  const stop = useRef<AbortController | null>(null)
+  const done = useRef(onOpen)
+  done.current = onOpen
+
+  const make = useCallback(
+    async (v: Video) => {
+      setOld(null)
+      const c = new AbortController()
+      stop.current = c
+      try {
+        const f = await projectFromVideo(root, v, (text, ratio) => !c.signal.aborted && setStep({ text: `${text} · ${v.title}`, ratio }), c.signal)
+        if (!c.signal.aborted) done.current(f)
+      } catch (e) {
+        if (!c.signal.aborted) setError(e instanceof DOMException && e.name === 'QuotaExceededError' ? 'ডিস্কে জায়গা নেই। জায়গা খালি করে আবার চেষ্টা করুন।' : why(e))
+      }
+    },
+    [root],
+  )
+  useEffect(() => {
+    let on = true
+    setError('')
+    void (async () => {
+      try {
+        const [v, have] = await Promise.all([AdminVideosApi.get(id), listProjects(root)])
+        if (!on) return
+        if (!sourceFiles(v).length) {
+          setError('এই ভিডিও নিউজে কোনো ভিডিও ফাইল নেই, শুধু লিংক আছে। তাই নামানোর কিছু নেই।')
+          return
+        }
+        const p = have.find((x) => x.sourceVideo === id)
+        if (p) setOld({ v, p })
+        else void make(v)
+      } catch (e) {
+        if (on) setError(why(e))
+      }
+    })()
+    return () => {
+      on = false
+      stop.current?.abort()
+    }
+  }, [id, root, make, again])
+
+  if (error)
+    return (
+      <div className="gate">
+        <div className="gate-in">
+          <h1>ভিডিওটি আনা গেল না</h1>
+          <p role="alert">{error}</p>
+          <button type="button" className="btn pri" onClick={() => setAgain(again + 1)}>
+            আবার চেষ্টা করুন
+          </button>
+          <button type="button" className="btn" onClick={onHome}>
+            সব প্রজেক্ট দেখুন
+          </button>
+        </div>
+      </div>
+    )
+  if (old)
+    return (
+      <div className="gate">
+        <div className="gate-in">
+          <h1>এই ভিডিওর কাজ আগেই শুরু হয়েছে</h1>
+          <p>“{old.p.name}” প্রজেক্টটি আপনার ফোল্ডারে আছে।</p>
+          <button type="button" className="btn pri big" onClick={() => onOpen(old.p.folder)}>
+            আগের কাজ খুলুন
+          </button>
+          <button type="button" className="btn" onClick={() => void make(old.v)}>
+            নতুন করে শুরু করুন
+          </button>
+        </div>
+      </div>
+    )
+  return <Wait text={step.text} ratio={step.ratio} onCancel={() => { stop.current?.abort(); onHome() }} />
+}
