@@ -1,11 +1,23 @@
 /** r66 — the studio's small parts: icons, buttons and the inspector's fields. */
 import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { bnDigits } from '../../lib/videoEdit/motion'
+
 import { parseStamp } from '../../lib/videoEdit/subtitles'
 import type { MediaKind } from '../model'
+import { Gallery } from './Gallery'
 import { useStudio, type Studio } from '../store'
+import { digits as loc, getLang, setLang, tr } from '../i18n'
 
 const PATHS: Record<string, string> = {
+  renew: 'M20 11a8 8 0 0 0-14.500-4L4 8.500M4 4v4.500h4.500M4 13a8 8 0 0 0 14.500 4l1.500-1.500M20 20v-4.500h-4.500',
+  preset: 'M4 4h16v5H4zM4 13h7v7H4zM15 13h5M15 16.5h5M15 20h5',
+  save: 'M12 4v10M8 10l4 4 4-4M5 19h14',
+  trima: 'M9 4v16M13 8h7v8h-7M4 8h2M4 16h2',
+  trimb: 'M15 4v16M11 8H4v8h7M18 8h2M18 16h2',
+  brush: 'M4 20c3 0 4-1 4-3a2 2 0 0 0-4 0zM8 15l9-10 2 2-10 9',
+  safe: 'M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8h8v8H8z',
+  wand: 'M5 19L15 9M17 4v3M15.500 5.500h3M20 10v3M18.500 11.500h3',
+  lang: 'M4 6h9M8.500 4v2M6 6c0 4 3 7 6 8M11 6c0 4-3 7-7 8M13 20l4-9 4 9M14.500 17h5',
+  gallery: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01',
   play: 'M7 4v16l13-8z',
   pause: 'M7 5h3v14H7zM14 5h3v14h-3z',
   undo: 'M9 14l-4-4l4-4M5 10h9a5 5 0 0 1 0 10h-2',
@@ -78,15 +90,15 @@ export function IBtn({ n, label, on, fill, s, className = '', ...p }: { n: strin
   )
 }
 
-export const bn = (n: number, d = 0) => bnDigits(n.toFixed(d))
+export const bn = (n: number, d = 0) => loc(n.toFixed(d))
 export function clock(t: number, frames = false) {
   const s = Math.max(0, t)
   const m = Math.floor(s / 60)
   const base = `${String(m).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-  return bnDigits(frames ? `${base}.${String(Math.floor(((s % 1) + 1e-6) * 10))}` : base)
+  return loc(frames ? `${base}.${String(Math.floor(((s % 1) + 1e-6) * 10))}` : base)
 }
 export function fileSize(b: number) {
-  return b > 1e9 ? `${bn(b / 1e9, 1)} জিবি` : b > 1e6 ? `${bn(b / 1e6)} এমবি` : `${bn(Math.max(1, b / 1e3))} কেবি`
+  return b > 1e9 ? tr('{0} জিবি', bn(b / 1e9, 1)) : b > 1e6 ? tr('{0} এমবি', bn(b / 1e6)) : tr('{0} কেবি', bn(Math.max(1, b / 1e3)))
 }
 
 export function Sec({ title, children, open = true }: { title: string; children: ReactNode; open?: boolean }) {
@@ -107,7 +119,7 @@ export function Range({ label, value, min, max, step = 0.01, show, onChange, onD
     <div className="f">
       <div className="f-top">
         <label htmlFor={id}>{label}</label>
-        <button type="button" className="val" title={reset === undefined ? undefined : 'আগের মানে ফিরুন'} disabled={reset === undefined || reset === value} onClick={() => onChange(reset!)}>
+        <button type="button" className="val" title={reset === undefined ? undefined : tr('আগের মানে ফিরুন')} disabled={reset === undefined || reset === value} onClick={() => onChange(reset!)}>
           {show ? show(value) : bn(value, 2)}
         </button>
       </div>
@@ -119,7 +131,7 @@ export function Range({ label, value, min, max, step = 0.01, show, onChange, onD
 /** A number typed in Bengali or English digits; taken when the field is left or Enter is pressed. */
 export function Num({ label, value, digits = 1, min = -Infinity, max = Infinity, unit, onChange }: { label: string; value: number; digits?: number; min?: number; max?: number; unit?: string; onChange: (v: number) => void }) {
   const [text, setText] = useState<string | null>(null)
-  const shown = bnDigits(String(Number(value.toFixed(digits))))
+  const shown = loc(String(Number(value.toFixed(digits))))
   const done = () => {
     if (text === null) return
     const v = Number(text.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))))
@@ -148,9 +160,9 @@ export function TimeIn({ label, value, onChange, s }: { label: string; value: nu
     <div className="tin">
       <label>
         <span>{label}</span>
-        <input inputMode="decimal" placeholder="০:০০" value={text ?? (value === null ? '' : clock(value, true))} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        <input inputMode="decimal" placeholder={tr('০:০০')} value={text ?? (value === null ? '' : clock(value, true))} onChange={(e) => setText(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
       </label>
-      <button type="button" className="ib" title="লাল দাগের সময়টি নিন" aria-label={`${label}: লাল দাগের সময়টি নিন`} onClick={() => onChange(Math.round(s.player.time * 100) / 100)}>
+      <button type="button" className="ib" title={tr('লাল দাগের সময়টি নিন')} aria-label={tr('{0}: লাল দাগের সময়টি নিন', label)} onClick={() => onChange(Math.round(s.player.time * 100) / 100)}>
         <Ic n="pin" s={15} />
       </button>
     </div>
@@ -163,8 +175,8 @@ export function Seg<T extends string>({ label, value, options, onChange }: { lab
       {label && <div className="f-top">{label}</div>}
       <div className="seg" role="group" aria-label={label}>
         {options.map((o) => (
-          <button key={o.id} type="button" title={o.hint} aria-pressed={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>
-            {o.name}
+          <button key={o.id} type="button" title={o.hint && tr(o.hint)} aria-pressed={o.id === value} className={o.id === value ? 'on' : ''} onClick={() => onChange(o.id)}>
+            {tr(o.name)}
           </button>
         ))}
       </div>
@@ -179,7 +191,7 @@ export function Pick<T extends string>({ label, value, options, onChange }: { la
       <select value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map((o) => (
           <option key={o.id} value={o.id}>
-            {o.name}
+            {tr(o.name)}
           </option>
         ))}
       </select>
@@ -220,10 +232,11 @@ export function Txt({ label, value, onChange, rows = 1, hint, placeholder, focus
 }
 
 /** A file of the project, or a new one from the computer (it goes to the folder, not on the timeline). */
-export function FilePick({ s, label, kinds, value, empty = 'এখনো নেই', onChange }: { s: Studio; label: string; kinds: MediaKind[]; value: string; empty?: string; onChange: (id: string) => void }) {
+export function FilePick({ s, label, kinds, value, empty = tr('এখনো নেই'), ads = false, onChange }: { ads?: boolean; s: Studio; label: string; kinds: MediaKind[]; value: string; empty?: string; onChange: (id: string) => void }) {
   const all = useStudio(s, (x) => x.project.media)
   const ref = useRef<HTMLInputElement>(null)
   const list = all.filter((m) => kinds.includes(m.kind))
+  const [open, setOpen] = useState(false)
   return (
     <div className="f">
       <div className="f-top">{label}</div>
@@ -236,9 +249,11 @@ export function FilePick({ s, label, kinds, value, empty = 'এখনো নে�
             </option>
           ))}
         </select>
-        <button type="button" className="btn sm" onClick={() => ref.current?.click()}>
-          <Ic n="plus" s={14} /> ফাইল
-        </button>
+        <button type="button" className="btn sm" onClick={() => setOpen(true)} title={tr('পাবলিশারের গ্যালারি থেকে নিন')} data-testid="pick-gallery">
+          <Ic n="gallery" s={14} />{' '}{tr('গ্যালারি')}</button>
+        <button type="button" className="btn sm" onClick={() => ref.current?.click()} title={tr('কম্পিউটার থেকে নিন')}>
+          <Ic n="plus" s={14} />{' '}{tr('ফাইল')}</button>
+        {open && <Gallery s={s} kinds={kinds} ads={ads} onPick={(m) => onChange(m.id)} onClose={() => setOpen(false)} />}
         <input
           ref={ref}
           type="file"
@@ -263,10 +278,10 @@ export function Colour({ label, value, onChange }: { label: string; value: strin
       <div className="f-top">{label}</div>
       <div className="sw">
         {SWATCHES.map((c) => (
-          <button key={c} type="button" style={{ background: c }} className={c.toLowerCase() === value.toLowerCase() ? 'on' : ''} aria-label={`রং ${c}`} aria-pressed={c.toLowerCase() === value.toLowerCase()} onClick={() => onChange(c)} />
+          <button key={c} type="button" style={{ background: c }} className={c.toLowerCase() === value.toLowerCase() ? 'on' : ''} aria-label={tr('রং {0}', c)} aria-pressed={c.toLowerCase() === value.toLowerCase()} onClick={() => onChange(c)} />
         ))}
-        <label className="sw-any" title="অন্য রং">
-          <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} aria-label={`${label}: অন্য রং`} />
+        <label className="sw-any" title={tr('অন্য রং')}>
+          <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())} aria-label={tr('{0}: অন্য রং', label)} />
         </label>
       </div>
     </div>
@@ -293,10 +308,25 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
       <div className="dlg-in">
         <header>
           <h2>{title}</h2>
-          <IBtn n="x" label="বন্ধ করুন" onClick={onClose} />
+          <IBtn n="x" label={tr('বন্ধ করুন')} onClick={onClose} />
         </header>
         {children}
       </div>
     </dialog>
+  )
+}
+
+/** The language switch in the corner; each language is named in its own letters. */
+export function LangBtn() {
+  const en = getLang() === 'en'
+  return (
+    <div className="lang" role="group" aria-label="ভাষা / Language" data-testid="lang">
+      <button type="button" lang="bn" className={en ? '' : 'on'} aria-pressed={!en} aria-label="বাংলা" title="বাংলা" onClick={() => setLang('bn')}>
+        বাং
+      </button>
+      <button type="button" lang="en" className={en ? 'on' : ''} aria-pressed={en} aria-label="English" title="English" onClick={() => setLang('en')}>
+        EN
+      </button>
+    </div>
   )
 }

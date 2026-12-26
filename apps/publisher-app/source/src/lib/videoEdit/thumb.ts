@@ -2106,6 +2106,229 @@ const DESIGNS: Record<ThumbTemplate, (c: TC) => void> = {
     ctx.restore()
     c.logo = { corner: 'br', plate: true, inset: m * 0.5 }
   },
+  // ---- r68 ----
+  /** One word, as large as it goes; the headline under it. */
+  bigword: (c) => {
+    const { ctx, W, H, u, pad, pal } = c
+    picture(c, FULL(c))
+    ctx.fillStyle = rgba(pal.dark, 0.5)
+    ctx.fillRect(0, 0, W, H)
+    shade(c, H * 0.4, H, pal.dark, 0, 0.92)
+    const word = c.badge || plainTitle(c.title).split(/\s+/)[0] || ''
+    const ft = fitTitle(c, W - pad * 2, lines(c, 2, 3, 4), c.wide ? 64 : 76, 30)
+    const y0 = H - pad - ft.h
+    let px = (c.wide ? 290 : 250) * u
+    ctx.font = disp(px)
+    while (px > 60 * u && ctx.measureText(word).width > W - pad * 2) {
+      px *= 0.95
+      ctx.font = disp(px)
+    }
+    const my = c.wide ? y0 / 2 + 24 * u : Math.max(H * 0.36, y0 - px)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = px * 0.12
+    ctx.strokeStyle = '#000'
+    ctx.strokeText(word, W / 2, my)
+    ctx.fillStyle = pal.accent
+    ctx.fillText(word, W / 2, my)
+    ctx.textAlign = 'left'
+    smallText(c, c.sub, pad, y0 - 48 * u, '#fff', 30, 'left', 700)
+    drawRich(ctx, ft, disp, pad, y0, { color: '#fff', hi: pal.accent, shadow: true })
+    c.logo = { corner: 'tr', plate: false, inset: 0 }
+  },
+  /** The picture on a phone: something that went round, a screenshot. */
+  phone: (c) => {
+    const { ctx, W, H, u, pad, pal } = c
+    const g = ctx.createLinearGradient(0, 0, W, H)
+    g.addColorStop(0, pal.dark)
+    g.addColorStop(1, pal.mid)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, W, H)
+    ctx.fillStyle = rgba(pal.accent, 0.16)
+    ctx.beginPath()
+    ctx.arc(c.wide ? W * 0.76 : W * 0.5, c.wide ? H * 0.5 : H * 0.3, (c.wide ? H : W) * 0.46, 0, Math.PI * 2)
+    ctx.fill()
+    const ph = c.wide ? H * 0.9 : H * (c.tall ? 0.56 : 0.54)
+    const pw = Math.min(ph * 0.54, W * 0.7)
+    const cx = c.wide ? W * 0.76 : W / 2
+    const cy = c.wide ? H / 2 : pad * 0.8 + ph / 2 + (c.tall ? 60 * u : 0)
+    ctx.save()
+    ctx.translate(cx, cy)
+    ctx.rotate(c.wide ? 0.06 : 0)
+    ctx.shadowColor = 'rgba(0,0,0,0.55)'
+    ctx.shadowBlur = 40 * u
+    ctx.fillStyle = '#0B0B0D'
+    ctx.beginPath()
+    ctx.roundRect(-pw / 2, -ph / 2, pw, ph, 44 * u)
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+    const b = 13 * u
+    ctx.beginPath()
+    ctx.roundRect(-pw / 2 + b, -ph / 2 + b, pw - b * 2, ph - b * 2, 32 * u)
+    ctx.clip()
+    picture(c, { x: -pw / 2 + b, y: -ph / 2 + b, w: pw - b * 2, h: ph - b * 2 }, c.face ?? c.pic)
+    ctx.fillStyle = '#0B0B0D'
+    ctx.beginPath()
+    ctx.roundRect(-46 * u, -ph / 2 + 24 * u, 92 * u, 22 * u, 11 * u)
+    ctx.fill()
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'
+    ctx.beginPath()
+    ctx.arc(0, 0, 46 * u, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#fff'
+    ctx.beginPath()
+    ctx.moveTo(-14 * u, -22 * u)
+    ctx.lineTo(24 * u, 0)
+    ctx.lineTo(-14 * u, 22 * u)
+    ctx.fill()
+    ctx.restore()
+    const tw = c.wide ? cx - pw / 2 - pad * 2 : W - pad * 2
+    const room = c.wide ? H - pad * 5 : H - (cy + ph / 2) - pad * (c.sub ? 2.6 : 1.7)
+    const ft = fitTitle(c, tw, lines(c, 5, 3, 4), c.wide ? 78 : 80, 28, disp, 1.18, room)
+    const top = c.wide ? (H - ft.h) / 2 : cy + ph / 2 + pad * (c.sub ? 1.7 : 0.8)
+    drawRich(ctx, ft, disp, pad, top, { color: '#fff', hi: pal.accent })
+    if (c.wide) smallText(c, c.sub, pad, top + ft.h + 16 * u, pal.accent, 32, 'left', 700)
+    else smallText(c, c.sub, pad, top - 48 * u, pal.accent, 30, 'left', 700)
+    if (c.badge) pill(c, c.badge, pad, pad * 0.8, pal.hot, 34)
+    c.logo = { corner: c.wide ? 'bl' : 'tr', plate: false, inset: 0 }
+  },
+  /** A ribbon across the corner carries the badge. */
+  ribbon: (c) => {
+    const { ctx, W, H, u, pad, pal } = c
+    picture(c, FULL(c))
+    const ft = fitTitle(c, W - pad * 2, lines(c, 2, 3, 4), c.wide ? 84 : 92, 34)
+    const subH = c.sub ? 46 * u : 0
+    const y0 = H - pad - ft.h - subH
+    shade(c, y0 - 170 * u, H, '#000000', 0, 0.95)
+    ctx.fillStyle = pal.hot
+    ctx.fillRect(0, y0, 14 * u, ft.h + subH)
+    smallText(c, c.sub, pad, y0, pal.accent, 31, 'left', 700)
+    drawRich(ctx, ft, disp, pad, y0 + subH, { color: '#fff', hi: pal.accent, shadow: true })
+    const word = c.badge || 'বিশেষ'
+    ctx.save()
+    ctx.translate(150 * u, 150 * u)
+    ctx.rotate(-Math.PI / 4)
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'
+    ctx.shadowBlur = 18 * u
+    ctx.fillStyle = pal.hot
+    ctx.fillRect(-330 * u, -40 * u, 660 * u, 80 * u)
+    ctx.shadowColor = 'transparent'
+    ctx.fillStyle = 'rgba(255,255,255,0.65)'
+    ctx.fillRect(-330 * u, -33 * u, 660 * u, 2.5 * u)
+    ctx.fillRect(-330 * u, 30 * u, 660 * u, 2.5 * u)
+    let px = 46 * u
+    ctx.font = disp(px)
+    while (px > 20 * u && ctx.measureText(word).width > 300 * u) {
+      px *= 0.94
+      ctx.font = disp(px)
+    }
+    ctx.fillStyle = inkOn(pal.hot)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(word, 0, px * 0.06)
+    ctx.restore()
+    c.logo = { corner: 'tr', plate: true, inset: 0 }
+  },
+  /** The headline on frosted glass over the picture. */
+  glasscard: (c) => {
+    const { ctx, W, H, u, pad, pal } = c
+    picture(c, FULL(c))
+    const m = pad * 0.8
+    const ft = fitTitle(c, W - m * 2 - pad * 1.5, lines(c, 2, 3, 4), c.wide ? 72 : 80, 30)
+    const subH = c.sub ? 48 * u : 0
+    const h = ft.h + subH + pad * 1.4
+    const r: Rect = { x: m, y: H - m - h, w: W - m * 2, h }
+    // the picture behind the card, blurred at a tenth of its size and stretched back
+    const small = document.createElement('canvas')
+    small.width = Math.max(8, Math.round(r.w / 12))
+    small.height = Math.max(8, Math.round(r.h / 12))
+    const g = small.getContext('2d')!
+    g.filter = 'blur(2px)'
+    const k = ctx.getTransform()
+    g.drawImage(ctx.canvas as CanvasImageSource, r.x * k.a, r.y * k.d, r.w * k.a, r.h * k.d, -2, -2, small.width + 4, small.height + 4)
+    ctx.save()
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'
+    ctx.shadowBlur = 34 * u
+    ctx.beginPath()
+    ctx.roundRect(r.x, r.y, r.w, r.h, 30 * u)
+    ctx.fillStyle = pal.dark
+    ctx.fill()
+    ctx.shadowColor = 'transparent'
+    ctx.clip()
+    ctx.drawImage(small, r.x, r.y, r.w, r.h)
+    ctx.fillStyle = rgba(pal.dark, 0.62)
+    ctx.fillRect(r.x, r.y, r.w, r.h)
+    ctx.restore()
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'
+    ctx.lineWidth = 2.5 * u
+    ctx.beginPath()
+    ctx.roundRect(r.x, r.y, r.w, r.h, 30 * u)
+    ctx.stroke()
+    smallText(c, c.sub, r.x + pad * 0.75, r.y + pad * 0.6, pal.accent, 31, 'left', 700)
+    drawRich(ctx, ft, disp, r.x + pad * 0.75, r.y + pad * 0.7 + subH, { color: '#fff', hi: pal.accent })
+    if (c.badge) pill(c, c.badge, m, m, pal.hot, 36)
+    c.logo = { corner: 'tr', plate: false, inset: 0 }
+  },
+  /** Two printed photos on a table: people and memories. */
+  polaroid: (c) => {
+    const { ctx, W, H, u, pad, pal } = c
+    ctx.fillStyle = '#E9E2D3'
+    ctx.fillRect(0, 0, W, H)
+    ctx.fillStyle = 'rgba(120,96,60,0.07)'
+    for (let i = 0; i < 26; i++) ctx.fillRect(0, ((i * 61) % 100) * 0.01 * H, W, (1 + (i % 3)) * 2 * u)
+    const s = c.wide ? H * 0.62 : W * (c.tall ? 0.56 : 0.44)
+    const print = (pic: Picture | null, cx: number, cy: number, rot: number) => {
+      ctx.save()
+      ctx.translate(cx, cy)
+      ctx.rotate(rot)
+      ctx.shadowColor = 'rgba(60,40,10,0.45)'
+      ctx.shadowBlur = 26 * u
+      ctx.shadowOffsetY = 8 * u
+      ctx.fillStyle = '#FDFCF8'
+      ctx.fillRect(-s / 2 - 18 * u, -s / 2 - 18 * u, s + 36 * u, s + 82 * u)
+      ctx.shadowColor = 'transparent'
+      picture(c, { x: -s / 2, y: -s / 2, w: s, h: s }, pic)
+      ctx.fillStyle = 'rgba(214,190,120,0.75)'
+      ctx.fillRect(-56 * u, -s / 2 - 36 * u, 112 * u, 34 * u)
+      ctx.restore()
+    }
+    const cx = c.wide ? W * 0.74 : W / 2
+    const cy = c.wide ? H * 0.47 : pad * 1.6 + s / 2 + (c.tall ? H * 0.06 : 0)
+    print(c.face ? c.pic : null, cx - s * 0.2, cy + s * 0.05, -0.11)
+    print(c.face ?? c.pic, cx + s * 0.1, cy, 0.06)
+    const tw = c.wide ? cx - s * 0.8 - pad * 2 : W - pad * 2
+    const below = cy + s / 2 + 90 * u
+    const ft = fitTitle(c, tw, lines(c, 6, 3, 5), c.wide ? 70 : 78, 28, disp, 1.22, c.wide ? H - pad * 5 : H - below - pad * (c.sub ? 2 : 1))
+    const top = c.wide ? (H - ft.h) / 2 : below + (c.sub ? 48 * u : 0)
+    drawRich(ctx, ft, disp, pad, top, { color: '#2B2116', hi: pal.hot })
+    if (c.wide) smallText(c, c.sub, pad, top + ft.h + 14 * u, '#7A5320', 31, 'left', 700)
+    else smallText(c, c.sub, pad, top - 48 * u, '#7A5320', 30, 'left', 700)
+    if (c.badge) pill(c, c.badge, pad, pad * 0.7, pal.hot, 32)
+    c.logo = { corner: c.wide ? 'bl' : 'tr', plate: true, inset: 0 }
+  },
+  /** A solid box of the house colour beside a clean picture. */
+  bluebox: (c) => {
+    const { ctx, W, H, u, pad, pal } = c
+    const box: Rect = c.wide ? { x: 0, y: 0, w: W * 0.47, h: H } : { x: 0, y: H * (c.tall ? 0.6 : 0.56), w: W, h: H * (c.tall ? 0.4 : 0.44) }
+    const pr: Rect = c.wide ? { x: box.w, y: 0, w: W - box.w, h: H } : { x: 0, y: 0, w: W, h: box.y }
+    picture(c, pr)
+    const g = ctx.createLinearGradient(box.x, box.y, box.x + box.w, box.y + box.h)
+    g.addColorStop(0, pal.mid)
+    g.addColorStop(1, pal.dark)
+    ctx.fillStyle = g
+    ctx.fillRect(box.x, box.y, box.w, box.h)
+    ctx.fillStyle = pal.accent
+    if (c.wide) ctx.fillRect(box.w - 6 * u, 0, 12 * u, H)
+    else ctx.fillRect(0, box.y - 6 * u, W, 12 * u)
+    const subH = c.sub ? 50 * u : 0
+    const ft = fitTitle(c, box.w - pad * 1.9, lines(c, 6, 3, 5), c.wide ? 74 : 80, 28, disp, 1.2, box.h - subH - pad * (c.wide ? 4.6 : 1.8))
+    const top = c.wide ? (H - ft.h - subH) / 2 : box.y + (box.h - ft.h - subH) / 2
+    smallText(c, c.sub, pad, top, pal.accent, 31, 'left', 700)
+    drawRich(ctx, ft, disp, pad, top + subH, { color: '#fff', hi: pal.accent })
+    if (c.badge) pill(c, c.badge, pad, c.wide ? pad * 0.9 : box.y - 88 * u, pal.hot, 34)
+    c.logo = { corner: c.wide ? 'bl' : 'tr', plate: false, inset: 0 }
+  },
 }
 
 // ---------------------------------------------------------------------------

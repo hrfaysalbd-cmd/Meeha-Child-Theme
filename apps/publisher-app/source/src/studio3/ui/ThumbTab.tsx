@@ -12,6 +12,7 @@ import { freeName, writeFile } from '../storage'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, FilePick, IBtn, Ic, Pick, Range, Sec, Seg, Toggle, Txt } from './bits'
 import { titleOf } from './things'
+import { tr } from '../i18n'
 
 export interface ThumbData {
   s: Studio
@@ -114,10 +115,10 @@ function Card({ d, id, name, hint, isNew, on, onPick }: { d: ThumbData; id: Thum
     }
   }, [env, d.pic, d.face, d.at, id, ratio])
   return (
-    <button type="button" className={`card ${on ? 'on' : ''}`} title={hint} aria-pressed={on} onClick={onPick} data-testid={`thumb-${id}`}>
+    <button type="button" className={`card ${on ? 'on' : ''}`} title={tr(hint ?? '')} aria-pressed={on} onClick={onPick} data-testid={`thumb-${id}`}>
       <canvas ref={ref} className="thumb" aria-hidden="true" />
-      {isNew && <i className="new">নতুন</i>}
-      <span>{name}</span>
+      {isNew && <i className="new">{tr('নতুন')}</i>}
+      <span>{tr(name)}</span>
     </button>
   )
 }
@@ -125,10 +126,10 @@ function Card({ d, id, name, hint, isNew, on, onPick }: { d: ThumbData; id: Thum
 export function ThumbCards({ d, onPick }: { d: ThumbData; onPick: () => void }) {
   return (
     <>
-      <p className="hint">নকশা বাছুন। শিরোনাম ভিডিওর ফ্রেম থেকে নিজে আসে, “সেটিংস”-এ বদলানো যায়।</p>
+      <p className="hint">{tr('নকশা বাছুন। শিরোনাম ভিডিওর ফ্রেম থেকে নিজে আসে, “সেটিংস”-এ বদলানো যায়।')}</p>
       {THUMB_GROUPS.map((g) => (
         <section key={g.id}>
-          <h3>{g.name}</h3>
+          <h3>{tr(g.name)}</h3>
           <div className={`cards ${d.W < d.H ? 'slim' : ''}`}>
             {THUMB_TEMPLATES.filter((t) => t.group === g.id).map((t) => (
               <Card
@@ -223,29 +224,24 @@ export function ThumbStage({ d, onBack, onOpen }: { d: ThumbData; onBack: () => 
     <>
       <div className="stage" ref={wrap} onPointerDown={(e) => e.target === e.currentTarget && d.setSel(null)}>
         <div className="screen" style={{ width: size.w, height: size.h }}>
-          <canvas ref={ref} style={{ width: size.w, height: size.h, touchAction: plan.layers.length ? 'none' : 'auto' }} aria-label="থাম্বনেইলের প্রিভিউ" onPointerDown={down} data-testid="thumb-canvas" />
+          <canvas ref={ref} style={{ width: size.w, height: size.h, touchAction: plan.layers.length ? 'none' : 'auto' }} aria-label={tr('থাম্বনেইলের প্রিভিউ')} onPointerDown={down} data-testid="thumb-canvas" />
           {mark && <div className="bx" style={{ left: mark.x * k, top: mark.y * k, width: mark.w * k, height: mark.h * k }} />}
         </div>
       </div>
       <div className="tp thumb-bar">
         <button type="button" className="btn sm" onClick={onBack} data-testid="thumb-back">
-          <Ic n="left" s={15} /> ভিডিওতে ফিরুন
-        </button>
+          <Ic n="left" s={15} />{' '}{tr('ভিডিওতে ফিরুন')}</button>
         <div className="tp-mid">
           {onOpen && (
             <>
-              <button type="button" className="btn sm" onClick={() => onOpen('lib')}>
-                নকশা
-              </button>
-              <button type="button" className="btn sm" onClick={() => onOpen('insp')} data-testid="thumb-settings">
-                সেটিংস
-              </button>
+              <button type="button" className="btn sm" onClick={() => onOpen('lib')}>{tr('নকশা')}</button>
+              <button type="button" className="btn sm" onClick={() => onOpen('insp')} data-testid="thumb-settings">{tr('সেটিংস')}</button>
             </>
           )}
         </div>
         <div className="tp-end">
           <button type="button" className="btn sm pri" onClick={() => void save(d, [plan.size])} data-testid="thumb-save">
-            <Ic n="download" s={15} /> {onOpen ? 'নামান' : 'ছবিটি নামান'}
+            <Ic n="download" s={15} /> {onOpen ? tr('নামান') : tr('ছবিটি নামান')}
           </button>
         </div>
       </div>
@@ -255,13 +251,13 @@ export function ThumbStage({ d, onBack, onOpen }: { d: ThumbData; onBack: () => 
 
 /** Downloads the picture and keeps a copy in the project's own folder. */
 async function save(d: ThumbData, sizes: ThumbSize[]) {
-  await d.s.work('থাম্বনেইল তৈরি হচ্ছে', async (at) => {
+  await d.s.work(tr('থাম্বনেইল তৈরি হচ্ছে'), async (at) => {
     await document.fonts.ready
     for (let i = 0; i < sizes.length; i++) {
       const jpg = await thumbnailJpeg(d.env, d.pic, d.face, d.at, sizes[i])
-      if (!jpg) throw new Error('ছবিটি তৈরি করা যায়নি।')
+      if (!jpg) throw new Error(tr('ছবিটি তৈরি করা যায়নি।'))
       const { W, H } = thumbDims(sizes[i], d.env.L)
-      const name = `${d.s.p.name.trim() || 'ভিডিও'} থাম্বনেইল ${W}x${H}.jpg`
+      const name = tr('{0} থাম্বনেইল {1}x{2}.jpg', d.s.p.name.trim() || tr('ভিডিও'), W, H)
       const path = await freeName(d.s.dir, 'renders', name)
       await writeFile(d.s.dir, path, jpg)
       downloadBlob(jpg, path.split('/').pop()!)
@@ -269,7 +265,7 @@ async function save(d: ThumbData, sizes: ThumbSize[]) {
       // browsers drop downloads that come all at once
       if (i < sizes.length - 1) await new Promise((r) => setTimeout(r, 350))
     }
-    d.s.notify({ text: `${sizes.length > 1 ? `${bn(sizes.length)}টি থাম্বনেইল` : 'থাম্বনেইল'} নেমেছে। প্রজেক্টের renders ফোল্ডারেও কপি আছে।` })
+    d.s.notify({ text: tr('{0} নেমেছে। প্রজেক্টের renders ফোল্ডারেও কপি আছে।', sizes.length > 1 ? tr('{0}টি থাম্বনেইল', bn(sizes.length)) : tr('থাম্বনেইল')) })
   })
 }
 
@@ -298,53 +294,52 @@ export function ThumbSettings({ d }: { d: ThumbData }) {
   const full = t.layers.length >= LIMITS.thumbLayers
   return (
     <div className="insp" data-testid="thumb-panel">
-      <h2>থাম্বনেইলের সেটিংস</h2>
-      <Seg label="মাপ" value={t.size} options={THUMB_SIZES.filter((x) => x.id !== 'video')} onChange={(v) => patch({ size: v })} />
-      <Sec title="লেখা">
-        <Txt label="শিরোনাম" rows={2} value={t.title} placeholder={d.env.title} onChange={(v) => patch({ title: v.slice(0, LIMITS.thumbTitle) }, 'title')} hint="**শব্দ** এভাবে লিখলে শব্দটি রঙিন হয়।" />
-        <Range label="শিরোনাম ছোট-বড়" value={t.scale} min={0.75} max={1.35} step={0.05} show={(v) => `${bn(v * 100)}%`} onChange={(v) => patch({ scale: v }, 'scale')} reset={1} />
-        <Txt label="ছোট লাইন (নাম, স্থান, তারিখ)" value={t.sub} onChange={(v) => patch({ sub: v.slice(0, LIMITS.thumbSub) }, 'sub')} />
-        <Txt label="ব্যাজ" value={t.badge} placeholder="যেমন: এক্সক্লুসিভ" onChange={(v) => patch({ badge: v.slice(0, LIMITS.thumbBadge) }, 'badge')} />
+      <h2>{tr('থাম্বনেইলের সেটিংস')}</h2>
+      <Seg label={tr('মাপ')} value={t.size} options={THUMB_SIZES.filter((x) => x.id !== 'video')} onChange={(v) => patch({ size: v })} />
+      <Sec title={tr('লেখা')}>
+        <Txt label={tr('শিরোনাম')} rows={2} value={t.title} placeholder={d.env.title} onChange={(v) => patch({ title: v.slice(0, LIMITS.thumbTitle) }, 'title')} hint={tr('**শব্দ** এভাবে লিখলে শব্দটি রঙিন হয়।')} />
+        <Range label={tr('শিরোনাম ছোট-বড়')} value={t.scale} min={0.75} max={1.35} step={0.05} show={(v) => `${bn(v * 100)}%`} onChange={(v) => patch({ scale: v }, 'scale')} reset={1} />
+        <Txt label={tr('ছোট লাইন (নাম, স্থান, তারিখ)')} value={t.sub} onChange={(v) => patch({ sub: v.slice(0, LIMITS.thumbSub) }, 'sub')} />
+        <Txt label={tr('ব্যাজ')} value={t.badge} placeholder={tr('যেমন: এক্সক্লুসিভ')} onChange={(v) => patch({ badge: v.slice(0, LIMITS.thumbBadge) }, 'badge')} />
       </Sec>
-      <Sec title="ছবি">
-        <FilePick s={s} label="পেছনের ছবি" kinds={['image']} value={t.image} empty="ভিডিওর দৃশ্য" onChange={(v) => patch({ image: v })} />
+      <Sec title={tr('ছবি')}>
+        <FilePick s={s} label={tr('পেছনের ছবি')} kinds={['image']} value={t.image} empty={tr('ভিডিওর দৃশ্য')} onChange={(v) => patch({ image: v })} />
         {!t.image && row.length > 0 && (
           <>
-            <Range label="ভিডিওর কোন মুহূর্ত" value={Math.min(at, end)} min={0} max={end} step={0.1} show={(v) => clock(v, true)} onChange={(v) => patch({ at: v }, 'at')} />
+            <Range label={tr('ভিডিওর কোন মুহূর্ত')} value={Math.min(at, end)} min={0} max={end} step={0.1} show={(v) => clock(v, true)} onChange={(v) => patch({ at: v }, 'at')} />
             <button type="button" className="btn sm" onClick={() => patch({ at: Math.min(end, s.player.time) })} data-testid="thumb-here">
-              <Ic n="pin" s={14} /> লাল দাগের দৃশ্য নিন
-            </button>
+              <Ic n="pin" s={14} />{' '}{tr('লাল দাগের দৃশ্য নিন')}</button>
           </>
         )}
-        <FilePick s={s} label="মুখের ছবি" kinds={['image']} value={t.face} empty="ভিডিওর দৃশ্যই থাকুক" onChange={(v) => patch({ face: v })} />
-        <p className="hint">মুখোমুখি, উক্তি, সাক্ষাৎকার ও এমন নকশায় দ্বিতীয় ছবি হিসেবে বসে।</p>
+        <FilePick s={s} label={tr('মুখের ছবি')} kinds={['image']} value={t.face} empty={tr('ভিডিওর দৃশ্যই থাকুক')} onChange={(v) => patch({ face: v })} />
+        <p className="hint">{tr('মুখোমুখি, উক্তি, সাক্ষাৎকার ও এমন নকশায় দ্বিতীয় ছবি হিসেবে বসে।')}</p>
         <Seg
-          label="ছবির রং"
+          label={tr('ছবির রং')}
           value={t.grade}
           options={[
-            { id: 'none', name: 'যেমন আছে' },
-            { id: 'pop', name: 'উজ্জ্বল' },
-            { id: 'dark', name: 'গাঢ়' },
+            { id: 'none', name: tr('যেমন আছে') },
+            { id: 'pop', name: tr('উজ্জ্বল') },
+            { id: 'dark', name: tr('গাঢ়') },
           ]}
           onChange={(v) => patch({ grade: v })}
         />
       </Sec>
-      <Sec title="রং ও লোগো">
-        <div className="pals" role="group" aria-label="রঙের সাজ">
+      <Sec title={tr('রং ও লোগো')}>
+        <div className="pals" role="group" aria-label={tr('রঙের সাজ')}>
           {THUMB_PALETTES.map((p) => (
             <button key={p.id} type="button" className={t.palette === p.id ? 'on' : ''} aria-pressed={t.palette === p.id} onClick={() => patch({ palette: p.id })}>
               {p.id !== 'auto' && <i style={{ background: `linear-gradient(90deg, ${p.dark} 0 34%, ${p.mid} 34% 67%, ${p.accent} 67%)` }} />}
-              {p.name}
+              {tr(p.name)}
             </button>
           ))}
         </div>
-        <Pick label="লোগো" value={t.logo} options={[...LOGOS]} onChange={(v) => patch({ logo: v })} />
+        <Pick label={tr('লোগো')} value={t.logo} options={[...LOGOS]} onChange={(v) => patch({ logo: v })} />
       </Sec>
-      <Sec title="বাড়তি লেখা, তীর ও আকৃতি">
+      <Sec title={tr('বাড়তি লেখা, তীর ও আকৃতি')}>
         <div className="chips">
           {THUMB_LAYER_KINDS.map((k) => (
             <button key={k.id} type="button" className="btn sm" disabled={full} onClick={() => add(newLayer(k.id, k.id === 'text' ? '#FFC20E' : '#E53935'))} data-testid={`thumb-add-${k.id}`}>
-              <Ic n="plus" s={13} /> {k.name}
+              <Ic n="plus" s={13} /> {tr(k.name)}
             </button>
           ))}
         </div>
@@ -353,13 +348,13 @@ export function ThumbSettings({ d }: { d: ThumbData }) {
             {t.layers.map((x, i) => (
               <li key={i} className={i === sel ? 'on' : ''}>
                 <button type="button" className="val" onClick={() => setSel(i)}>
-                  {THUMB_LAYER_KINDS.find((k) => k.id === x.kind)?.name}
+                  {tr(THUMB_LAYER_KINDS.find((k) => k.id === x.kind)?.name ?? '')}
                 </button>
                 <span>{x.text}</span>
                 <IBtn
                   n="trash"
                   s={14}
-                  label="মুছুন"
+                  label={tr('মুছুন')}
                   onClick={() => {
                     patch({ layers: t.layers.filter((_, j) => j !== i) })
                     setSel(null)
@@ -371,36 +366,34 @@ export function ThumbSettings({ d }: { d: ThumbData }) {
         )}
         {l && (
           <>
-            {(l.kind === 'text' || l.kind === 'burst') && <Txt label="লেখা" value={l.text} onChange={(v) => setL({ text: v.slice(0, LIMITS.thumbLayerText) }, 'text')} />}
+            {(l.kind === 'text' || l.kind === 'burst') && <Txt label={tr('লেখা')} value={l.text} onChange={(v) => setL({ text: v.slice(0, LIMITS.thumbLayerText) }, 'text')} />}
             <div className="f">
-              <div className="f-top">রং</div>
+              <div className="f-top">{tr('রং')}</div>
               <div className="sw">
                 {THUMB_COLORS.map((c) => (
-                  <button key={c} type="button" style={{ background: c }} className={l.color === c ? 'on' : ''} aria-label={`রং ${c}`} aria-pressed={l.color === c} onClick={() => setL({ color: c })} />
+                  <button key={c} type="button" style={{ background: c }} className={l.color === c ? 'on' : ''} aria-label={tr('রং {0}', c)} aria-pressed={l.color === c} onClick={() => setL({ color: c })} />
                 ))}
               </div>
             </div>
             {l.kind === 'text' ? (
               <>
-                <Range label="ছোট-বড়" value={l.h} min={0.03} max={0.25} step={0.005} show={(v) => bn(v * 100)} onChange={(v) => setL({ h: v }, 'h')} />
-                <Toggle label="রঙিন পটভূমি" value={l.plate} onChange={(v) => setL({ plate: v })} />
+                <Range label={tr('ছোট-বড়')} value={l.h} min={0.03} max={0.25} step={0.005} show={(v) => bn(v * 100)} onChange={(v) => setL({ h: v }, 'h')} />
+                <Toggle label={tr('রঙিন পটভূমি')} value={l.plate} onChange={(v) => setL({ plate: v })} />
               </>
             ) : (
               <>
-                <Range label="চওড়া" value={l.w} min={0.03} max={0.9} show={(v) => `${bn(v * 100)}%`} onChange={(v) => setL({ w: v }, 'w')} />
-                <Range label="উঁচু" value={l.h} min={0.03} max={0.9} show={(v) => `${bn(v * 100)}%`} onChange={(v) => setL({ h: v }, 'h')} />
+                <Range label={tr('চওড়া')} value={l.w} min={0.03} max={0.9} show={(v) => `${bn(v * 100)}%`} onChange={(v) => setL({ w: v }, 'w')} />
+                <Range label={tr('উঁচু')} value={l.h} min={0.03} max={0.9} show={(v) => `${bn(v * 100)}%`} onChange={(v) => setL({ h: v }, 'h')} />
               </>
             )}
-            <Range label="ঘোরানো" value={l.angle} min={-180} max={180} step={1} show={(v) => `${bn(v)}°`} onChange={(v) => setL({ angle: v }, 'angle')} reset={0} />
+            <Range label={tr('ঘোরানো')} value={l.angle} min={-180} max={180} step={1} show={(v) => `${bn(v)}°`} onChange={(v) => setL({ angle: v }, 'angle')} reset={0} />
             <button type="button" className="btn sm" disabled={full} onClick={() => add({ ...l, x: Math.min(1, l.x + 0.04), y: Math.min(1, l.y + 0.05) })}>
-              <Ic n="copy" s={14} /> আরেকটি কপি
-            </button>
+              <Ic n="copy" s={14} />{' '}{tr('আরেকটি কপি')}</button>
           </>
         )}
       </Sec>
       <button type="button" className="btn full" onClick={() => void save(d, ['16:9', '9:16', '1:1', '4:5'])} data-testid="thumb-save-all">
-        <Ic n="download" s={16} /> চার মাপেই নামান
-      </button>
+        <Ic n="download" s={16} />{' '}{tr('চার মাপেই নামান')}</button>
     </div>
   )
 }

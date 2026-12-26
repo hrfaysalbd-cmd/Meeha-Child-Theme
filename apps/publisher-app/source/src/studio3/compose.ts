@@ -158,7 +158,7 @@ export function tailOf(p: Project, c: Clip): number {
   const next = p.clips.find((x) => x.track === c.track && x !== c && isMix(x.trans) && x.start > 0.05 && Math.abs(clipEnd(c) - x.start) < 0.02)
   return next ? mixLen(next) : 0
 }
-const MIX: Record<MixId, TransitionKind> = { 'x-fade': 'crossfade', 'x-blur': 'blur', 'x-zoom': 'zoom', 'x-left': 'slideLeft', 'x-up': 'slideUp', 'x-wipe': 'wipe', 'x-black': 'dipBlack', 'x-white': 'dipWhite' }
+const MIX: Record<MixId, TransitionKind> = { 'x-fade': 'crossfade', 'x-blur': 'blur', 'x-zoom': 'zoom', 'x-left': 'slideLeft', 'x-up': 'slideUp', 'x-wipe': 'wipe', 'x-black': 'dipBlack', 'x-white': 'dipWhite', 'x-right': 'slideRight', 'x-down': 'slideDown', 'x-circle': 'circle', 'x-blinds': 'blinds', 'x-diagonal': 'diagonal', 'x-spin': 'spin', 'x-glitch': 'glitch' }
 let sides: [HTMLCanvasElement, HTMLCanvasElement] | null = null
 function drawMixed(ctx: Ctx, p: Project, a: Clip, b: Clip, T: number, pics: Pictures, kit: Kit, frame: Clip | undefined, W: number, H: number, s: number) {
   sides ??= [document.createElement('canvas'), document.createElement('canvas')]
@@ -774,7 +774,7 @@ export function autoCues(p: Project): { t: number; kind: SfxKind; gain: number }
       const seg = { kind: 'intro' as const, t0: c.start, dur: c.dur, clipStart: 0, mainOffset: 0, rate: 1, scene: c.scene.id as SceneId }
       out.push(...sfxCues({ segments: [seg], duration: c.dur, mainStart: 0, mainDuration: 0 }, DEFAULT_CONFIG).filter((x) => x.t < clipEnd(c)))
     }
-    if (c.trans !== 'none' && (!isMix(c.trans) || ['x-zoom', 'x-left', 'x-up'].includes(c.trans)) && c.start > 0.05) out.push({ t: Math.max(0, c.start - c.transDur / 2), kind: 'whoosh-fast', gain: 0.35 })
+    if (c.trans !== 'none' && (!isMix(c.trans) || ['x-zoom', 'x-left', 'x-up', 'x-right', 'x-down', 'x-diagonal', 'x-spin'].includes(c.trans)) && c.start > 0.05) out.push({ t: Math.max(0, c.start - c.transDur / 2), kind: 'whoosh-fast', gain: 0.35 })
   }
   return out
 }

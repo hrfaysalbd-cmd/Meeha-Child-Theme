@@ -1887,6 +1887,131 @@ const PIECES: Record<MusicId, Piece> = {
       swell(k, at(7, 2), k.beat * 2, 0.7)
     },
   },
+  // ---- r68 ----
+  // F minor, 116 BPM. Fm - Db - Ab - Eb: bouncing bass, snaps, a short hook for shorts.
+  shorts: {
+    bpm: 116,
+    bars: 8,
+    write(k, at) {
+      const chords = [[53, 56, 60], [49, 53, 56], [56, 60, 63], [51, 55, 58]]
+      const roots = [41, 37, 44, 39]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        const r = roots[bar % 4]
+        for (const b of [0, 0.75, 1.5, 2.5, 3.25]) bass(k, r, at(bar, b), k.beat * 0.35, 1)
+        kick(k, at(bar, 0), 0.9)
+        kick(k, at(bar, 1.5), 0.6)
+        kick(k, at(bar, 2.5), 0.75)
+        clap(k, at(bar, 1), 0.55)
+        clap(k, at(bar, 3), 0.55)
+        for (let s = 0; s < 8; s++) hat(k, at(bar, s / 2 + 0.25), s % 2 ? 0.5 : 0.3)
+        for (const [i, b] of [[0, 0], [2, 0.5], [1, 1.25], [2, 2], [0, 2.75], [1, 3.5]] as const) marimba(k, c[i] + 24, at(bar, b), 0.75, b % 1 ? 0.35 : -0.35, 0.3)
+        if (bar >= 4) for (const b of [0.5, 2.5]) stab(k, c.map((n) => n + 12), at(bar, b), k.beat * 0.3, 0.45)
+      }
+      for (const [n, b] of motif(77, true)) bell(k, n, at(0, b), 0.5, 0)
+      swell(k, at(3, 2), k.beat * 2, 0.6)
+      swell(k, at(7, 2), k.beat * 2, 0.7)
+    },
+  },
+  // D major, 92 BPM. D - G - Bm - A: open piano and bells over a light pulse.
+  dawn: {
+    bpm: 92,
+    bars: 8,
+    write(k, at) {
+      const chords = [[50, 54, 57], [55, 59, 62], [47, 50, 54], [45, 49, 52]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, c, at(bar, 0), k.beat * 4, 0.6, 1400)
+        for (const [i, b] of [[0, 0], [1, 0.5], [2, 1], [1, 1.5], [2, 2], [0, 2.5], [2, 3], [1, 3.5]] as const) epiano(k, c[i] + 12, at(bar, b), k.beat * 0.8, b ? 0.4 : 0.6, b % 1 ? 0.3 : -0.2)
+        bass(k, c[0] - 12, at(bar, 0), k.beat * 2.6, 0.55)
+        for (let e = 0; e < 8; e++) shaker(k, at(bar, e / 2), e % 2 ? 0.45 : 0.25)
+        if (bar % 2) bell(k, c[2] + 24, at(bar, 2), 0.35, 0.3)
+        if (bar >= 4) kick(k, at(bar, 0), 0.45)
+      }
+      for (const [n, b] of motif(74, false)) bell(k, n, at(0, b), 0.55, 0)
+      for (const [n, b] of motif(74, false)) flute(k, n, at(4, b), k.beat * 1.2, 0.5)
+    },
+  },
+  // G minor, 88 BPM. Gm - Eb - Cm - D: a low pulse, a clock and drums far away.
+  crimefile: {
+    bpm: 88,
+    bars: 8,
+    write(k, at) {
+      const chords = [[43, 46, 50], [39, 43, 46], [36, 39, 43], [38, 42, 45]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, c.map((n) => n + 12), at(bar, 0), k.beat * 4, 0.7, 520)
+        for (let s = 0; s < 8; s++) pulseNote(k, c[0] + 12 + (s === 6 ? 1 : 0), at(bar, s / 2), k.beat * 0.35, s % 4 ? 0.5 : 0.9, 0)
+        for (let b = 0; b < 4; b++) tick(k, at(bar, b + 0.5), 0.45, b % 2 ? 0.5 : -0.5)
+        kick(k, at(bar, 0), 0.6)
+        kick(k, at(bar, 2.75), 0.35)
+        if (bar % 2) snare(k, at(bar, 3), 0.22)
+        if (bar % 4 === 0) timpani(k, c[0], at(bar, 0), 0.5)
+        if (bar >= 4) epiano(k, c[1] + 36, at(bar, 1.5), k.beat * 1.5, 0.35, 0.35)
+      }
+      for (const [n, b] of motif(67, true)) epiano(k, n, at(0, b), k.beat, 0.5, -0.1)
+      swell(k, at(7, 1), k.beat * 3, 0.55)
+    },
+  },
+  // C major, 108 BPM. C - Am - F - G: marimba and tabla, prices going up and down.
+  marketday: {
+    bpm: 108,
+    bars: 8,
+    write(k, at) {
+      const chords = [[60, 64, 67], [57, 60, 64], [53, 57, 60], [55, 59, 62]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        for (const [i, b] of [[0, 0], [2, 0.5], [1, 1], [2, 1.5], [0, 2.5], [1, 3], [2, 3.5]] as const) marimba(k, c[i] + 12, at(bar, b), b % 1 ? 0.55 : 0.8, b % 1 ? 0.3 : -0.3, 0.15)
+        bass(k, c[0] - 24, at(bar, 0), k.beat * 1.2, 0.7)
+        bass(k, c[0] - 24, at(bar, 2.5), k.beat * 0.8, 0.6)
+        const beats: ['dha' | 'na' | 'ge' | 'ti' | 'dhi', number][] = [['dha', 0], ['na', 1], ['ti', 1.5], ['dhi', 2], ['na', 3], ['ge', 3.5]]
+        for (const [s, b] of beats) tabla(k, s, at(bar, b), 0.6)
+        pad(k, c.map((n) => n - 12), at(bar, 0), k.beat * 4, 0.35, 900)
+      }
+      for (const [n, b] of motif(72, false)) bell(k, n, at(0, b), 0.45, 0)
+      for (const [n, b] of motif(72, false)) pluck(k, n, at(4, b), 0.8, 0, 0.55)
+    },
+  },
+  // A minor, 58 BPM. Am - F - C - G: slow piano and strings, for remembering.
+  tribute: {
+    bpm: 58,
+    bars: 8,
+    write(k, at) {
+      const chords = [[45, 48, 52], [41, 45, 48], [48, 52, 55], [43, 47, 50]]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        pad(k, [c[0], c[1] + 12, c[2] + 12], at(bar, 0), k.beat * 4, bar < 4 ? 0.7 : 1, bar < 4 ? 650 : 1000)
+        for (const [n, b] of [[c[0] + 12, 0], [c[2] + 12, 1], [c[1] + 24, 2], [c[2] + 12, 3]] as const) epiano(k, n, at(bar, b), k.beat * 1.5, b ? 0.36 : 0.5, b % 2 ? 0.25 : -0.25)
+      }
+      for (const [n, b] of motif(69, true)) epiano(k, n + 12, at(0, b), k.beat * 1.2, 0.45, 0)
+      for (const [n, b] of motif(69, true)) flute(k, n, at(4, b), k.beat * 1.4, 0.45)
+      swell(k, at(3, 2), k.beat * 2, 0.35)
+    },
+  },
+  // Bb minor, 122 BPM. Bbm - Gb - Db - Ab: a dance beat and a tune that sticks.
+  trendy: {
+    bpm: 122,
+    bars: 8,
+    write(k, at) {
+      const chords = [[58, 61, 65], [54, 58, 61], [61, 65, 68], [56, 60, 63]]
+      const tune = [70, 73, 75, 73, 70, 68, 70, 65]
+      for (let bar = 0; bar < 8; bar++) {
+        const c = chords[bar % 4]
+        for (let b = 0; b < 4; b++) {
+          kick(k, at(bar, b), 0.85)
+          hat(k, at(bar, b + 0.5), 0.8, true)
+          bass(k, c[0] - 24 + (b === 3 ? 12 : 0), at(bar, b + 0.5), k.beat * 0.4, 0.9)
+        }
+        clap(k, at(bar, 1), 0.6)
+        clap(k, at(bar, 3), 0.6)
+        for (const b of [0, 1.5, 3]) stab(k, c, at(bar, b), k.beat * 0.35, 0.55)
+        for (let e = 0; e < 8; e++) shaker(k, at(bar, e / 2), 0.4)
+        if (bar >= 2) tune.forEach((n, i) => (i + bar) % 4 !== 3 && marimba(k, n + 12, at(bar, i / 2), 0.55, i % 2 ? 0.3 : -0.3, 0.35))
+      }
+      for (const [n, b] of motif(70, true)) bell(k, n, at(0, b), 0.5, 0)
+      swell(k, at(7, 2), k.beat * 2, 0.8)
+    },
+  },
 }
 
 const cache = new Map<MusicId, Promise<AudioBuffer>>()

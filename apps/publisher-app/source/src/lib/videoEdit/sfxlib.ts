@@ -17,6 +17,8 @@ export type LibSfx = 'ident' | 'breaking' | 'riser' | 'impact' | 'ticking' | 'ty
   | 'heart-fast' | 'siren-soft' | 'crowd' | 'paper' | 'swoosh-up' | 'bassdrop' | 'magic' | 'stamp'
   // r67
   | 'click' | 'bubble' | 'whip' | 'rewind' | 'news-open' | 'count-beep' | 'rec-beep' | 'phone' | 'message' | 'radio' | 'gavel' | 'school-bell' | 'monitor' | 'cheer' | 'whistle' | 'dhol' | 'wind' | 'water' | 'fire' | 'train' | 'horn' | 'steps'
+  // r68
+  | 'ding' | 'tape-stop' | 'helicopter' | 'ambulance' | 'coin' | 'birds' | 'sub-hit' | 'suspense'
 export type SfxId = BaseSfx | LibSfx
 
 export type SfxGroup = 'brand' | 'move' | 'news' | 'fx' | 'texture'
@@ -78,28 +80,37 @@ export const SFX: { id: SfxId; name: string; hint: string; group: SfxGroup; len:
   { id: 'crowd', name: 'ভিড়ের গুঞ্জন', hint: 'মানুষের মৃদু গুঞ্জন — সমাবেশ, বাজার, সভা', group: 'texture', len: 3.2 },
   { id: 'paper', name: 'কাগজ ওল্টানো', hint: 'পাতা ওল্টানোর খসখস — নথি, রিপোর্ট, বাজেট', group: 'texture', len: 0.8 },
   // r67
-  { id: 'click', name: 'মাউস ক্লিক', hint: 'ছোট ক্লিক — ওয়েবসাইট, অনলাইন আবেদন', group: 'fx', len: 0.2, isNew: true },
-  { id: 'bubble', name: 'বুদবুদ', hint: 'হালকা টুপ — মেসেজ বা বাবল উঠতে', group: 'fx', len: 0.4, isNew: true },
-  { id: 'whip', name: 'চাবুক কাট', hint: 'খুব দ্রুত সাঁই — রিলের কাটে', group: 'move', len: 0.35, isNew: true },
-  { id: 'rewind', name: 'ফিতা উল্টো ঘোরা', hint: 'পুরোনো টেপ পেছনে যায় — ফিরে দেখা', group: 'move', len: 1.2, isNew: true },
-  { id: 'news-open', name: 'খবরের শুরু', hint: 'তিন ধাপে ওঠা জোরালো সুর — শিরোনামের আগে', group: 'brand', len: 2.4, isNew: true },
-  { id: 'count-beep', name: 'কাউন্টডাউন বিপ', hint: '৩, ২, ১ তারপর লম্বা বিপ', group: 'news', len: 3.4, isNew: true },
-  { id: 'rec-beep', name: 'ক্যামেরা রেকর্ড', hint: 'রেকর্ড শুরুর দুটি বিপ — ফাঁস হওয়া বা সিসিটিভি ভিডিও', group: 'news', len: 0.6, isNew: true },
-  { id: 'phone', name: 'ফোনের রিং', hint: 'পুরোনো ফোনের ক্রিং ক্রিং — ফোনালাপ', group: 'news', len: 2, isNew: true },
-  { id: 'message', name: 'মেসেজ এলো', hint: 'দুই সুরের ছোট টুং — স্ক্রিনশট, চ্যাট', group: 'news', len: 0.7, isNew: true },
-  { id: 'radio', name: 'রেডিওর খসখস', hint: 'সিগন্যাল ধরার শব্দ — ইতিহাস, পুলিশ বার্তা', group: 'news', len: 1.4, isNew: true },
-  { id: 'gavel', name: 'আদালতের হাতুড়ি', hint: 'দুবার কাঠের ঠক — রায়, আদালত', group: 'news', len: 0.9, isNew: true },
-  { id: 'school-bell', name: 'স্কুলের ঘণ্টা', hint: 'পেতলের ঘণ্টা — শিক্ষা, পরীক্ষা', group: 'news', len: 2.4, isNew: true },
-  { id: 'monitor', name: 'হাসপাতালের মনিটর', hint: 'নিয়মিত বিপ — স্বাস্থ্য, চিকিৎসা', group: 'news', len: 2.6, isNew: true },
-  { id: 'cheer', name: 'দর্শকের উল্লাস', hint: 'স্টেডিয়ামের গর্জন — গোল, ছক্কা, জয়', group: 'texture', len: 2.8, isNew: true },
-  { id: 'whistle', name: 'রেফারির বাঁশি', hint: 'খেলা শুরু বা শেষের বাঁশি', group: 'news', len: 1, isNew: true },
-  { id: 'dhol', name: 'ঢোলের বাড়ি', hint: 'উৎসব, মেলা, মিছিল', group: 'texture', len: 2, isNew: true },
-  { id: 'wind', name: 'ঝোড়ো হাওয়া', hint: 'ঘূর্ণিঝড়, শীত, ফাঁকা মাঠ', group: 'texture', len: 3, isNew: true },
-  { id: 'water', name: 'পানির ঢেউ', hint: 'নদী, বন্যা, ভাঙন', group: 'texture', len: 3, isNew: true },
-  { id: 'fire', name: 'আগুনের চড়চড়', hint: 'অগ্নিকাণ্ডের আবহ', group: 'texture', len: 2.8, isNew: true },
-  { id: 'train', name: 'ট্রেনের ঝিকঝিক', hint: 'রেল, যাত্রা, ঈদের ভিড়', group: 'texture', len: 2.8, isNew: true },
-  { id: 'horn', name: 'গাড়ির হর্ন', hint: 'যানজট, সড়ক', group: 'news', len: 0.9, isNew: true },
-  { id: 'steps', name: 'পায়ের শব্দ', hint: 'হাঁটা — অনুসন্ধান, নিখোঁজ', group: 'texture', len: 2.2, isNew: true },
+  { id: 'click', name: 'মাউস ক্লিক', hint: 'ছোট ক্লিক — ওয়েবসাইট, অনলাইন আবেদন', group: 'fx', len: 0.2 },
+  { id: 'bubble', name: 'বুদবুদ', hint: 'হালকা টুপ — মেসেজ বা বাবল উঠতে', group: 'fx', len: 0.4 },
+  { id: 'whip', name: 'চাবুক কাট', hint: 'খুব দ্রুত সাঁই — রিলের কাটে', group: 'move', len: 0.35 },
+  { id: 'rewind', name: 'ফিতা উল্টো ঘোরা', hint: 'পুরোনো টেপ পেছনে যায় — ফিরে দেখা', group: 'move', len: 1.2 },
+  { id: 'news-open', name: 'খবরের শুরু', hint: 'তিন ধাপে ওঠা জোরালো সুর — শিরোনামের আগে', group: 'brand', len: 2.4 },
+  { id: 'count-beep', name: 'কাউন্টডাউন বিপ', hint: '৩, ২, ১ তারপর লম্বা বিপ', group: 'news', len: 3.4 },
+  { id: 'rec-beep', name: 'ক্যামেরা রেকর্ড', hint: 'রেকর্ড শুরুর দুটি বিপ — ফাঁস হওয়া বা সিসিটিভি ভিডিও', group: 'news', len: 0.6 },
+  { id: 'phone', name: 'ফোনের রিং', hint: 'পুরোনো ফোনের ক্রিং ক্রিং — ফোনালাপ', group: 'news', len: 2 },
+  { id: 'message', name: 'মেসেজ এলো', hint: 'দুই সুরের ছোট টুং — স্ক্রিনশট, চ্যাট', group: 'news', len: 0.7 },
+  { id: 'radio', name: 'রেডিওর খসখস', hint: 'সিগন্যাল ধরার শব্দ — ইতিহাস, পুলিশ বার্তা', group: 'news', len: 1.4 },
+  { id: 'gavel', name: 'আদালতের হাতুড়ি', hint: 'দুবার কাঠের ঠক — রায়, আদালত', group: 'news', len: 0.9 },
+  { id: 'school-bell', name: 'স্কুলের ঘণ্টা', hint: 'পেতলের ঘণ্টা — শিক্ষা, পরীক্ষা', group: 'news', len: 2.4 },
+  { id: 'monitor', name: 'হাসপাতালের মনিটর', hint: 'নিয়মিত বিপ — স্বাস্থ্য, চিকিৎসা', group: 'news', len: 2.6 },
+  { id: 'cheer', name: 'দর্শকের উল্লাস', hint: 'স্টেডিয়ামের গর্জন — গোল, ছক্কা, জয়', group: 'texture', len: 2.8 },
+  { id: 'whistle', name: 'রেফারির বাঁশি', hint: 'খেলা শুরু বা শেষের বাঁশি', group: 'news', len: 1 },
+  { id: 'dhol', name: 'ঢোলের বাড়ি', hint: 'উৎসব, মেলা, মিছিল', group: 'texture', len: 2 },
+  { id: 'wind', name: 'ঝোড়ো হাওয়া', hint: 'ঘূর্ণিঝড়, শীত, ফাঁকা মাঠ', group: 'texture', len: 3 },
+  { id: 'water', name: 'পানির ঢেউ', hint: 'নদী, বন্যা, ভাঙন', group: 'texture', len: 3 },
+  { id: 'fire', name: 'আগুনের চড়চড়', hint: 'অগ্নিকাণ্ডের আবহ', group: 'texture', len: 2.8 },
+  { id: 'train', name: 'ট্রেনের ঝিকঝিক', hint: 'রেল, যাত্রা, ঈদের ভিড়', group: 'texture', len: 2.8 },
+  { id: 'horn', name: 'গাড়ির হর্ন', hint: 'যানজট, সড়ক', group: 'news', len: 0.9 },
+  { id: 'steps', name: 'পায়ের শব্দ', hint: 'হাঁটা — অনুসন্ধান, নিখোঁজ', group: 'texture', len: 2.2 },
+  // r68
+  { id: 'ding', name: 'সঠিক উত্তর', hint: 'দুই ধাপের উজ্জ্বল টিং, তথ্য মিলে গেলে', group: 'fx', len: 1.3, isNew: true },
+  { id: 'tape-stop', name: 'হঠাৎ থেমে যাওয়া', hint: 'ফিতা আটকে থামার শব্দ, চমকের আগে', group: 'move', len: 1, isNew: true },
+  { id: 'helicopter', name: 'হেলিকপ্টার', hint: 'উদ্ধার, ভিআইপি সফর, অভিযান', group: 'texture', len: 3, isNew: true },
+  { id: 'ambulance', name: 'অ্যাম্বুলেন্স', hint: 'দুর্ঘটনা, হাসপাতালের পথে', group: 'news', len: 2.6, isNew: true },
+  { id: 'coin', name: 'পয়সার ঝনঝন', hint: 'টাকা, দাম, দুর্নীতি', group: 'news', len: 1.1, isNew: true },
+  { id: 'birds', name: 'পাখির ডাক', hint: 'সকাল, গ্রাম, প্রকৃতি', group: 'texture', len: 2.6, isNew: true },
+  { id: 'sub-hit', name: 'গভীর ধাক্কা', hint: 'বড় শিরোনাম বা সংখ্যা আসার মুহূর্তে', group: 'fx', len: 1.9, isNew: true },
+  { id: 'suspense', name: 'টানটান অপেক্ষা', hint: 'ধীরে চড়তে থাকা সুর, রহস্য খোলার আগে', group: 'move', len: 3, isNew: true },
 ]
 
 export const SFX_IDS = SFX.map((s) => s.id)
@@ -792,6 +803,53 @@ export function synthLib(ctx: BaseAudioContext, out: AudioNode, kind: SfxId, whe
         burst(ctx, g, t, 0.05, 'lowpass', 900, 0.8, 0.35, 0.002, 571 + i)
         burst(ctx, g, t + 0.09, 0.04, 'bandpass', 2200, 0.8, 0.1, 0.004, 575 + i)
       }
+      return true
+    }
+    // ---- r68 ----
+    case 'ding': {
+      for (const [n, t] of [[88, 0], [92, 0.13]] as const) for (const [m, a] of [[1, 0.2], [3, 0.04]] as const) tone(ctx, g, hz(n) * m, when + t, a, 0.003, 0.9 / m)
+      return true
+    }
+    case 'tape-stop': {
+      tone(ctx, g, 440, when, 0.2, 0.005, 0.8, 'sawtooth', 32)
+      tone(ctx, g, 660, when, 0.12, 0.005, 0.8, 'triangle', 45)
+      burst(ctx, g, when + 0.72, 0.1, 'lowpass', 700, 0.8, 0.35, 0.002, 601)
+      return true
+    }
+    case 'helicopter': {
+      for (let i = 0; i < 33; i++) burst(ctx, g, when + i * 0.088, 0.05, 'lowpass', 520, 1, 1.3 * Math.sin((Math.PI * (i + 2)) / 36), 0.006, 611 + (i % 4), 180)
+      burst(ctx, g, when, 1.6, 'bandpass', 900, 0.7, 0.16, 1.3, 616)
+      return true
+    }
+    case 'ambulance': {
+      for (let i = 0; i < 4; i++) {
+        const f = i % 2 ? 715 : 960
+        tone(ctx, g, f, when + i * 0.62, 0.16, 0.04, 0.62, 'triangle')
+        tone(ctx, g, f * 2, when + i * 0.62, 0.04, 0.04, 0.6)
+      }
+      return true
+    }
+    case 'coin': {
+      const drops: [number, number][] = [[0, 3100], [0.09, 3900], [0.21, 3400], [0.31, 4300], [0.38, 3700], [0.44, 4100], [0.49, 3500]]
+      for (const [t, f] of drops) {
+        tone(ctx, g, f, when + t, 0.12, 0.001, 0.4)
+        tone(ctx, g, f * 1.53, when + t, 0.06, 0.001, 0.25)
+      }
+      return true
+    }
+    case 'birds': {
+      const song: [number, number, number][] = [[0, 2900, 3900], [0.16, 3300, 4300], [0.32, 3000, 4000], [0.95, 4200, 3300], [1.1, 4400, 3400], [1.7, 2700, 3700], [1.84, 3100, 4100], [2.0, 3500, 2900], [2.14, 3300, 2700]]
+      for (const [t, a, b] of song) tone(ctx, g, a, when + t, 0.24, 0.03, 0.09, 'sine', b)
+      return true
+    }
+    case 'sub-hit': {
+      boom(ctx, g, when, 0.8, 95, 32, 1.6)
+      burst(ctx, g, when, 0.12, 'lowpass', 1400, 0.7, 0.3, 0.001, 621, 200)
+      return true
+    }
+    case 'suspense': {
+      for (const [n, d] of [[50, 0], [51, 5], [57, -6]] as const) tone(ctx, g, hz(n) + d * 0.1, when, 0.09, 2.5, 0.4, 'sawtooth', hz(n) * 1.5)
+      burst(ctx, g, when, 0.4, 'bandpass', 1400, 1, 0.12, 2.5, 631, 5200)
       return true
     }
     default:

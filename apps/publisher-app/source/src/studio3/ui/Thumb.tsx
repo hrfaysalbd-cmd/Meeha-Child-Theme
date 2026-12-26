@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'react'
 import { drawTransition } from '../../lib/videoEdit/overlays'
 import { boxOf, drawFrame, type Kit, type Pictures } from '../compose'
-import { canvasOf, insertClip, isMix, newClip, newProject, type CanvasId, type TransId } from '../model'
+import { canvasOf, insertClip, isMix, newClip, newProject, type CanvasId, type Project, type TransId } from '../model'
 import { templateClips, type Template, type Thing } from './things'
 
 const none: Pictures = { get: () => null, missing: () => false }
@@ -45,7 +45,8 @@ function still(W: number, H: number, second: boolean) {
   return { src: c, w: c.width, h: c.height }
 }
 
-export function Thumb({ thing, trans, look, kit, canvas }: { thing?: Thing; trans?: TransId; look?: Template; kit: Kit; canvas: CanvasId }) {
+/** `whole`: a ready project whose only picture is a plain view (a preset). */
+export function Thumb({ thing, trans, look, whole, kit, canvas }: { thing?: Thing; trans?: TransId; look?: Template; whole?: Project; kit: Kit; canvas: CanvasId }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current!
@@ -78,7 +79,12 @@ export function Thumb({ thing, trans, look, kit, canvas }: { thing?: Thing; tran
       if (mix) p.clips.push({ ...newClip('image', { media: 'b', motion: 'still', dur: 1.4, trans, transDur: 0.9 }), track: row, start: 1 })
     }
     if (look) p = templateClips(look, { ...p, clips: [...p.clips, { ...newClip('frame', { frame: { ...templateClips(look, p)[0].frame!, title: 'শিরোনাম এখানে বসবে' } }), tpl: true, dur: 0.1, start: 0, track: p.tracks[0].id }] }).reduce((q, c) => insertClip(q, c, null, c.start), p)
-    const dur = look ? 8 : mix ? 2.4 : (clip?.dur ?? 1.4)
+    if (whole) {
+      const back = still(W, H, false)
+      pics = { missing: () => false, get: (c) => (c.type === 'image' ? back : null) }
+      p = whole
+    }
+    const dur = look || whole ? 8 : mix ? 2.4 : (clip?.dur ?? 1.4)
     // small things are shown close up; what fills the screen is shown whole
     let near = { x: 0, y: 0, z: 1 }
     if (clip && ['graphic', 'text', 'shape', 'blur', 'lower'].includes(clip.type) && clip.shape?.kind !== 'gradient') {
@@ -89,14 +95,14 @@ export function Thumb({ thing, trans, look, kit, canvas }: { thing?: Thing; tran
     }
     const paint = (t: number) => {
       g.setTransform(k * near.z, 0, 0, k * near.z, -near.x * k * near.z, -near.y * k * near.z)
-      if (clip || look || mix) drawFrame(g, p, Math.min(t, dur - 0.04), pics, kit)
+      if (clip || look || mix || whole) drawFrame(g, p, Math.min(t, dur - 0.04), pics, kit)
       else if (trans) {
         const q = Math.min(1, t / 0.9)
         view(g, W, H, q > 0.5)
         if (q < 1) drawTransition(g, trans, q, { x: 0, y: 0, w: W, h: H }, Math.min(W, H) / 1080, kit.scratch.box, kit.logo)
       }
     }
-    const rest = look ? 4 : mix ? 1.42 : clip ? dur * (thing?.at ?? 0.5) : 0.27
+    const rest = look || whole ? 4 : mix ? 1.42 : clip ? dur * (thing?.at ?? 0.5) : 0.27
     let raf = 0
     let alive = true
     let drawn = false
@@ -134,6 +140,6 @@ export function Thumb({ thing, trans, look, kit, canvas }: { thing?: Thing; tran
       card?.removeEventListener('pointerenter', go)
       card?.removeEventListener('pointerleave', halt)
     }
-  }, [thing, trans, look, kit, canvas])
+  }, [thing, trans, look, whole, kit, canvas])
   return <canvas ref={ref} className="thumb" aria-hidden="true" />
 }

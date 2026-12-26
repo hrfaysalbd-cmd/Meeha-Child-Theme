@@ -51,6 +51,8 @@ export type MusicId = 'signature' | 'pulse' | 'calm' | 'showbiz' | 'desi' | 'inv
   | 'urgent' | 'probe' | 'condolence' | 'victory' | 'matchday' | 'ballot' | 'corporate' | 'nature' | 'digital' | 'eid' | 'documentary' | 'talkshow' | 'bulletin' | 'tension'
   // r67
   | 'explainer' | 'reel' | 'mystery' | 'hope' | 'baul' | 'monsoon' | 'archive' | 'fastdesk'
+  // r68
+  | 'shorts' | 'dawn' | 'crimefile' | 'marketday' | 'tribute' | 'trendy'
 
 /** Round 26: the music library is shown in collapsible groups. */
 export type MusicGroup = 'talk' | 'news' | 'human' | 'fun' | 'deep'
@@ -106,14 +108,21 @@ export const MUSIC: { id: MusicId; name: string; hint: string; group: MusicGroup
   { id: 'victory', name: 'বিজয়ের সুর', hint: 'বিজয় দিবস, স্বাধীনতা, জাতীয় গর্ব · নিজস্ব মৌলিক সুর (জাতীয় সংগীত নয়)', group: 'fun' },
   { id: 'eid', name: 'ঈদ আনন্দ', hint: 'ঈদ, পূজা, উৎসব, শুভেচ্ছা · তবলা, দোতারা ও ঘণ্টা', group: 'fun' },
   // r67
-  { id: 'explainer', name: 'সহজ ব্যাখ্যা', hint: 'কী, কেন, কীভাবে · কৌতূহলী মারিম্বা ও আঙুলের তুড়ি', group: 'talk', isNew: true },
-  { id: 'reel', name: 'রিলের ছন্দ', hint: 'ছোট রিল, দ্রুত কাট · আধুনিক বিট ও মোটা বেস', group: 'fun', isNew: true },
-  { id: 'mystery', name: 'নিখোঁজ রহস্য', hint: 'নিখোঁজ, খুন, রহস্য · ফাঁকা পিয়ানো ও টিকটিক', group: 'deep', isNew: true },
-  { id: 'hope', name: 'ঘুরে দাঁড়ানো', hint: 'সাফল্য, ত্রাণ, ভালো খবর · উঠতে থাকা পিয়ানো ও স্ট্রিং', group: 'human', isNew: true },
-  { id: 'baul', name: 'বাউল পথ', hint: 'লোকগান, গ্রাম, ভ্রমণ · দোতারা, তবলা ও বাঁশি', group: 'fun', isNew: true },
-  { id: 'monsoon', name: 'বর্ষার বিকেল', hint: 'বৃষ্টি, নদী, প্রকৃতি · ধীর বাঁশি ও নরম পিয়ানো', group: 'human', isNew: true },
-  { id: 'archive', name: 'ইতিহাসের পাতা', hint: 'মুক্তিযুদ্ধ, ফিরে দেখা, আর্কাইভ · গভীর প্যাড ও ধীর তার-বাদ্য', group: 'deep', isNew: true },
-  { id: 'fastdesk', name: 'দ্রুত শিরোনাম', hint: 'এক মিনিটের খবর, শিরোনাম পাঠ · ছুটন্ত পালস ও ড্রাম', group: 'news', isNew: true },
+  { id: 'explainer', name: 'সহজ ব্যাখ্যা', hint: 'কী, কেন, কীভাবে · কৌতূহলী মারিম্বা ও আঙুলের তুড়ি', group: 'talk' },
+  { id: 'reel', name: 'রিলের ছন্দ', hint: 'ছোট রিল, দ্রুত কাট · আধুনিক বিট ও মোটা বেস', group: 'fun' },
+  { id: 'mystery', name: 'নিখোঁজ রহস্য', hint: 'নিখোঁজ, খুন, রহস্য · ফাঁকা পিয়ানো ও টিকটিক', group: 'deep' },
+  { id: 'hope', name: 'ঘুরে দাঁড়ানো', hint: 'সাফল্য, ত্রাণ, ভালো খবর · উঠতে থাকা পিয়ানো ও স্ট্রিং', group: 'human' },
+  { id: 'baul', name: 'বাউল পথ', hint: 'লোকগান, গ্রাম, ভ্রমণ · দোতারা, তবলা ও বাঁশি', group: 'fun' },
+  { id: 'monsoon', name: 'বর্ষার বিকেল', hint: 'বৃষ্টি, নদী, প্রকৃতি · ধীর বাঁশি ও নরম পিয়ানো', group: 'human' },
+  { id: 'archive', name: 'ইতিহাসের পাতা', hint: 'মুক্তিযুদ্ধ, ফিরে দেখা, আর্কাইভ · গভীর প্যাড ও ধীর তার-বাদ্য', group: 'deep' },
+  { id: 'fastdesk', name: 'দ্রুত শিরোনাম', hint: 'এক মিনিটের খবর, শিরোনাম পাঠ · ছুটন্ত পালস ও ড্রাম', group: 'news' },
+  // r68
+  { id: 'shorts', name: 'শর্টসের গতি', hint: 'রিল ও শর্টস, দ্রুত তথ্য · টানটান বেস ও তুড়ি', group: 'fun', isNew: true },
+  { id: 'dawn', name: 'ভোরের আলো', hint: 'সকালের খবর, ইতিবাচক গল্প · উজ্জ্বল পিয়ানো ও ঘণ্টা', group: 'human', isNew: true },
+  { id: 'crimefile', name: 'মামলার নথি', hint: 'অপরাধ, আদালত, তদন্ত · নিচু পালস ও ঘড়ির শব্দ', group: 'deep', isNew: true },
+  { id: 'marketday', name: 'হাটের দিন', hint: 'বাজারদর, কৃষি, ব্যবসা · হালকা মারিম্বা ও তবলা', group: 'news', isNew: true },
+  { id: 'tribute', name: 'শ্রদ্ধাঞ্জলি', hint: 'স্মরণ, জাতীয় দিবস · ধীর পিয়ানো ও স্ট্রিংস', group: 'human', isNew: true },
+  { id: 'trendy', name: 'ট্রেন্ডিং', hint: 'ভাইরাল, বিনোদন, লাইফস্টাইল · নাচের তাল ও ছোট সুর', group: 'fun', isNew: true },
 ]
 
 /** Round 46: moods for the filter chips of the music library. */
@@ -140,6 +149,7 @@ export const MUSIC_MOOD_OF: Record<MusicId, MusicMood[]> = {
   analysis: ['talk', 'neutral'], urgent: ['urgent'], probe: ['dark'], condolence: ['sad'], victory: ['proud'], matchday: ['energy'], ballot: ['neutral'],
   corporate: ['business'], nature: ['calm'], digital: ['tech'], eid: ['festive'], documentary: ['ambient'], talkshow: ['talk', 'calm'], bulletin: ['neutral', 'urgent'], tension: ['dark', 'urgent'],
   explainer: ['talk', 'neutral'], reel: ['energy'], mystery: ['dark'], hope: ['calm', 'proud'], baul: ['festive', 'calm'], monsoon: ['calm', 'ambient'], archive: ['ambient', 'sad'], fastdesk: ['urgent', 'neutral'],
+  shorts: ['energy'], dawn: ['calm', 'proud'], crimefile: ['dark', 'urgent'], marketday: ['business', 'festive'], tribute: ['sad', 'proud'], trendy: ['energy', 'festive'],
 }
 
 export const DEFAULT_MUSIC: MusicId = 'signature'
@@ -510,6 +520,13 @@ export type ThumbTemplate =
   | 'spotlight'
   | 'file'
   | 'mourning'
+  // r68
+  | 'bigword'
+  | 'phone'
+  | 'ribbon'
+  | 'glasscard'
+  | 'polaroid'
+  | 'bluebox'
 
 /** Round 26: the thumbnail's shape. 'video' = the video's own shape. */
 export type ThumbSize = '16:9' | '9:16' | '1:1' | '4:5' | 'video'
@@ -1094,18 +1111,24 @@ export const THUMB_GROUPS: { id: ThumbGroup; name: string; hint: string }[] = [
 ]
 
 export const THUMB_TEMPLATES: { id: ThumbTemplate; name: string; hint: string; group: ThumbGroup; isNew?: boolean }[] = [
-  { id: 'stack', name: 'ধাপে ধাপে লাইন', hint: 'প্রতিটি লাইন আলাদা রঙের বারে', group: 'fresh', isNew: true },
-  { id: 'beforeafter', name: 'আগে ও এখন', hint: 'দুই ছবি পাশাপাশি; ছোট লাইনে “আগে | এখন” লিখে বদলানো যায়', group: 'fresh', isNew: true },
-  { id: 'newspaper', name: 'পত্রিকার পাতা', hint: 'পত্রিকার নাম, তারিখ, সাদাকালো ছবি', group: 'fresh', isNew: true },
-  { id: 'place', name: 'জায়গার পিন', hint: 'ওপরে বড় করে জায়গার নাম, মানচিত্রের পিন', group: 'fresh', isNew: true },
-  { id: 'cctv', name: 'সিসিটিভি', hint: 'রেকর্ডিংয়ের চিহ্ন, সময়, ধূসর ছবি', group: 'fresh', isNew: true },
-  { id: 'tri', name: 'তিন রঙের বার', hint: 'লাল-হলুদ-সবুজ দাগ, সাদা পট্টি', group: 'fresh', isNew: true },
-  { id: 'sidebar', name: 'পাশের দণ্ড', hint: 'বাঁ পাশে লম্বা রঙিন দণ্ডে বিভাগের নাম', group: 'fresh', isNew: true },
-  { id: 'popquote', name: 'কথার বেলুন', hint: 'বক্তার মুখ আর বেলুনে তাঁর কথা', group: 'fresh', isNew: true },
-  { id: 'torn', name: 'ছেঁড়া কাগজ', hint: 'ছেঁড়া কাগজের ফালিতে শিরোনাম', group: 'fresh', isNew: true },
-  { id: 'spotlight', name: 'আলোর বৃত্ত', hint: 'সব অন্ধকার, এক জায়গায় আলো', group: 'fresh', isNew: true },
-  { id: 'file', name: 'গোপন নথি', hint: 'ফাইলে আটকানো ছবি, লাল সিল', group: 'fresh', isNew: true },
-  { id: 'mourning', name: 'শোক', hint: 'সাদাকালো, সংযত, নাম ও সাল', group: 'fresh', isNew: true },
+  { id: 'stack', name: 'ধাপে ধাপে লাইন', hint: 'প্রতিটি লাইন আলাদা রঙের বারে', group: 'fresh' },
+  { id: 'beforeafter', name: 'আগে ও এখন', hint: 'দুই ছবি পাশাপাশি; ছোট লাইনে “আগে | এখন” লিখে বদলানো যায়', group: 'fresh' },
+  { id: 'newspaper', name: 'পত্রিকার পাতা', hint: 'পত্রিকার নাম, তারিখ, সাদাকালো ছবি', group: 'fresh' },
+  { id: 'place', name: 'জায়গার পিন', hint: 'ওপরে বড় করে জায়গার নাম, মানচিত্রের পিন', group: 'fresh' },
+  { id: 'cctv', name: 'সিসিটিভি', hint: 'রেকর্ডিংয়ের চিহ্ন, সময়, ধূসর ছবি', group: 'fresh' },
+  { id: 'tri', name: 'তিন রঙের বার', hint: 'লাল-হলুদ-সবুজ দাগ, সাদা পট্টি', group: 'fresh' },
+  { id: 'sidebar', name: 'পাশের দণ্ড', hint: 'বাঁ পাশে লম্বা রঙিন দণ্ডে বিভাগের নাম', group: 'fresh' },
+  { id: 'popquote', name: 'কথার বেলুন', hint: 'বক্তার মুখ আর বেলুনে তাঁর কথা', group: 'fresh' },
+  { id: 'torn', name: 'ছেঁড়া কাগজ', hint: 'ছেঁড়া কাগজের ফালিতে শিরোনাম', group: 'fresh' },
+  { id: 'spotlight', name: 'আলোর বৃত্ত', hint: 'সব অন্ধকার, এক জায়গায় আলো', group: 'fresh' },
+  { id: 'file', name: 'গোপন নথি', hint: 'ফাইলে আটকানো ছবি, লাল সিল', group: 'fresh' },
+  { id: 'mourning', name: 'শোক', hint: 'সাদাকালো, সংযত, নাম ও সাল', group: 'fresh' },
+  { id: 'bigword', name: 'এক শব্দে চমক', hint: 'ব্যাজের শব্দটি বিশাল করে, নিচে শিরোনাম', group: 'fresh', isNew: true },
+  { id: 'phone', name: 'মোবাইলের পর্দা', hint: 'ছবিটি ফোনের ভেতরে: ভাইরাল ভিডিও, স্ক্রিনশট', group: 'fresh', isNew: true },
+  { id: 'ribbon', name: 'কোণাকুনি ফিতা', hint: 'কোণে লাল ফিতায় ব্যাজ, নিচে মোটা শিরোনাম', group: 'fresh', isNew: true },
+  { id: 'glasscard', name: 'কাচের কার্ড', hint: 'ঝাপসা কাচের ওপর শিরোনাম, আধুনিক সাজ', group: 'fresh', isNew: true },
+  { id: 'polaroid', name: 'ছবির অ্যালবাম', hint: 'দুটি ছাপা ছবি, মানবিক ও স্মৃতির গল্প', group: 'fresh', isNew: true },
+  { id: 'bluebox', name: 'নীল বাক্স', hint: 'এক পাশে রঙিন বাক্সে শিরোনাম, পাশে পরিষ্কার ছবি', group: 'fresh', isNew: true },
   { id: 'nil-bar', name: 'নীল পট্টি', hint: 'নিচে নেভি পট্টি, সোনালি দাগ', group: 'nil' },
   { id: 'nil-split', name: 'নীল ভাগ', hint: 'একপাশে ছবি, অন্যপাশে লেখা', group: 'nil' },
   { id: 'nil-frame', name: 'নীল ফ্রেম', hint: 'ছবি ফ্রেমে, সোনালি কোণ', group: 'nil' },

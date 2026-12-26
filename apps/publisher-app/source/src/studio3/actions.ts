@@ -5,7 +5,9 @@ import { AUTOCUT_DEFAULTS, findSilences, type AutoCutSensitivity } from '../lib/
 import { LIMITS, type BleepSound, type SubLine } from '../lib/videoEdit/config'
 import { grabFrame } from '../lib/videoEdit/thumb'
 import { frameAt, srcTime, videoArea } from './compose'
+import { decodeImage, PEAKS_PER_SEC } from './media'
 import {
+  bodyEnd,
   canvasOf,
   clipEnd,
   cutRanges,
@@ -26,6 +28,7 @@ import {
   sceneDur,
   sliceMain,
   snapFrame,
+  trimClip,
   uid,
   type Clip,
   type InfoKind,
@@ -35,6 +38,7 @@ import {
 } from './model'
 import type { Studio } from './store'
 import { GRAPHIC_THINGS, templateClips, TEMPLATES, type Template } from './ui/things'
+import { tr } from './i18n'
 
 export type Span = [number, number]
 
@@ -57,19 +61,19 @@ function covers(p: Project, a: number, b: number, off: number, slow = 1): Clip[]
 export function cutTimes(s: Studio, spans: Span[], keep: boolean) {
   const list = joinRanges(spans.filter(([a, b]) => Math.abs(b - a) > 0.05))
   if (!list.length) {
-    s.notify({ text: 'কোথা থেকে কোথা পর্যন্ত, সময় দুটি দিন।' })
+    s.notify({ text: tr('কোথা থেকে কোথা পর্যন্ত, সময় দুটি দিন।') })
     return false
   }
   const before = projectEnd(s.p)
   s.edit((p) => (keep ? keepRanges(p, list) : cutRanges(p, list)))
   const after = projectEnd(s.p)
   if (before - after < 0.01) {
-    s.notify({ text: 'এই সময়ে কাটার মতো কিছু নেই।' })
+    s.notify({ text: tr('এই সময়ে কাটার মতো কিছু নেই।') })
     return false
   }
   s.mark([])
   s.player.seek(Math.min(after, keep ? 0 : list[0][0]))
-  s.notify({ text: `${(before - after).toFixed(1)} সেকেন্ড বাদ গেছে।`.replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]), action: { label: 'ফিরিয়ে আনুন', run: () => s.undo() } })
+  s.notify({ text: tr('{0} সেকেন্ড বাদ গেছে।', (before - after).toFixed(1)).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
   return true
 }
 
@@ -95,8 +99,8 @@ export async function silences(s: Studio, sensitivity: AutoCutSensitivity, minSi
     if (r.usable) heard++
     for (const x of r.cuts) out.push([c.start + (x.from - c.in) / c.speed, c.start + (x.to - c.in) / c.speed])
   }
-  if (!list.length) throw new Error('মূল সারিতে শব্দসহ কোনো ভিডিও নেই।')
-  if (!heard) throw new Error('কথা আর নীরবতার তফাত ধরা যাচ্ছে না। পেছনে টানা গান বা একটানা শব্দ থাকলে এমন হয়।')
+  if (!list.length) throw new Error(tr('মূল সারিতে শব্দসহ কোনো ভিডিও নেই।'))
+  if (!heard) throw new Error(tr('কথা আর নীরবতার তফাত ধরা যাচ্ছে না। পেছনে টানা গান বা একটানা শব্দ থাকলে এমন হয়।'))
   return joinRanges(out)
 }
 
@@ -134,7 +138,7 @@ export function makeHook(s: Studio, spans: Span[], o: HookOptions) {
     off += cut.reduce((n, c) => n + c.dur, 0)
   }
   if (!add.length) {
-    s.notify({ text: 'আগে ভিডিওর সেরা মুহূর্তের শুরু আর শেষ দিন।' })
+    s.notify({ text: tr('আগে ভিডিওর সেরা মুহূর্তের শুরু আর শেষ দিন।') })
     return false
   }
   const len = snapFrame(off)
@@ -148,7 +152,7 @@ export function makeHook(s: Studio, spans: Span[], o: HookOptions) {
   s.mark([])
   s.player.seek(0)
   void s.player.play()
-  s.notify({ text: 'হুক ভিডিওর শুরুতে বসেছে। মূল জায়গায়ও অংশগুলো আছে।', action: { label: 'ফিরিয়ে আনুন', run: () => s.undo() } })
+  s.notify({ text: tr('হুক ভিডিওর শুরুতে বসেছে। মূল জায়গায়ও অংশগুলো আছে।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
   return true
 }
 
@@ -170,18 +174,18 @@ export async function freeze(s: Studio, dur: number) {
   const T = snapFrame(s.player.time)
   const c = mainAt(s.p, T)
   if (c?.type !== 'video') {
-    s.notify({ text: 'লাল দাগটি ভিডিওর ওপর রাখুন, সেই দৃশ্য থেমে থাকবে।' })
+    s.notify({ text: tr('লাল দাগটি ভিডিওর ওপর রাখুন, সেই দৃশ্য থেমে থাকবে।') })
     return
   }
   s.player.pause()
   const src = srcTime(c, T)
   const f = s.bank.files.get(c.media!)
   const pic = f && (await grabFrame(f, src))
-  if (!pic) throw new Error('দৃশ্যটি পড়া যায়নি।')
+  if (!pic) throw new Error(tr('দৃশ্যটি পড়া যায়নি।'))
   const cv = new OffscreenCanvas(pic.w, pic.h)
   cv.getContext('2d')!.drawImage(pic.src, 0, 0)
   const blob = await cv.convertToBlob({ type: 'image/jpeg', quality: 0.93 })
-  const m = await s.takeOne(new File([blob], `থামা দৃশ্য ${Date.now().toString(36).slice(-5)}.jpg`, { type: 'image/jpeg' }), ['image'])
+  const m = await s.takeOne(new File([blob], tr('থামা দৃশ্য {0}.jpg', Date.now().toString(36).slice(-5)), { type: 'image/jpeg' }), ['image'])
   if (!m) return
   let follow = c.follow
   if (follow) {
@@ -197,7 +201,7 @@ export async function freeze(s: Studio, dur: number) {
 export function replay(s: Studio, from: number, to: number, speed: number) {
   const cut = sliceMain(s.p, from, to).filter((c) => c.type === 'video')
   if (!cut.length) {
-    s.notify({ text: 'এই সময়ে মূল সারিতে ভিডিও নেই।' })
+    s.notify({ text: tr('এই সময়ে মূল সারিতে ভিডিও নেই।') })
     return false
   }
   const add = cut.map((c, i) => ({ ...c, speed: Math.max(0.25, c.speed * speed), dur: snapFrame(c.dur * (c.speed / Math.max(0.25, c.speed * speed))), vol: 0, trans: (i ? 'none' : 'flash') as TransId }))
@@ -221,7 +225,7 @@ export function adBreak(s: Studio, what: { media: MediaItem } | { house: string 
   timer.graphic = { ...timer.graphic!, text: 'পরে খবর', value: Math.ceil(ad.dur) }
   s.edit((p) => put(insertAt(p, T, add), 'media' in what ? [tag, timer] : [tag]))
   s.select([ad.id])
-  s.notify({ text: 'বিজ্ঞাপন বিরতি বসেছে। খবর এর পরে আবার চলবে।', action: { label: 'ফিরিয়ে আনুন', run: () => s.undo() } })
+  s.notify({ text: tr('বিজ্ঞাপন বিরতি বসেছে। খবর এর পরে আবার চলবে।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
 }
 
 /** A wide video on a tall canvas: the picture goes along with the people in it. */
@@ -231,7 +235,7 @@ export async function followPeople(s: Studio, at: (r: number) => void, signal: A
     const m = s.p.media.find((x) => x.id === id)
     return m && m.w / Math.max(1, m.h) > (W / H) * 1.05
   })
-  if (!ids.length) throw new Error(W >= H ? 'আগে ক্যানভাস লম্বা (৯:১৬, ৪:৫ বা ১:১) করুন, তারপর এটি চালান।' : 'মূল সারিতে চওড়া কোনো ভিডিও নেই।')
+  if (!ids.length) throw new Error(W >= H ? tr('আগে ক্যানভাস লম্বা (৯:১৬, ৪:৫ বা ১:১) করুন, তারপর এটি চালান।') : tr('মূল সারিতে চওড়া কোনো ভিডিও নেই।'))
   for (let i = 0; i < ids.length; i++) {
     const f = s.bank.light.get(ids[i]) ?? s.bank.files.get(ids[i])
     if (!f) continue
@@ -240,17 +244,169 @@ export async function followPeople(s: Studio, at: (r: number) => void, signal: A
     s.edit((p) => ({ ...p, clips: p.clips.map((c) => (c.media === ids[i] && c.type === 'video' ? { ...c, fit: 'cover' as const, motion: 'still' as const, follow: { step: r.step, xs: r.xs, ys: r.ys } } : c)) }), 'follow')
   }
   s.endGesture()
-  s.notify({ text: 'ক্যামেরা এখন মানুষকে অনুসরণ করবে। একবার চালিয়ে দেখে নিন।' })
+  s.notify({ text: tr('ক্যামেরা এখন মানুষকে অনুসরণ করবে। একবার চালিয়ে দেখে নিন।') })
 }
 
 /** The same transition on every join of the main row. */
 export function transAll(s: Studio, id: TransId) {
   const joins = new Set(main(s.p).slice(1).map((c) => c.id))
   if (!joins.size) {
-    s.notify({ text: 'মূল সারিতে এখনো কোনো জোড়া নেই। আগে কাটুন বা আরেকটি ক্লিপ দিন।' })
+    s.notify({ text: tr('মূল সারিতে এখনো কোনো জোড়া নেই। আগে কাটুন বা আরেকটি ক্লিপ দিন।') })
     return
   }
   s.edit((p) => ({ ...p, clips: p.clips.map((c) => (joins.has(c.id) ? { ...c, trans: id } : c)) }))
+}
+
+// ---- r68: pictures in a row, several at once, sound and colour ----
+
+const WALK: Clip['motion'][] = ['zoom-in', 'pan-left', 'zoom-out', 'drift', 'pan-right']
+/** Chosen pictures one after another, each moving a little differently. */
+export function slideshow(s: Studio, ids: string[], o: { sec: number; trans: TransId; move: boolean; at: 'end' | 'playhead' }) {
+  const list = ids.map((id) => s.p.media.find((m) => m.id === id)).filter((m): m is MediaItem => m?.kind === 'image')
+  if (!list.length) return false
+  const dur = snapFrame(o.sec)
+  const add = list.map((m, i) => newClip('image', { media: m.id, dur, fit: s.p.defaults?.fit ?? 'blur', motion: o.move ? WALK[i % WALK.length] : 'still', trans: i ? o.trans : 'none' }))
+  const at = o.at === 'playhead' ? snapFrame(s.player.time) : bodyEnd(s.p)
+  s.edit((p) => {
+    const q = insertAt(p, at, at > 0.05 ? [{ ...add[0], trans: o.trans }, ...add.slice(1)] : add)
+    const next = main(q).find((c) => Math.abs(c.start - at - dur * add.length) < 0.02 && c.type !== 'scene')
+    return next && o.trans !== 'none' ? { ...q, clips: q.clips.map((c) => (c.id === next.id ? { ...c, trans: o.trans } : c)) } : q
+  })
+  s.player.seek(at)
+  void s.player.play()
+  s.notify({ text: tr('{0}টি ছবির স্লাইডশো বসেছে।', add.length).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+  return true
+}
+
+export type SplitId = 'side' | 'stack' | 'big' | 'three' | 'four'
+export const SPLITS: { id: SplitId; name: string; n: number; boxes: [number, number, number, number][] }[] = [
+  { id: 'side', name: 'পাশাপাশি', n: 2, boxes: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]] },
+  { id: 'stack', name: 'ওপর-নিচ', n: 2, boxes: [[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]] },
+  { id: 'big', name: 'বড় ও ছোট', n: 2, boxes: [[0, 0, 0.66, 1], [0.66, 0, 0.34, 1]] },
+  { id: 'three', name: 'তিনজন', n: 3, boxes: [[0, 0, 0.5, 1], [0.5, 0, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+  { id: 'four', name: 'চারজন', n: 4, boxes: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]] },
+]
+/** Two to four pictures or videos on the screen together, inside the news frame when there is one. */
+export function splitScreen(s: Studio, layout: SplitId, ids: string[], o: { dur: number; sound: number; gap: boolean }) {
+  const L = SPLITS.find((x) => x.id === layout)!
+  const list = ids.slice(0, L.n).map((id) => s.p.media.find((m) => m.id === id))
+  if (list.length < L.n || list.some((m) => !m || m.kind === 'audio')) return false
+  const p = s.p
+  const at = snapFrame(s.player.time)
+  const { w: W, h: H } = canvasOf(p.canvas)
+  const f = frameAt(p, at)
+  const area = f?.frame?.inset ? videoArea(p, f) : { x: 0, y: 0, w: W, h: H }
+  // every part ends together: a shorter video would leave a hole in the screen
+  const shortest = Math.min(...list.map((m) => (m!.kind === 'image' ? Infinity : m!.duration)))
+  const dur = snapFrame(Math.max(0.5, Math.min(o.dur, shortest)))
+  const g = o.gap ? 0.006 : 0
+  const add = list.map((m, i) => {
+    const [x, y, w, h] = L.boxes[i]
+    const gx = g * Math.min(W, H)
+    const box = { x: area.x + x * area.w + (x > 0 ? gx / 2 : 0), y: area.y + y * area.h + (y > 0 ? gx / 2 : 0), w: w * area.w - (x > 0 ? gx / 2 : 0) - (x + w < 0.99 ? gx / 2 : 0), h: h * area.h - (y > 0 ? gx / 2 : 0) - (y + h < 0.99 ? gx / 2 : 0) }
+    return newClip(m!.kind === 'image' ? 'image' : 'video', { media: m!.id, start: at, dur: m!.kind === 'image' ? dur : Math.min(dur, snapFrame(m!.duration)), x: box.x / W, y: box.y / H, w: box.w / W, h: box.h / H, fit: 'cover', vol: o.sound === i ? 1 : 0, motion: m!.kind === 'image' ? 'zoom-in' : 'still', animIn: 'fade', animInDur: 0.3 })
+  })
+  s.edit((q) => {
+    // on an empty video the first picture becomes the main one, so the row has something to hold
+    const base = main(q).length ? q : insertAt(q, 0, [newClip(add[0].type, { media: add[0].media, dur: add[0].dur, vol: 0, fit: 'blur' })])
+    return put(base, add)
+  })
+  s.select(add.map((c) => c.id))
+  s.player.seek(at + 0.4)
+  return true
+}
+
+/** The video's own sound as a clip of its own, so it can be cut and moved apart from the picture. */
+export function detachSound(s: Studio, id: string) {
+  const c = s.p.clips.find((x) => x.id === id)
+  if (c?.type !== 'video' || !mediaOf(s.p, c)?.hasAudio) return
+  const a = newClip('audio', { media: c.media, start: c.start, dur: c.dur, in: c.in, speed: c.speed, vol: c.vol || 1, fadeIn: c.fadeIn, fadeOut: c.fadeOut, clean: c.clean, denoise: c.denoise, unmusic: c.unmusic })
+  s.edit((p) => insertClip({ ...p, clips: p.clips.map((x) => (x.id === id ? { ...x, vol: 0 } : x)) }, a, null, c.start))
+  s.select([a.id])
+  s.notify({ text: tr('শব্দ আলাদা সারিতে এসেছে। ছবির সাথে মিলিয়ে রাখতে দুটিই একসাথে সরান।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+}
+
+/** Light, contrast and colour set from what the clip's middle picture looks like. */
+export async function autoColour(s: Studio, ids: string[]) {
+  const got = new Map<string, Clip['look']>()
+  for (const c of s.p.clips.filter((x) => ids.includes(x.id) && (x.type === 'video' || x.type === 'image'))) {
+    const f = s.bank.files.get(c.media!)
+    if (!f) continue
+    let pic: { src: CanvasImageSource; w: number; h: number } | null = null
+    if (c.type === 'image') {
+      const d = await decodeImage(f)
+      pic = { src: d.bmp, w: d.bmp.width, h: d.bmp.height }
+    } else pic = await grabFrame(s.bank.light.get(c.media!) ?? f, c.in + (c.dur * c.speed) / 2)
+    if (!pic) continue
+    const cv = new OffscreenCanvas(96, 54)
+    const g = cv.getContext('2d', { willReadFrequently: true })!
+    g.drawImage(pic.src, 0, 0, 96, 54)
+    const px = g.getImageData(0, 0, 96, 54).data
+    const lum: number[] = []
+    let sat = 0
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, gr, b] = [px[i], px[i + 1], px[i + 2]]
+      lum.push(0.299 * r + 0.587 * gr + 0.114 * b)
+      const hi = Math.max(r, gr, b)
+      sat += hi ? (hi - Math.min(r, gr, b)) / hi : 0
+    }
+    lum.sort((a, b) => a - b)
+    const q = (k: number) => lum[Math.floor(k * (lum.length - 1))]
+    const mid = lum.reduce((a, b) => a + b, 0) / lum.length
+    sat /= lum.length
+    const clamp = (v: number, a: number, b: number) => Math.round(Math.min(b, Math.max(a, v)) * 100) / 100
+    // gentle steps: a news picture has to stay true
+    const night = mid < 38
+    got.set(c.id, {
+      filter: c.look.filter,
+      brightness: clamp(night ? 1.18 : Math.pow(118 / Math.max(20, mid), 0.55), 0.85, 1.3),
+      contrast: clamp(Math.pow(205 / Math.max(60, q(0.97) - q(0.03)), 0.5), 0.95, 1.25),
+      saturation: sat < 0.04 ? 1 : clamp(Math.pow(0.36 / Math.max(0.08, sat), 0.35), 0.92, 1.3),
+    })
+  }
+  if (!got.size) throw new Error(tr('আগে একটি ভিডিও বা ছবির ক্লিপ বেছে নিন।'))
+  s.edit((p) => ({ ...p, clips: p.clips.map((c) => (got.has(c.id) ? { ...c, look: got.get(c.id)! } : c)) }))
+  s.notify({ text: tr('আলো ও রং ঠিক করা হয়েছে। বেশি মনে হলে “রং ও সাজ” থেকে কমান।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+}
+
+/** Quiet and loud speakers brought to about the same level, from the waves already drawn on the timeline. */
+export function levelVoices(s: Studio) {
+  const list = s.p.clips.filter((c) => (c.type === 'video' || c.type === 'audio') && c.vol > 0 && mediaOf(s.p, c)?.hasAudio)
+  const vol = new Map<string, number>()
+  let waiting = 0
+  for (const c of list) {
+    const w = s.state.peaks[c.media!]
+    if (!w) {
+      waiting++
+      continue
+    }
+    const part = [...w.slice(Math.floor(c.in * PEAKS_PER_SEC), Math.ceil((c.in + c.dur * c.speed) * PEAKS_PER_SEC))].filter((v) => v > 6).sort((a, b) => a - b)
+    if (part.length < 4) continue
+    // the level most of the speech reaches; a single knock on the microphone does not count
+    const loud = part[Math.floor(part.length * 0.85)] / 255
+    vol.set(c.id, Math.round(Math.min(2, Math.max(0.25, 0.42 / loud)) * 100) / 100)
+  }
+  if (!vol.size) {
+    s.notify({ text: waiting ? tr('শব্দের ঢেউ এখনো তৈরি হচ্ছে। একটু পরে আবার চাপুন।') : tr('টাইমলাইনে কথাসহ কোনো ক্লিপ নেই।') })
+    return false
+  }
+  s.edit((p) => ({ ...p, clips: p.clips.map((c) => (vol.has(c.id) ? { ...c, vol: vol.get(c.id)! } : c)) }))
+  s.notify({ text: tr('সব ক্লিপের কণ্ঠ কাছাকাছি মাত্রায় এসেছে। একবার শুনে নিন।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+  return true
+}
+
+/** Drops what is before (or after) the playhead from the clip under it. */
+export function trimHere(s: Studio, side: 'start' | 'end') {
+  const T = s.player.time
+  const under = (c: Clip) => T > c.start + 0.05 && T < clipEnd(c) - 0.05
+  const c = s.p.clips.find((x) => s.state.sel.includes(x.id) && under(x)) ?? main(s.p).find(under)
+  if (!c) {
+    s.notify({ text: tr('লাল দাগটি ক্লিপের মাঝে রাখুন, তারপর চাপুন।') })
+    return
+  }
+  s.edit((p) => trimClip(p, c.id, side, T))
+  const now = s.p.clips.find((x) => x.id === c.id)
+  if (side === 'start' && now) s.player.seek(now.start)
 }
 
 // ---- looks and words ----
@@ -267,7 +423,7 @@ export function addSubs(s: Studio, items: SubLine[]) {
   if (!list.length) return false
   const end = Math.max(...list.map((x) => x.end), projectEnd(s.p))
   const old = s.p.clips.find((c) => c.type === 'subs')
-  const c = newClip('subs', { start: 0, dur: snapFrame(Math.max(1, end)), subs: { style: old?.subs?.style ?? 'box', size: old?.subs?.size ?? 1, items: list } })
+  const c = newClip('subs', { start: 0, dur: snapFrame(Math.max(1, end)), subs: { style: old?.subs?.style ?? s.p.defaults?.subStyle ?? 'box', size: old?.subs?.size ?? s.p.defaults?.subSize ?? 1, items: list } })
   s.edit((p) => insertClip({ ...p, clips: p.clips.filter((x) => x.type !== 'subs') }, c, null, 0))
   s.select([c.id])
   return true
@@ -396,11 +552,11 @@ async function photoFile(x: NewsPhoto, n: number, signal: AbortSignal): Promise<
   if (x.id) blob = await downloadMediaFile(x.id, undefined, signal)
   else {
     const res = await fetch(x.url, { signal })
-    if (!res.ok) throw new Error(`ছবি নামানো যায়নি (${res.status})।`)
+    if (!res.ok) throw new Error(tr('ছবি নামানো যায়নি ({0})।', res.status))
     blob = await res.blob()
   }
   const ext = blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg'
-  return new File([blob], `খবরের ছবি ${n}${x.id ? `-${x.id}` : ''}.${ext}`, { type: blob.type || 'image/jpeg' })
+  return new File([blob], tr('খবরের ছবি {0}{1}.{2}', n, x.id ? `-${x.id}` : '', ext), { type: blob.type || 'image/jpeg' })
 }
 
 /** Pictures of a news, moving gently, each with a line of it, under one of the ready looks. */
@@ -418,7 +574,7 @@ export async function photoStory(s: Studio, news: NewsParts, photos: NewsPhoto[]
     }
     at((i + 1) / photos.length)
   }
-  if (!got.length) throw new Error('কোনো ছবি নামানো যায়নি। “মিডিয়া” থেকে ছবি দিয়ে আবার চেষ্টা করুন।')
+  if (!got.length) throw new Error(tr('কোনো ছবি নামানো যায়নি। “মিডিয়া” থেকে ছবি দিয়ে আবার চেষ্টা করুন।'))
   const p = s.p
   const { w: W, h: H } = canvasOf(p.canvas)
   const n = Math.max(got.length, lines.length)
@@ -449,7 +605,7 @@ export async function photoStory(s: Studio, news: NewsParts, photos: NewsPhoto[]
   })
   s.select([])
   s.player.seek(start)
-  s.notify({ text: lost ? `ফটো স্টোরি তৈরি, তবে ${lost}টি ছবি নামানো যায়নি।` : 'ফটো স্টোরি তৈরি। প্রতিটি লেখা ও ছবি আলাদা করে বদলানো যায়।' })
+  s.notify({ text: lost ? tr('ফটো স্টোরি তৈরি, তবে {0}টি ছবি নামানো যায়নি।', lost) : tr('ফটো স্টোরি তৈরি। প্রতিটি লেখা ও ছবি আলাদা করে বদলানো যায়।') })
 }
 
 export const cancelled = (e: unknown) => e instanceof AnalysisCancelled || (e instanceof DOMException && e.name === 'AbortError')

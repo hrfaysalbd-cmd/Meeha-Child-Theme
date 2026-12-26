@@ -1,9 +1,10 @@
 /** r66 — what the library offers, each as a ready clip with sensible words, size and place. */
-import { DEFAULT_CONFIG, FRAMES, GRAPHICS, INTROS, LOGO_STYLES, MUSIC, MUSIC_GROUPS, OUTROS, STICKERS, TRANSITIONS, WATERMARK_STYLES, type FrameId, type Graphic, type GraphicKind, type MusicId } from '../../lib/videoEdit/config'
-import { bnDigits } from '../../lib/videoEdit/motion'
+import { DEFAULT_CONFIG, FRAMES, graphicAspect, GRAPHICS, INTROS, LOGO_STYLES, MUSIC, MUSIC_GROUPS, OUTROS, STICKERS, TRANSITIONS, WATERMARK_STYLES, type FrameId, type Graphic, type GraphicKind, type MusicId } from '../../lib/videoEdit/config'
 import { HOUSE_ADS } from '../../lib/videoEdit/houseads'
 import { SFX, SFX_GROUPS, sfxLength } from '../../lib/videoEdit/sfxlib'
-import { BASIC_SHAPES, DEFAULT_TEXT, INFO_COLORS, INFO_KINDS, LOWERS, MIXES, newClip, sceneDur, type Clip, type LowerId, type MediaItem, type Project, type TextProps, type TransId } from '../model'
+import { videoArea } from '../compose'
+import { BASIC_SHAPES, canvasOf, DEFAULT_TEXT, INFO_COLORS, INFO_KINDS, LOWERS, MIXES, newClip, sceneDur, type Clip, type LowerId, type MediaItem, type Project, type TextProps, type TransId } from '../model'
+import { digits, tr } from '../i18n'
 
 export interface Thing {
   key: string
@@ -24,7 +25,8 @@ export type Carried = { thing: Thing } | { media: MediaItem } | { trans: TransId
 export const carry: { now: Carried | null } = { now: null }
 export const CARRY = 'application/x-meeha-studio'
 
-const text = (key: string, name: string, words: string, t: Partial<TextProps>, box: Partial<Clip>): Thing => ({
+const text = (key: string, name: string, words: string, t: Partial<TextProps>, box: Partial<Clip>, isNew?: boolean): Thing => ({
+  isNew,
   key: `text-${key}`,
   name,
   group: 'লেখা',
@@ -53,6 +55,17 @@ export const TEXTS: Thing[] = [
   text('soon', 'সামনে আসছে', 'একটু পরেই **যা দেখবেন**', { size: 0.07, bgOn: true, bg: '#0B2746', radius: 0.1, shadow: false }, { y: 0.78, animIn: 'up' }),
   text('warning', 'সতর্কতা', 'দৃশ্যগুলো কারও জন্য অস্বস্তিকর হতে পারে', { size: 0.055, bgOn: true, bg: '#7D1216', radius: 0.12, shadow: false }, { y: 0.44, animIn: 'fade' }),
   text('end', 'শেষের আহ্বান', 'আপনার মতামত লিখুন **কমেন্টে**', { font: 'display', size: 0.085 }, { y: 0.42, animIn: 'words', animInDur: 1.2 }),
+  // r68
+  text('tri', 'তিন লাইনের ধাক্কা', 'টাকা গেল\n**কোথায় গেল**\nকেউ জানে না', { font: 'display', size: 0.1, bgOn: true, bgPerLine: true, bg: '#0B2746', lineH: 1.5, align: 'left', shadow: false, radius: 0.06 }, { x: 0.06, y: 0.4, w: 0.8, animIn: 'words', animInDur: 1.4 }, true),
+  text('neon', 'নিয়ন আলো', 'রাতের **ঢাকা**', { font: 'display', size: 0.13, color: '#FFFFFF', accent: '#22D3EE', strokeW: 0.04, stroke: '#7C3AED' }, { animIn: 'blur' }, true),
+  text('stamp', 'সিলমোহর', 'যাচাই করা', { font: 'display', size: 0.09, color: '#15803D', bgOn: true, bg: '#FFFFFF', radius: 0.1, shadow: false }, { x: 0.55, y: 0.12, w: 0.36, rot: -8, animIn: 'pop' }, true),
+  text('false', 'গুজবের সিল', 'ভুয়া', { font: 'display', size: 0.14, color: '#FFFFFF', bgOn: true, bg: '#C8102E', radius: 0.08, shadow: false }, { x: 0.3, y: 0.4, w: 0.4, rot: -10, animIn: 'pop' }, true),
+  text('number', 'বড় সংখ্যা ও কথা', '**৩ দিন**\nপানিবন্দি পাঁচ গ্রাম', { font: 'display', size: 0.1, lineH: 1.35 }, { y: 0.36, animIn: 'zoom' }, true),
+  text('timeplace', 'সময় ও স্থান', '**সকাল ৯টা**\nজেলা প্রশাসকের কার্যালয়', { size: 0.045, align: 'left', bgOn: true, bg: '#0B2746', radius: 0.12, shadow: false, lineH: 1.45 }, { x: 0.05, y: 0.07, w: 0.5, animIn: 'left' }, true),
+  text('voice', 'ফোনালাপের লেখা', '“হ্যালো, শুনতে পাচ্ছেন?”', { size: 0.062, bgOn: true, bgPerLine: true, bg: '#15803D', radius: 0.45, shadow: false }, { y: 0.66, animIn: 'type', animInDur: 1.4 }, true),
+  text('swipe', 'রিলের শেষ কথা', 'পুরো খবর **meeha.news**-এ', { size: 0.062, bgOn: true, bg: '#FFC20E', color: '#14243A', accent: '#C8102E', radius: 0.4, shadow: false }, { y: 0.74, animIn: 'up' }, true),
+  text('versus', 'দুই পক্ষ', 'তারা যা বলছে\n**আসলে যা ঘটেছে**', { font: 'display', size: 0.085, lineH: 1.4, accent: '#22C55E', strokeW: 0.05, stroke: '#000000' }, { y: 0.38, animIn: 'words', animInDur: 1.2 }, true),
+  text('hush', 'আবেগের লাইন', 'মা আজও দরজায় **দাঁড়িয়ে থাকেন**', { size: 0.068, bold: false, accent: '#FDE68A' }, { y: 0.46, animIn: 'blur', animInDur: 1.2 }, true),
   text('plain', 'সাধারণ লেখা', 'এখানে লিখুন', { size: 0.06 }, { animIn: 'fade' }),
 ]
 
@@ -79,7 +92,6 @@ const ready = (key: string, name: string, kind: GraphicKind, d: Partial<NonNulla
     hint: base.name,
     group: 'তৈরি পট্টি',
     at: 0.55,
-    isNew: true,
     make: (l, p) => {
       const c = base.make(l, p)
       return { ...c, ...box, graphic: { ...c.graphic!, ...d } }
@@ -116,7 +128,7 @@ export const INFO_THINGS: Thing[] = INFO_KINDS.map((k) => ({
 /** The words already on this project's frame are kept when the design changes. */
 export const titleOf = (p: Project) => p.clips.find((c) => c.frame?.title && !c.frame.title.startsWith('এখানে খবরের'))?.frame!.title ?? p.source?.title ?? (/^(নতুন ভিডিও|ভিডিও)( \d+)?$/.test(p.name.trim()) ? '' : p.name.trim())
 export const newFrame = (id: FrameId, title: string): NonNullable<Clip['frame']> => ({ id, title: title || 'এখানে খবরের শিরোনাম লিখুন', kicker: '', footer: 'ticker', ticker: '', adText: '', adMedia: '', size: 'auto', top: 1, bottom: 1, motion: 'lively', titleFont: 'sans', date: true, titlePos: 'top', titleScale: 1, badgeMode: 'auto', badge: '', inset: true })
-const newBrand = (d: Partial<NonNullable<Clip['brand']>> = {}): NonNullable<Clip['brand']> => ({ kind: 'logo', corner: 'tr', size: 6, plate: true, anim: 'reveal', every: d.kind === 'watermark' ? DEFAULT_CONFIG.watermark.every : DEFAULT_CONFIG.logo.every, style: 'hop', alpha: DEFAULT_CONFIG.watermark.opacity, site: true, ...d })
+export const newBrand = (d: Partial<NonNullable<Clip['brand']>> = {}): NonNullable<Clip['brand']> => ({ kind: 'logo', corner: 'tr', size: 6, plate: true, anim: 'reveal', every: d.kind === 'watermark' ? DEFAULT_CONFIG.watermark.every : DEFAULT_CONFIG.logo.every, style: 'hop', alpha: DEFAULT_CONFIG.watermark.opacity, site: true, ...d })
 export const newAd = (d: Partial<NonNullable<Clip['ad']>> = {}): NonNullable<Clip['ad']> => ({ text: '', sub: '', corner: 'tl', size: DEFAULT_CONFIG.cornerAd.size, plate: true, label: true, show: 'always', every: DEFAULT_CONFIG.cornerAd.every, stay: DEFAULT_CONFIG.cornerAd.stay, swap: DEFAULT_CONFIG.cornerAd.swap, anim: 'flip', accent: DEFAULT_CONFIG.cornerAd.accent, ...d })
 
 export const FRAME_THINGS: Thing[] = FRAMES.map((f) => ({
@@ -198,7 +210,7 @@ export const SFX_THINGS: Thing[] = SFX.map((s) => ({
   make: () => newClip('sfx', { dur: Math.max(0.3, Math.round(sfxLength(s.id) * 30) / 30), sfx: s.id, vol: 0.8 }),
 }))
 
-export const TRANS: { id: TransId; name: string; hint?: string; group: string }[] = [...MIXES.map((t) => ({ ...t, group: 'দুই দৃশ্য মিলিয়ে' })), ...TRANSITIONS.filter((t) => t.id !== 'none').map((t) => ({ ...t, group: 'কাটা ঢেকে দেওয়া' }))]
+export const TRANS: { id: TransId; name: string; hint?: string; group: string; isNew?: boolean }[] = [...MIXES.map((t) => ({ ...t, group: 'দুই দৃশ্য মিলিয়ে' })), ...TRANSITIONS.filter((t) => t.id !== 'none').map((t) => ({ ...t, group: 'কাটা ঢেকে দেওয়া' }))]
 
 // ---- ready-made news looks ----
 
@@ -215,6 +227,7 @@ export interface Template {
   progress?: NonNullable<Clip['progress']>['color']
   /** A name plate or a small strip early in the video. */
   extra?: (p: Project) => Clip
+  isNew?: boolean
 }
 const lower = (style: LowerId, text = 'নাম লিখুন', sub = 'পদবি বা পরিচয়') => () => newClip('lower', { start: 2, dur: 5, lower: { style, text, sub, pos: 'bl', scale: 1 } })
 // put in by itself, so it carries no made-up number or claim that could slip into a published video
@@ -223,6 +236,8 @@ const strip = (key: string) => (p: Project) => {
   const g = c.graphic!
   return { ...c, start: 1.5, graphic: { ...g, value: 0, value2: 0, ...(g.kind === 'fact' ? { text: 'তথ্যটি এখানে লিখুন' } : {}) } }
 }
+/** Text designs do not look at the project. */
+const NO_PROJECT = {} as Project
 export const TEMPLATES: Template[] = [
   { id: 'daily', name: 'প্রতিদিনের খবর', hint: 'মিহা নীল ফ্রেম, স্ক্রল, নাম-পরিচয়', group: 'খবর', frame: 'nil', music: 'signature', extra: lower('lt-nil') },
   { id: 'breaking', name: 'ব্রেকিং নিউজ', hint: 'লাল ফ্রেম ও জরুরি সুর', group: 'খবর', frame: 'breaking', music: 'urgent', f: { titleFont: 'display' }, extra: strip('ready-update') },
@@ -250,6 +265,17 @@ export const TEMPLATES: Template[] = [
   { id: 'village', name: 'গ্রাম ও কৃষি', hint: 'ধানক্ষেত, বাউল সুর', group: 'বিষয়', frame: 'agri', music: 'baul', extra: lower('lt-tri') },
   { id: 'history', name: 'ইতিহাস ও জাতীয় দিবস', hint: 'সবুজ-লাল, আর্কাইভের আবহ', group: 'বিষয়', frame: 'national', music: 'archive', f: { motion: 'calm' } },
   { id: 'mourn', name: 'শোক', hint: 'সংযত ফ্রেম, ধীর সুর', group: 'বিষয়', frame: 'minimal', music: 'condolence', f: { motion: 'calm', footer: 'brand' }, logo: { anim: 'static' }, extra: lower('lt-mourn', 'নাম', 'জন্ম ও মৃত্যুর সাল') },
+  // r68
+  { id: 'shorts', name: 'ভাইরাল শর্টস', hint: 'পুরো পর্দার ভিডিও, মোটা শিরোনাম, টানটান বিট', group: 'সোশ্যাল', frame: 'glass', music: 'shorts', f: { titlePos: 'top', footer: 'none', inset: false, titleFont: 'display', titleScale: 1.2, date: false }, progress: 'tri', mark: true, isNew: true },
+  { id: 'factcheck', name: 'সত্য না গুজব', hint: 'দাবি যাচাইয়ের ভিডিও, তথ্য কার্ডসহ', group: 'সোশ্যাল', frame: 'tech', music: 'crimefile', f: { titleFont: 'display' }, progress: 'blue', extra: strip('ready-fact'), isNew: true },
+  { id: 'phoneclip', name: 'দর্শকের পাঠানো ভিডিও', hint: 'মোবাইলে তোলা ফুটেজ, সূত্রের লেখাসহ', group: 'সোশ্যাল', frame: 'signal', music: 'pulse', f: { titlePos: 'bottom', footer: 'brand' }, mark: true, extra: () => ({ ...TEXTS.find((t) => t.key === 'text-credit')!.make(10, NO_PROJECT), start: 1, dur: 8 }), isNew: true },
+  { id: 'morning', name: 'সকালের খবর', hint: 'উজ্জ্বল ফ্রেম, ভোরের সুর', group: 'খবর', frame: 'ujjol', music: 'dawn', extra: lower('lt-tri'), isNew: true },
+  { id: 'night', name: 'রাতের সারসংক্ষেপ', hint: 'সিনেমার আবহ, দিনের বড় খবর একসাথে', group: 'খবর', frame: 'cinema', music: 'bulletin', f: { motion: 'calm' }, progress: 'white', isNew: true },
+  { id: 'market', name: 'বাজারদর', hint: 'দামের তুলনা, হাটের সুর', group: 'বিষয়', frame: 'economy', music: 'marketday', extra: strip('ready-price'), isNew: true },
+  { id: 'faith', name: 'ধর্ম ও উৎসব', hint: 'ঈদ, পূজা, ওয়াজ, মেলা', group: 'বিষয়', frame: 'religion', music: 'dawn', f: { motion: 'calm' }, isNew: true },
+  { id: 'warn', name: 'দুর্যোগ সতর্কতা', hint: 'ঝড়, বন্যা, নদীর পানি: সতর্ক ফ্রেম', group: 'বিষয়', frame: 'alert', music: 'urgent', f: { titleFont: 'display' }, extra: strip('ready-notice'), isNew: true },
+  { id: 'tribute', name: 'শ্রদ্ধা ও স্মরণ', hint: 'জাতীয় দিবস, স্মরণসভা, ধীর পিয়ানো', group: 'বিশেষ', frame: 'national', music: 'tribute', f: { motion: 'calm', footer: 'brand' }, extra: lower('lt-minimal'), isNew: true },
+  { id: 'trend', name: 'ট্রেন্ডিং বিনোদন', hint: 'রঙিন ফ্রেম, নাচের তাল', group: 'সোশ্যাল', frame: 'music', music: 'trendy', f: { titleFont: 'display' }, progress: 'yellow', extra: lower('lt-reel'), isNew: true },
 ]
 /** The clips of a template; what the project already has (a logo, music, the title) is respected. */
 export function templateClips(t: Template, p: Project): Clip[] {
@@ -268,6 +294,14 @@ export function templateClips(t: Template, p: Project): Clip[] {
     const said = p.clips.find((c) => c.tpl && c.lower)?.lower
     if (extra.lower && said && !/^(নাম|অতিথির|জায়গার|চিকিৎসকের|শহরের)/.test(said.text)) extra.lower = { ...extra.lower, text: said.text, sub: said.sub }
     if (extra.graphic && tall && extra.w < 0.8) extra.x = (1 - extra.w) / 2
+    if (extra.graphic) {
+      // clear of the frame's bands, which lie over it
+      const { w, h } = canvasOf(p.canvas)
+      const high = (extra.w * w * graphicAspect(extra.graphic.kind)) / h
+      const v = videoArea(p, out[0])
+      const [top, foot] = [v.y / h + 0.02, (v.y + v.h) / h - 0.02]
+      extra.y = Math.max(top, Math.min(extra.y, foot - high))
+    }
     out.push({ ...extra, dur: Math.min(extra.dur, Math.max(2, long - extra.start)) })
   }
   if (!own.some((c) => c.type === 'music')) out.push(newClip('music', { dur: long, music: t.music, vol: 0.3, fadeIn: 0.8, fadeOut: 2 }))
@@ -284,35 +318,35 @@ export function clipLabel(p: Project, c: Clip): string {
     case 'audio':
       return p.media.find((m) => m.id === c.media)?.name ?? ''
     case 'text':
-      return first(c.text?.text) || 'লেখা'
+      return first(c.text?.text) || tr('লেখা')
     case 'graphic':
-      return `${nameIn(GRAPHIC_THINGS, `graphic-${c.graphic?.kind}`)}: ${first(c.graphic?.text)}`
+      return `${tr(nameIn(GRAPHIC_THINGS, `graphic-${c.graphic?.kind}`) ?? '')}: ${first(c.graphic?.text)}`
     case 'info':
-      return first(c.info?.title) || 'ইনফোগ্রাফিক'
+      return first(c.info?.title) || tr('ইনফোগ্রাফিক')
     case 'lower':
-      return first(c.lower?.text) || 'নাম-পরিচয়'
+      return first(c.lower?.text) || tr('নাম-পরিচয়')
     case 'frame':
-      return `ফ্রেম: ${nameIn(FRAME_THINGS, `frame-${c.frame?.id}`) ?? ''}`
+      return `${tr('ফ্রেম')}: ${tr(nameIn(FRAME_THINGS, `frame-${c.frame?.id}`) ?? '')}`
     case 'scene':
-      return nameIn(SCENE_THINGS, `scene-${c.scene?.id}`) ?? 'দৃশ্য'
+      return tr(nameIn(SCENE_THINGS, `scene-${c.scene?.id}`) ?? 'দৃশ্য')
     case 'brand':
-      return c.brand?.kind === 'watermark' ? 'জলছাপ' : 'লোগো'
+      return c.brand?.kind === 'watermark' ? tr('ওয়াটারমার্ক') : tr('লোগো')
     case 'ad':
-      return `বিজ্ঞাপন: ${first(c.ad?.text) || p.media.find((m) => m.id === c.media)?.name || ''}`
+      return `${tr('বিজ্ঞাপন')}: ${first(c.ad?.text) || p.media.find((m) => m.id === c.media)?.name || ''}`
     case 'progress':
-      return 'সময়ের দাগ'
+      return tr('সময়ের দাগ')
     case 'subs':
-      return `সাবটাইটেল (${bnDigits(String(c.subs?.items.length ?? 0))} লাইন)`
+      return tr('সাবটাইটেল ({0} লাইন)', digits(String(c.subs?.items.length ?? 0)))
     case 'bleep':
-      return 'বিপ'
+      return tr('বিপ')
     case 'blur':
-      return 'ঝাপসা ঢাকা'
+      return tr('ঝাপসা ঢাকা')
     case 'shape':
-      return nameIn(SHAPE_THINGS, `shape-${c.shape?.kind}`) ?? 'শেপ'
+      return tr(nameIn(SHAPE_THINGS, `shape-${c.shape?.kind}`) ?? 'শেপ')
     case 'music':
-      return nameIn(MUSIC_THINGS, `music-${c.music}`) ?? 'মিউজিক'
+      return tr(nameIn(MUSIC_THINGS, `music-${c.music}`) ?? 'মিউজিক')
     case 'sfx':
-      return nameIn(SFX_THINGS, `sfx-${c.sfx}`) ?? 'শব্দ'
+      return tr(nameIn(SFX_THINGS, `sfx-${c.sfx}`) ?? 'শব্দ')
   }
 }
 export const TYPE_NAME: Record<Clip['type'], string> = { video: 'ভিডিও', image: 'ছবি', text: 'লেখা', shape: 'শেপ', graphic: 'গ্রাফিক্স', info: 'ইনফোগ্রাফিক', lower: 'নাম-পরিচয়', frame: 'নিউজ ফ্রেম', scene: 'দৃশ্য', brand: 'লোগো', ad: 'কোণার বিজ্ঞাপন', progress: 'সময়ের দাগ', subs: 'সাবটাইটেল', bleep: 'গালি ঢাকা', blur: 'ঝাপসা ঢাকা', audio: 'শব্দ', music: 'মিউজিক', sfx: 'শব্দ ইফেক্ট' }

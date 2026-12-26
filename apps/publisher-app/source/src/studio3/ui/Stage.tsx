@@ -6,10 +6,11 @@ import { useStudio, type Studio } from '../store'
 import { clock, IBtn } from './bits'
 import { placeThing, placeTrans } from './Library'
 import { CARRY, carry } from './things'
+import { tr } from '../i18n'
 
 type Grip = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w' | 'n' | 's' | 'rot'
 
-export function Stage({ s, onEditText }: { s: Studio; onEditText: () => void }) {
+export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => void; safe?: boolean }) {
   const project = useStudio(s, (x) => x.project)
   const sel = useStudio(s, (x) => x.sel)
   const wrap = useRef<HTMLDivElement>(null)
@@ -198,7 +199,7 @@ export function Stage({ s, onEditText }: { s: Studio; onEditText: () => void }) 
 
   return (
     <div
-      className={`stage ${drop ? 'drop' : ''}`}
+      className={`stage ${drop ? 'drop' : ''}`} data-drop={tr('ছবির ওপর বসাতে ছাড়ুন')}
       ref={wrap}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files') && !e.dataTransfer.types.includes(CARRY)) return
@@ -211,7 +212,20 @@ export function Stage({ s, onEditText }: { s: Studio; onEditText: () => void }) 
       onPointerDown={(e) => e.target === e.currentTarget && s.select([])}
     >
       <div className="screen" style={{ width: size.w, height: size.h }}>
-        <canvas ref={canvas} style={{ width: size.w, height: size.h }} aria-label="ভিডিওর প্রিভিউ" data-testid="stage" />
+        {safe && (
+          <div className={`safe ${H > W * 1.5 ? 'tall' : ''}`} aria-hidden="true" data-testid="safe-lines">
+            {H > W * 1.5 ? (
+              <>
+                <i style={{ inset: '0 0 auto', height: '12%' }}>{tr('অ্যাপের মেনু')}</i>
+                <i style={{ inset: 'auto 0 0', height: '20%' }}>{tr('নাম ও ক্যাপশন')}</i>
+                <i style={{ inset: 'auto 0 20% auto', width: '14%', height: '34%' }}>{tr('লাইক, শেয়ার')}</i>
+              </>
+            ) : (
+              <u style={{ inset: '5%' }} />
+            )}
+          </div>
+        )}
+        <canvas ref={canvas} style={{ width: size.w, height: size.h }} aria-label={tr('ভিডিওর প্রিভিউ')} data-testid="stage" />
         <div
           className="hits"
           onPointerDown={down}
@@ -235,7 +249,7 @@ export function Stage({ s, onEditText }: { s: Studio; onEditText: () => void }) 
                     {grips.map((g) => (
                       <i key={g} className={`gr ${g}`} onPointerDown={(e) => drag(e, c, g)} />
                     ))}
-                    {c.type !== 'blur' && c.type !== 'graphic' && c.type !== 'info' && <i className="gr rot" title="ঘোরান" onPointerDown={(e) => drag(e, c, 'rot')} />}
+                    {c.type !== 'blur' && c.type !== 'graphic' && c.type !== 'info' && <i className="gr rot" title={tr('ঘোরান')} onPointerDown={(e) => drag(e, c, 'rot')} />}
                   </>
                 )}
               </div>
@@ -272,19 +286,19 @@ export function Transport({ s, children }: { s: Studio; children?: React.ReactNo
         <span>/ {clock(total, true)}</span>
       </div>
       <div className="tp-mid">
-        <IBtn n="left" label="এক ফ্রেম পেছনে (←)" onClick={() => s.player.seek(s.player.time - 1 / 30)} />
-        <button type="button" className={`play ${wait ? 'wait' : ''}`} aria-label={playing ? 'থামান (Space)' : 'চালান (Space)'} title={playing ? 'থামান (Space)' : 'চালান (Space)'} disabled={!total} onClick={() => s.player.toggle()} data-testid="play">
+        <IBtn n="left" label={tr('এক ফ্রেম পেছনে (←)')} onClick={() => s.player.seek(s.player.time - 1 / 30)} />
+        <button type="button" className={`play ${wait ? 'wait' : ''}`} aria-label={playing ? tr('থামান (Space)') : tr('চালান (Space)')} title={playing ? tr('থামান (Space)') : tr('চালান (Space)')} disabled={!total} onClick={() => s.player.toggle()} data-testid="play">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d={playing ? 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z' : 'M8 5v14l11-7z'} />
           </svg>
         </button>
-        <IBtn n="right" label="এক ফ্রেম সামনে (→)" onClick={() => s.player.seek(s.player.time + 1 / 30)} />
+        <IBtn n="right" label={tr('এক ফ্রেম সামনে (→)')} onClick={() => s.player.seek(s.player.time + 1 / 30)} />
       </div>
       <div className="tp-end">
         <span className="vol">
           <IBtn
             n={vol ? 'sound' : 'mute'}
-            label="প্রিভিউর শব্দ (রেন্ডারে প্রভাব নেই)"
+            label={tr('প্রিভিউর শব্দ (রেন্ডারে প্রভাব নেই)')}
             onClick={() => {
               const v = vol ? 0 : 1
               setVol(v)

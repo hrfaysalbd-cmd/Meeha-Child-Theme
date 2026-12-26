@@ -1,17 +1,21 @@
 /** r66 — the studio's screen: top bar, library, picture, settings, timeline. On a phone the library and settings are sheets. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { addBleep } from '../actions'
+import { addBleep, trimHere } from '../actions'
 import { clipEnd, missingUsed, projectEnd } from '../model'
 import { useStudio, type Studio } from '../store'
-import { bn, IBtn, Ic, Modal } from './bits'
+import { bn, IBtn, Ic, LangBtn, Modal } from './bits'
 import { Export } from './Export'
+import { Gallery } from './Gallery'
 import { Inspector } from './Inspector'
 import { LIB_TABS, Library, type LibTab } from './Library'
 import { MissingDialog } from './Missing'
+import { Palette } from './Palette'
+import { SavePreset } from './Presets'
 import { Stage, Transport } from './Stage'
 import { ThumbSettings, ThumbStage, useThumb } from './ThumbTab'
 import { Timeline } from './Timeline'
 import type { ToolId } from './Tools'
+import { tr } from '../i18n'
 
 const useNarrow = () => {
   const q = '(max-width: 900px)'
@@ -37,8 +41,9 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   const narrow = useNarrow()
   const [tab, setTab] = useState<LibTab>('media')
   const [sheet, setSheet] = useState<'lib' | 'insp' | null>(null)
-  const [dialog, setDialog] = useState<'export' | 'lost' | 'help' | null>(null)
+  const [dialog, setDialog] = useState<'export' | 'lost' | 'help' | 'preset' | 'gallery' | 'find' | null>(null)
   const [focusText, setFocusText] = useState(0)
+  const [safe, setSafe] = useState(() => localStorage.getItem('meeha-studio3:safe') === '1')
   const [tool, setTool] = useState<{ id: ToolId; n: number } | null>(null)
   const thumbing = tab === 'thumb'
   const thumb = useThumb(s, thumbing)
@@ -46,7 +51,7 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   const lost = missingUsed(project, missing)
 
   useEffect(() => {
-    document.title = `${project.name} · ভিডিও স্টুডিও`
+    document.title = tr('{0} · ভিডিও স্টুডিও', project.name)
   }, [project.name])
   // lost files are the first thing to deal with when a project opens
   const [asked, setAsked] = useState(false)
@@ -92,7 +97,10 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
         })
       } else if (mod && code === 'KeyZ') go(() => (e.shiftKey ? s.redo() : s.undo()))
       else if (mod && code === 'KeyY') go(() => s.redo())
-      else if (mod && code === 'KeyS') go(() => void s.saveNow().then(() => s.notify({ text: 'সেভ হয়েছে।' })))
+      else if (mod && code === 'KeyK') go(() => setDialog('find'))
+      else if (mod && e.altKey && code === 'KeyC') go(() => sel.length === 1 && s.copyStyle(sel[0]))
+      else if (mod && e.altKey && code === 'KeyV') go(() => s.pasteStyle())
+      else if (mod && code === 'KeyS') go(() => void s.saveNow().then(() => s.notify({ text: tr('সেভ হয়েছে।') })))
       else if (mod && code === 'KeyD') go(() => s.duplicate())
       else if (mod && code === 'KeyC') s.copy()
       else if (mod && code === 'KeyX') go(() => s.copy() && s.remove())
@@ -101,6 +109,8 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
       else if (mod) return
       else if (e.shiftKey && code === 'KeyZ') go(() => document.querySelector<HTMLElement>('[data-fit]')?.click())
       else if (code === 'KeyS') go(() => s.split())
+      else if (code === 'KeyQ') go(() => trimHere(s, 'start'))
+      else if (code === 'KeyW') go(() => trimHere(s, 'end'))
       else if (code === 'KeyB')
         go(() => {
           if (e.repeat) return
@@ -169,46 +179,48 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
     if (t) setTool((x) => ({ id: t, n: (x?.n ?? 0) + 1 }))
     if (narrow) setSheet('lib')
   }
-  const lib = <Library s={s} tab={tab} tool={tool} thumb={thumb} onAdded={added} />
-  const insp = thumbing ? <ThumbSettings d={thumb} /> : <Inspector s={s} focusText={focusText} />
+  const lib = <Library s={s} tab={tab} tool={tool} thumb={thumb} onAdded={added} onPreset={() => setDialog('preset')} onGallery={() => setDialog('gallery')} />
+  const insp = thumbing ? <ThumbSettings d={thumb} /> : <Inspector s={s} focusText={focusText} onPreset={() => setDialog('preset')} />
   const rail = (
-    <nav className="rail" aria-label="লাইব্রেরি">
+    <nav className="rail" aria-label={tr('লাইব্রেরি')}>
       {LIB_TABS.map((t) => (
         <button key={t.id} type="button" className={tab === t.id && (!narrow || sheet === 'lib') ? 'on' : ''} aria-pressed={tab === t.id} onClick={() => openTab(t.id)} data-testid={`tab-${t.id}`}>
           <Ic n={t.icon} s={20} />
-          <span>{t.name}</span>
+          <span>{tr(t.name)}</span>
         </button>
       ))}
     </nav>
   )
-  const saveText = save === 'error' ? 'সেভ হয়নি' : save === 'saved' ? 'সেভ আছে' : 'সেভ হচ্ছে'
+  const saveText = save === 'error' ? tr('সেভ হয়নি') : save === 'saved' ? tr('সেভ আছে') : tr('সেভ হচ্ছে')
 
   return (
     <div className={`ed ${narrow ? 'narrow' : ''}`} style={{ '--tl': `${tlH}px` } as React.CSSProperties}>
       <header className="top">
-        <IBtn n="left" label="সব প্রজেক্ট" onClick={onHome} data-testid="home" />
-        <input className="pname" aria-label="প্রজেক্টের নাম" value={project.name} maxLength={120} onChange={(e) => s.edit((p) => ({ ...p, name: e.target.value }), 'name')} />
-        <span className={`sv ${save}`} title={s.mode === 'folder' ? `ফোল্ডার: ${s.folder}${backed ? '\nসার্ভারে শুধু এডিটের ব্যাকআপ আছে, ভিডিও নয়' : ''}` : 'এই ব্রাউজারের ভেতরে সেভ আছে'}>
+        <IBtn n="left" label={tr('সব প্রজেক্ট')} onClick={onHome} data-testid="home" />
+        <input className="pname" aria-label={tr('প্রজেক্টের নাম')} value={project.name} maxLength={120} onChange={(e) => s.edit((p) => ({ ...p, name: e.target.value }), 'name')} />
+        <span className={`sv ${save}`} title={s.mode === 'folder' ? tr('ফোল্ডার: {0}{1}', s.folder, backed ? tr('\nসার্ভারে শুধু এডিটের ব্যাকআপ আছে, ভিডিও নয়') : '') : tr('এই ব্রাউজারের ভেতরে সেভ আছে')}>
           <Ic n={save === 'error' ? 'warn' : backed ? 'cloud' : 'check'} s={15} /> <em>{saveText}</em>
         </span>
         <span className="grow" />
         {lost.length > 0 && (
           <button type="button" className="btn warn" onClick={() => setDialog('lost')} data-testid="lost-badge">
-            <Ic n="warn" s={16} /> {bn(lost.length)}টি <em>ফাইল নেই</em>
+            <Ic n="warn" s={16} /> {tr('{0}টি', bn(lost.length))} <em>{tr('ফাইল নেই')}</em>
           </button>
         )}
+        <IBtn n="search" label={tr('সব খুঁজুন (Ctrl+K)')} onClick={() => setDialog('find')} data-testid="find" />
         <span className="wide-only">
-          <IBtn n="help" label="শর্টকাট ও সাহায্য" onClick={() => setDialog('help')} />
-          <IBtn n={light ? 'moon' : 'sun'} label={light ? 'গাঢ় পর্দা' : 'হালকা পর্দা'} onClick={onLight} />
+          <IBtn n="help" label={tr('শর্টকাট ও সাহায্য')} onClick={() => setDialog('help')} />
+          <IBtn n={light ? 'moon' : 'sun'} label={light ? tr('গাঢ় পর্দা') : tr('হালকা পর্দা')} onClick={onLight} />
         </span>
+        <LangBtn />
         <button type="button" className="btn pri" onClick={() => setDialog('export')} data-testid="export">
-          <Ic n="download" s={16} /> {rendering ? 'তৈরি হচ্ছে' : 'ভিডিও তৈরি'}
+          <Ic n="download" s={16} /> {rendering ? tr('তৈরি হচ্ছে') : tr('ভিডিও তৈরি')}
         </button>
       </header>
 
       {!narrow && rail}
       {!narrow && (
-        <aside className="side" aria-label="লাইব্রেরি">
+        <aside className="side" aria-label={tr('লাইব্রেরি')}>
           {lib}
         </aside>
       )}
@@ -224,33 +236,42 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
           />
         ) : (
         <>
-        <Stage s={s} onEditText={editText} />
+        <Stage s={s} onEditText={editText} safe={safe} />
         <Transport s={s}>
           {narrow && sel.length > 0 && (
             <button type="button" className="btn sm" onClick={() => setSheet(sheet === 'insp' ? null : 'insp')} data-testid="open-insp">
-              <Ic n="sliders" s={15} /> সেটিংস
-            </button>
+              <Ic n="sliders" s={15} />{' '}{tr('সেটিংস')}</button>
           )}
-          {!narrow && <IBtn n="full" label="পুরো পর্দায় দেখুন" onClick={() => void document.querySelector('.st3 .mid')?.requestFullscreen?.()} />}
+          <IBtn
+            n="safe"
+            on={safe}
+            label={tr('নিরাপদ জায়গা: অ্যাপের বোতামে কোথায় ঢাকা পড়ে')}
+            data-testid="safe"
+            onClick={() => {
+              localStorage.setItem('meeha-studio3:safe', safe ? '0' : '1')
+              setSafe(!safe)
+            }}
+          />
+          {!narrow && <IBtn n="full" label={tr('পুরো পর্দায় দেখুন')} onClick={() => void document.querySelector('.st3 .mid')?.requestFullscreen?.()} />}
         </Transport>
         </>
         )}
       </main>
       {!narrow && (
-        <aside className="right" aria-label="সেটিংস">
+        <aside className="right" aria-label={tr('সেটিংস')}>
           {insp}
         </aside>
       )}
       <div className="bottom">
-        <div className="grip" onPointerDown={size} role="separator" aria-orientation="horizontal" aria-label="টাইমলাইনের উচ্চতা" />
+        <div className="grip" onPointerDown={size} role="separator" aria-orientation="horizontal" aria-label={tr('টাইমলাইনের উচ্চতা')} />
         <Timeline s={s} small={narrow} onOpen={openTool} />
       </div>
       {narrow && rail}
       {narrow && sheet && (
-        <div className="sheet" role="dialog" aria-label={sheet === 'lib' ? 'লাইব্রেরি' : 'সেটিংস'}>
+        <div className="sheet" role="dialog" aria-label={sheet === 'lib' ? tr('লাইব্রেরি') : tr('সেটিংস')}>
           <div className="sheet-top">
-            <b>{sheet === 'lib' ? LIB_TABS.find((t) => t.id === tab)!.name : 'সেটিংস'}</b>
-            <IBtn n="x" label="বন্ধ করুন" onClick={() => setSheet(null)} />
+            <b>{sheet === 'lib' ? tr(LIB_TABS.find((t) => t.id === tab)!.name) : tr('সেটিংস')}</b>
+            <IBtn n="x" label={tr('বন্ধ করুন')} onClick={() => setSheet(null)} />
           </div>
           <div className="sheet-in">{sheet === 'lib' ? lib : insp}</div>
         </div>
@@ -278,13 +299,25 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
                 {notice.action.label}
               </button>
             )}
-            <IBtn n="x" s={15} label="সরান" onClick={() => s.notify(null)} />
+            <IBtn n="x" s={15} label={tr('সরান')} onClick={() => s.notify(null)} />
           </div>
         )}
       </div>
 
       {dialog === 'export' && <Export s={s} onClose={() => setDialog(null)} />}
       {dialog === 'lost' && lost.length > 0 && <MissingDialog s={s} lost={lost} onClose={() => setDialog(null)} />}
+      {dialog === 'preset' && <SavePreset s={s} onClose={() => setDialog(null)} />}
+      {dialog === 'gallery' && <Gallery s={s} onClose={() => setDialog(null)} onAdded={added} />}
+      {dialog === 'find' && (
+        <Palette
+          s={s}
+          onClose={() => setDialog(null)}
+          onTool={openTool}
+          onPreset={() => setDialog('preset')}
+          onGallery={() => setDialog('gallery')}
+          onExport={() => setDialog('export')}
+        />
+      )}
       {dialog === 'help' && <Help onClose={() => setDialog(null)} />}
     </div>
   )
@@ -292,13 +325,17 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
 
 const KEYS: [string, string][] = [
   ['Space', 'চালান বা থামান'],
+  ['Ctrl + K', 'নাম লিখে যেকোনো টুল, টেমপ্লেট বা শব্দ খুঁজুন'],
   ['S', 'লাল দাগে কাটুন'],
+  ['Q / W', 'লাল দাগের আগেরটুকু / পরেরটুকু বাদ'],
   ['B', 'লাল দাগে বিপ। চলার সময় চেপে ধরলে ততক্ষণ বিপ'],
   ['Delete', 'মুছুন'],
   ['Shift + Delete', 'মুছে ফাঁকা জায়গা বন্ধ করুন'],
   ['Ctrl + Z / Ctrl + Y', 'আগের অবস্থা / আবার করুন'],
   ['Ctrl + C / Ctrl + V', 'কপি / পেস্ট'],
   ['Ctrl + D', 'আরেকটি কপি'],
+  ['Ctrl + Alt + C / V', 'ক্লিপের সাজ কপি / অন্য ক্লিপে বসান'],
+  ['ডান ক্লিক', 'ক্লিপের সব কাজ এক মেনুতে'],
   ['← →', 'এক ফ্রেম (Shift চাপলে এক সেকেন্ড)'],
   ['↑ ↓', 'আগের বা পরের কাটায় যান'],
   ['Alt + তীর', 'ছবিতে জিনিসটি একটু সরান'],
@@ -307,18 +344,18 @@ const KEYS: [string, string][] = [
 ]
 function Help({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="শর্টকাট ও সাহায্য" onClose={onClose}>
+    <Modal title={tr('শর্টকাট ও সাহায্য')} onClose={onClose}>
       <dl className="keys">
         {KEYS.map(([k, v]) => (
           <div key={k}>
             <dt>
-              <kbd>{k}</kbd>
+              <kbd>{tr(k)}</kbd>
             </dt>
-            <dd>{v}</dd>
+            <dd>{tr(v)}</dd>
           </div>
         ))}
       </dl>
-      <p className="hint">ওপরের লেয়ার নিচেরটিকে ঢেকে রাখে। “মূল ভিডিও” সারির ক্লিপ সব সময় জোড়া লেগে থাকে, টেনে আগে-পরে করা যায়। ক্লিপ টানার সময় Alt চেপে রাখলে কিনারায় লেগে যাবে না।</p>
+      <p className="hint">{tr('ওপরের লেয়ার নিচেরটিকে ঢেকে রাখে। “মূল ভিডিও” সারির ক্লিপ সব সময় জোড়া লেগে থাকে, টেনে আগে-পরে করা যায়। ক্লিপ টানার সময় Alt চেপে রাখলে কিনারায় লেগে যাবে না।')}</p>
     </Modal>
   )
 }

@@ -11,6 +11,7 @@ import { boxOf, drawFrame, frameAt, motionAt, pictureRect, srcTime, tailOf, type
 import { Mixer, newState } from './mixer'
 import { canvasOf, clipEnd, filesOf, FPS, mediaOf, projectEnd, type Clip, type Project } from './model'
 import { fileAt, freeName, removeFile } from './storage'
+import { tr } from './i18n'
 
 export { exportCapability, RenderCancelled }
 
@@ -68,11 +69,11 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
   onProgress({ stage: 'prepare', ratio: 0, eta: null })
   const cap = exportCapability()
   if (!cap.ok) throw new Error(cap.reason)
-  if (total <= 0) throw new Error('টাইমলাইনে কিছু নেই।')
+  if (total <= 0) throw new Error(tr('টাইমলাইনে কিছু নেই।'))
 
   const bitrate = videoBitrate(W, H, o.size)
   const mp4 = await canEncodeVideo('avc', { width: W, height: H, bitrate })
-  if (!mp4 && !(await canEncodeVideo('vp9', { width: W, height: H, bitrate }))) throw new Error('এই ব্রাউজার ভিডিও তৈরি করতে পারছে না — Chrome বা Edge-এর নতুন সংস্করণে চেষ্টা করুন।')
+  if (!mp4 && !(await canEncodeVideo('vp9', { width: W, height: H, bitrate }))) throw new Error(tr('এই ব্রাউজার ভিডিও তৈরি করতে পারছে না — Chrome বা Edge-এর নতুন সংস্করণে চেষ্টা করুন।'))
   let acodec: 'aac' | 'opus' = mp4 ? 'aac' : 'opus'
   if (mp4 && !(await canEncodeAudio('aac', { numberOfChannels: 2, sampleRate: 48000, bitrate: 192_000 }))) {
     try {
@@ -84,7 +85,7 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
   }
 
   // every picture is decoded before the first frame: none may be missing from the finished video
-  for (const m of p.media) if (m.kind === 'image' && p.clips.some((c) => filesOf(c).includes(m.id))) if (!(await bank.loadImage(m.id))) throw new Error(`ছবিটি পড়া যাচ্ছে না: ${m.name}`)
+  for (const m of p.media) if (m.kind === 'image' && p.clips.some((c) => filesOf(c).includes(m.id))) if (!(await bank.loadImage(m.id))) throw new Error(tr('ছবিটি পড়া যাচ্ছে না: {0}', m.name))
   for (const c of p.clips) if (c.type === 'ad' && c.media) await bank.loadLoop(c.media)
   check()
 
@@ -158,7 +159,7 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
         }
         if (!r) {
           const v = await open(c.media!)
-          if (!v) throw new Error(`ভিডিওটি পড়া যাচ্ছে না: ${mediaOf(p, c)?.name ?? ''}`)
+          if (!v) throw new Error(tr('ভিডিওটি পড়া যাচ্ছে না: {0}', mediaOf(p, c)?.name ?? ''))
           const times: number[] = []
           for (let f = i; f < frames && f / FPS < seen.get(c.id)! - 1e-6; f++) times.push(Math.max(v.first, Math.min(srcTime(c, f / FPS), v.end - 0.001)))
           r = { it: sinkFor(v, widest(p, c, v, k), 3).canvasesAtTimestamps(times), pic: null }
@@ -186,7 +187,7 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
     const file = await (await fileAt(bank.dir, path)).getFile()
     return { path, file, ext, seconds: total, took: (performance.now() - began) / 1000 }
   } catch (e) {
-    if (e instanceof DOMException && e.name === 'QuotaExceededError') throw new Error('কম্পিউটারে জায়গা নেই। কিছু ফাইল মুছে আবার চেষ্টা করুন।')
+    if (e instanceof DOMException && e.name === 'QuotaExceededError') throw new Error(tr('কম্পিউটারে জায়গা নেই। কিছু ফাইল মুছে আবার চেষ্টা করুন।'))
     throw e
   } finally {
     for (const r of live.values()) await r.it.return(undefined).catch(() => undefined)

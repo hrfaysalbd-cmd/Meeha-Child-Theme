@@ -43,6 +43,8 @@ export interface MediaItem {
   proxy?: string
   /** Where it came from, for files of a correspondent's video news. */
   origin?: { videoId: number; attachmentId: number; hd: boolean; clip: number }
+  /** r68: its number in the publisher's gallery, so it can be fetched again. */
+  lib?: number
 }
 
 export interface Track {
@@ -141,9 +143,9 @@ export const SHAPES: { id: ShapeKind; name: string; marker: boolean }[] = [
 export type InfoKind = 'bars' | 'columns' | 'line' | 'donut' | 'stats' | 'steps' | 'list' | 'table' | 'ring' | 'people' | 'versus' | 'rank'
 
 /** r67 — transitions that show both clips at once (the older ones cover the cut). */
-export type MixId = 'x-fade' | 'x-blur' | 'x-zoom' | 'x-left' | 'x-up' | 'x-wipe' | 'x-black' | 'x-white'
+export type MixId = 'x-fade' | 'x-blur' | 'x-zoom' | 'x-left' | 'x-up' | 'x-wipe' | 'x-black' | 'x-white' | 'x-right' | 'x-down' | 'x-circle' | 'x-blinds' | 'x-diagonal' | 'x-spin' | 'x-glitch'
 export type TransId = TransitionId | MixId
-export const MIXES: { id: MixId; name: string; hint: string }[] = [
+export const MIXES: { id: MixId; name: string; hint: string; isNew?: boolean }[] = [
   { id: 'x-fade', name: 'ক্রসফেড', hint: 'এক ছবি গলে আরেক ছবি হয়' },
   { id: 'x-blur', name: 'ঝাপসা মিলন', hint: 'ঝাপসা হয়ে পরের দৃশ্যে' },
   { id: 'x-zoom', name: 'জুম করে ঢোকা', hint: 'কাছে গিয়ে পরের দৃশ্যে' },
@@ -152,6 +154,14 @@ export const MIXES: { id: MixId; name: string; hint: string }[] = [
   { id: 'x-wipe', name: 'মুছে দেখানো', hint: 'আলোর দাগ টেনে পরের দৃশ্য' },
   { id: 'x-black', name: 'কালোয় মিলিয়ে', hint: 'সময় বা জায়গা বদলালে' },
   { id: 'x-white', name: 'সাদায় মিলিয়ে', hint: 'স্মৃতি বা পুরোনো দৃশ্যে' },
+  // r68
+  { id: 'x-diagonal', name: 'তিন রঙের কোণাকুনি', hint: 'লাল-হলুদ-সবুজ দাগ টেনে পরের দৃশ্য', isNew: true },
+  { id: 'x-circle', name: 'গোল হয়ে খোলা', hint: 'মাঝ থেকে বৃত্ত বড় হয়', isNew: true },
+  { id: 'x-blinds', name: 'জানালার খড়খড়ি', hint: 'ফালি ফালি হয়ে বদলায়', isNew: true },
+  { id: 'x-spin', name: 'ঘুরে যাওয়া', hint: 'ক্যামেরা ঘুরে পরের দৃশ্যে, রিলের জন্য', isNew: true },
+  { id: 'x-glitch', name: 'সিগন্যাল কাটা', hint: 'ছবি ছিঁড়ে যায়: অপরাধ, প্রযুক্তি, ফাঁস', isNew: true },
+  { id: 'x-right', name: 'ডানে ঠেলা', hint: 'আগের কথায় ফেরা, উল্টো দিকে ঠেলা', isNew: true },
+  { id: 'x-down', name: 'নিচে ঠেলা', hint: 'পরের দৃশ্য ওপর থেকে নামে', isNew: true },
 ]
 export const ALL_TRANS: { id: TransId; name: string; hint?: string }[] = [TRANSITIONS.find((t) => t.id === 'none')!, ...MIXES, ...TRANSITIONS.filter((t) => t.id !== 'none')]
 export const isMix = (id: TransId): id is MixId => id.startsWith('x-')
@@ -244,6 +254,8 @@ export interface Clip {
   unmusic: Level
   /** Placed by a news template: the next template takes its place. */
   tpl?: boolean
+  /** r68: placed by a preset at a distance from the video's end; it keeps that distance. */
+  tail?: boolean
 }
 
 export type Corner = 'tr' | 'tl' | 'br' | 'bl'
@@ -257,6 +269,18 @@ export interface ThumbPlan extends Omit<ThumbDesign, 'on' | 'at' | 'face'> {
   /** A picture of the project instead of a moment of the video. */
   image: string
   face: string
+}
+
+/** r68 — what a preset sets for clips that are still to come. */
+export interface Defaults {
+  vol: number
+  clean: Clip['clean']
+  denoise: Level
+  unmusic: Level
+  fit: Clip['fit']
+  trans: TransId
+  subStyle: SubStyle
+  subSize: number
 }
 
 export interface Project {
@@ -275,6 +299,7 @@ export interface Project {
   /** The video news this project was opened from. */
   source?: { videoId: number; title: string }
   thumb?: ThumbPlan
+  defaults?: Partial<Defaults>
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)
@@ -690,22 +715,58 @@ export function sliceMain(p: Project, from: number, to: number): Clip[] {
   return out
 }
 
+const isOutro = (c: Clip) => c.type === 'scene' && (c.scene!.id.startsWith('house-') || OUTROS.some((o) => o.id === c.scene!.id))
+/** The end card(s), or our own promo, standing at the very end of the main row. */
+export function endCards(p: Project): Clip[] {
+  const row = onTrack(p, mainTrack(p).id)
+  let i = row.length
+  while (i > 0 && isOutro(row[i - 1])) i--
+  return row.slice(i)
+}
+export const mainEnd = (p: Project) => Math.max(0, ...onTrack(p, mainTrack(p).id).map(clipEnd))
+/** Where the news itself ends: before an end card. */
+export const bodyEnd = (p: Project) => endCards(p)[0]?.start ?? mainEnd(p)
+/** How long the video is taken to be while the main row is still empty. */
+export const GUESS = 12
+
 /**
- * Things laid over the whole video keep covering it when it gets longer or shorter. `touched` are
- * the clips the user is working on right now: those are left as they were set.
+ * Things laid over the whole video keep covering it when it gets longer or shorter, up to the end
+ * or up to the end card, whichever they reached. `touched` are the clips the user is working on
+ * right now: those are left as they were set.
  */
 export function followEnd(old: Project, next: Project, touched: string[]): Project {
-  const end = (p: Project) => Math.max(0, ...onTrack(p, mainTrack(p).id).map(clipEnd))
-  const a = end(old)
-  const b = end(next)
-  if (Math.abs(a - b) < 1e-3 || b < MIN_CLIP) return next
+  const [a, b] = [mainEnd(old), mainEnd(next)]
+  const [ca, cb] = [bodyEnd(old), bodyEnd(next)]
+  if ((Math.abs(a - b) < 1e-3 && Math.abs(ca - cb) < 1e-3) || b < MIN_CLIP) return next
   const was = new Map(old.clips.map((c) => [c.id, c]))
   let changed = false
-  const clips = next.clips.map((c) => {
-    if (!SPREADS.includes(c.type) || c.type === 'subs' || touched.includes(c.id)) return c
+  // what keeps its distance from the end moves first, so that it does not stand in the way of the rest
+  const moved = next.clips.map((c) => {
     const o = was.get(c.id)
-    if (!o || c.start > b - MIN_CLIP || !(a ? Math.abs(clipEnd(o) - a) < 0.06 : c.start < 0.05)) return c
-    const stop = Math.min(b, ...next.clips.filter((x) => x.track === c.track && x.id !== c.id && x.start > c.start).map((x) => x.start))
+    if (!o || (touched.includes(c.id) && o !== c)) return c
+    if (c.tail && cb >= MIN_CLIP) {
+      const start = snapFrame(Math.max(0, o.start + cb - (ca || GUESS)))
+      if (Math.abs(start - c.start) < 1e-3) return c
+      changed = true
+      return { ...c, start }
+    }
+    return c
+  })
+  const clips = moved.map((c) => {
+    const o = was.get(c.id)
+    if (!o || c.tail || (touched.includes(c.id) && o !== c)) return c
+    if (!SPREADS.includes(c.type) || c.type === 'subs') return c
+    const end = clipEnd(o)
+    // music plays on under the end card; frames and logos stop before it
+    if (c.type === 'music' && (ca < MIN_CLIP ? c.start < 0.05 && cb >= MIN_CLIP : Math.abs(end - ca) < 0.06 || Math.abs(end - a) < 0.06)) {
+      const stop = Math.min(b, ...moved.filter((x) => x.track === c.track && x.id !== c.id && x.start > c.start).map((x) => x.start))
+      if (stop - c.start < MIN_CLIP || Math.abs(clipEnd(c) - stop) < 1e-3) return c
+      changed = true
+      return { ...c, dur: snapFrame(stop - c.start) }
+    }
+    const to = ca < MIN_CLIP ? (c.start < 0.05 ? (cb >= MIN_CLIP ? cb : null) : null) : Math.abs(end - ca) < 0.06 ? cb : Math.abs(end - a) < 0.06 ? b : null
+    if (to === null || c.start > to - MIN_CLIP) return c
+    const stop = Math.min(to, ...moved.filter((x) => x.track === c.track && x.id !== c.id && x.start > c.start).map((x) => x.start))
     if (Math.abs(clipEnd(c) - stop) < 1e-3) return c
     changed = true
     return { ...c, dur: snapFrame(stop - c.start) }
@@ -776,6 +837,19 @@ export function normalizeThumb(raw: any): ThumbPlan {
   return { ...design, at: raw?.at === null || raw?.at === undefined ? null : num(raw.at, 0, 0, 86400), image: str(raw?.image, 24), face: str(raw?.face, 24) }
 }
 
+export function normalizeDefaults(d: any): Partial<Defaults> {
+  const out: Partial<Defaults> = {}
+  if (d?.vol !== undefined) out.vol = num(d.vol, 1, 0, 2)
+  if (d?.clean) out.clean = oneOf(d.clean, ['off', 'clear', 'strong'] as const, 'off')
+  if (d?.denoise) out.denoise = oneOf(d.denoise, LEVELS.map((l) => l.id), 'off')
+  if (d?.unmusic) out.unmusic = oneOf(d.unmusic, LEVELS.map((l) => l.id), 'off')
+  if (d?.fit) out.fit = oneOf(d.fit, ['cover', 'contain', 'blur'] as const, 'blur')
+  if (d?.trans) out.trans = oneOf(d.trans, ALL_TRANS.map((t) => t.id), 'none')
+  if (d?.subStyle) out.subStyle = oneOf(d.subStyle, SUB_STYLES.map((x) => x.id), 'box')
+  if (d?.subSize !== undefined) out.subSize = num(d.subSize, 1, 0.6, 2)
+  return out
+}
+
 /** Makes any saved value a valid project (an old or hand-edited file never breaks the studio). */
 export function normalizeProject(raw: unknown): Project | null {
   const o = raw as any
@@ -799,6 +873,7 @@ export function normalizeProject(raw: unknown): Project | null {
       w: num(m.w, 0, 0, 20000),
       h: num(m.h, 0, 0, 20000),
       hasAudio: !!m.hasAudio,
+      ...(num(m.lib, 0, 0, 1e12) ? { lib: num(m.lib, 0, 0, 1e12) } : {}),
       ...(safePath(m.proxy) ? { proxy: safePath(m.proxy) } : {}),
       ...(m.origin && num(m.origin.videoId, 0, 0, 1e12) ? { origin: { videoId: num(m.origin.videoId, 0, 0, 1e12), attachmentId: num(m.origin.attachmentId, 0, 0, 1e12), hd: !!m.origin.hd, clip: num(m.origin.clip, 0, 0, 1e12) } } : {}),
     }))
@@ -857,6 +932,7 @@ export function normalizeProject(raw: unknown): Project | null {
       denoise: oneOf(c.denoise, LEVELS.map((l) => l.id), 'off'),
       unmusic: oneOf(c.unmusic, LEVELS.map((l) => l.id), 'off'),
       ...(c.tpl ? { tpl: true } : {}),
+      ...(c.tail ? { tail: true } : {}),
     }
     if (c.type === 'text') {
       const t = c.text ?? {}
@@ -978,6 +1054,7 @@ export function normalizeProject(raw: unknown): Project | null {
     tracks,
     clips,
     loudness: oneOf(o.loudness, ['off', '-14', '-16'] as const, '-14'),
+    ...(o.defaults && typeof o.defaults === 'object' ? { defaults: normalizeDefaults(o.defaults) } : {}),
     ...(o.thumb && typeof o.thumb === 'object' ? { thumb: normalizeThumb(o.thumb) } : {}),
     ...(o.source && num(o.source.videoId, 0, 0, 1e12) ? { source: { videoId: num(o.source.videoId, 0, 0, 1e12), title: str(o.source.title, 300) } } : {}),
   }

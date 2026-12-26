@@ -3,12 +3,27 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BLEEP_SOUNDS, type BleepSound } from '../../lib/videoEdit/config'
 import type { AutoCutSensitivity } from '../../lib/videoEdit/autocut'
 import { HOUSE_ADS } from '../../lib/videoEdit/houseads'
-import { adBreak, addBleep, cutTimes, followPeople, freeze, makeHook, replay, silences, type Span } from '../actions'
+import { adBreak, addBleep, cutTimes, followPeople, freeze, levelVoices, makeHook, replay, silences, slideshow, SPLITS, splitScreen, type Span, type SplitId } from '../actions'
 import { ALL_TRANS, cutRanges, projectEnd, type TransId } from '../model'
 import { useStudio, type Studio } from '../store'
+import { Gallery } from './Gallery'
 import { bn, clock, FilePick, IBtn, Ic, Pick, Range, Seg, TimeIn, Toggle, Txt } from './bits'
+import { tr } from '../i18n'
 
-export type ToolId = 'cut' | 'hook' | 'bleep' | 'quiet' | 'freeze' | 'replay' | 'ad' | 'follow'
+export type ToolId = 'cut' | 'hook' | 'bleep' | 'quiet' | 'slides' | 'split' | 'level' | 'freeze' | 'replay' | 'ad' | 'follow'
+export const TOOLS: { id: ToolId; name: string; hint: string; isNew?: boolean }[] = [
+  { id: 'cut', name: 'সময় লিখে কাটা', hint: 'ভুল অংশ বাদ, বা শুধু ভালো অংশ রাখা' },
+  { id: 'hook', name: 'হুক: সেরা মুহূর্ত সবার আগে', hint: 'শুরুর ৩ থেকে ১০ সেকেন্ডে দর্শক ধরে রাখুন' },
+  { id: 'bleep', name: 'গালি বা নাম ঢাকা', hint: 'শব্দের ওপর টিভির মতো বিপ' },
+  { id: 'quiet', name: 'নীরব অংশ কাটা', hint: 'কথার মাঝের ফাঁক নিজে খুঁজে বাদ দেয়' },
+  { id: 'slides', name: 'ছবির স্লাইডশো', hint: 'কয়েকটি ছবি বেছে দিন, নড়াচড়া ও ট্রানজিশনসহ বসবে', isNew: true },
+  { id: 'split', name: 'এক পর্দায় দুই থেকে চার ভিডিও', hint: 'মুখোমুখি বক্তব্য, আগে-পরে, লাইভ আলোচনা', isNew: true },
+  { id: 'level', name: 'কণ্ঠ সমান করা', hint: 'কেউ আস্তে, কেউ জোরে: সবাইকে কাছাকাছি মাত্রায় আনে', isNew: true },
+  { id: 'freeze', name: 'দৃশ্য থামিয়ে রাখা', hint: 'এক মুহূর্ত ধরে রেখে গোল দাগ বা তীর দিন' },
+  { id: 'replay', name: 'স্লো-মোশন রিপ্লে', hint: 'গোল, ধাক্কা বা দুর্ঘটনার মুহূর্ত আবার, ধীরে' },
+  { id: 'ad', name: 'বিজ্ঞাপন বিরতি', hint: 'লাল দাগের জায়গায় বিজ্ঞাপন, তারপর আবার খবর' },
+  { id: 'follow', name: 'মানুষকে অনুসরণ', hint: 'চওড়া ভিডিও লম্বা রিলে, মুখ মাঝখানে রেখে' },
+]
 type Row = [number | null, number | null]
 const spans = (rows: Row[]): Span[] => rows.flatMap(([a, b]) => (a !== null && b !== null && Math.abs(b - a) > 0.05 ? [[Math.min(a, b), Math.max(a, b)] as Span] : []))
 
@@ -18,35 +33,43 @@ export function Tools({ s, open, onDone }: { s: Studio; open: { id: ToolId; n: n
     if (open) setOn(open.id)
   }, [open])
   useEffect(() => () => s.mark([]), [s])
-  const box = (id: ToolId, name: string, hint: string, body: ReactNode) => (
-    <section className={`tool ${on === id ? 'on' : ''}`} key={id}>
-      <button
-        type="button"
-        className="tool-top"
-        aria-expanded={on === id}
-        data-testid={`tool-${id}`}
-        onClick={() => {
-          s.mark([])
-          setOn(on === id ? ('' as ToolId) : id)
-        }}
-      >
-        <b>{name}</b>
-        <small>{hint}</small>
-        <Ic n="down" s={14} />
-      </button>
-      {on === id && <div className="tool-in">{body}</div>}
-    </section>
-  )
+  const body: Record<ToolId, ReactNode> = {
+    cut: <Cut s={s} />,
+    hook: <Hook s={s} onDone={onDone} />,
+    bleep: <Bleep s={s} />,
+    quiet: <Quiet s={s} />,
+    slides: <Slides s={s} onDone={onDone} />,
+    split: <Split s={s} onDone={onDone} />,
+    level: <Level s={s} />,
+    freeze: <Freeze s={s} onDone={onDone} />,
+    replay: <Replay s={s} />,
+    ad: <Ad s={s} onDone={onDone} />,
+    follow: <Follow s={s} />,
+  }
   return (
     <>
-      {box('cut', 'সময় লিখে কাটা', 'ভুল অংশ বাদ, বা শুধু ভালো অংশ রাখা', <Cut s={s} />)}
-      {box('hook', 'হুক: সেরা মুহূর্ত সবার আগে', 'শুরুর ৩ থেকে ১০ সেকেন্ডে দর্শক ধরে রাখুন', <Hook s={s} onDone={onDone} />)}
-      {box('bleep', 'গালি বা নাম ঢাকা', 'শব্দের ওপর টিভির মতো বিপ', <Bleep s={s} />)}
-      {box('quiet', 'নীরব অংশ কাটা', 'কথার মাঝের ফাঁক নিজে খুঁজে বাদ দেয়', <Quiet s={s} />)}
-      {box('freeze', 'দৃশ্য থামিয়ে রাখা', 'এক মুহূর্ত ধরে রেখে গোল দাগ বা তীর দিন', <Freeze s={s} onDone={onDone} />)}
-      {box('replay', 'স্লো-মোশন রিপ্লে', 'গোল, ধাক্কা বা দুর্ঘটনার মুহূর্ত আবার, ধীরে', <Replay s={s} />)}
-      {box('ad', 'বিজ্ঞাপন বিরতি', 'লাল দাগের জায়গায় বিজ্ঞাপন, তারপর আবার খবর', <Ad s={s} onDone={onDone} />)}
-      {box('follow', 'মানুষকে অনুসরণ', 'চওড়া ভিডিও লম্বা রিলে, মুখ মাঝখানে রেখে', <Follow s={s} />)}
+      {TOOLS.map((t) => (
+        <section className={`tool ${on === t.id ? 'on' : ''}`} key={t.id}>
+          <button
+            type="button"
+            className="tool-top"
+            aria-expanded={on === t.id}
+            data-testid={`tool-${t.id}`}
+            onClick={() => {
+              s.mark([])
+              setOn(on === t.id ? ('' as ToolId) : t.id)
+            }}
+          >
+            <b>
+              {tr(t.name)}
+              {t.isNew && <i className="new">{tr('নতুন')}</i>}
+            </b>
+            <small>{tr(t.hint)}</small>
+            <Ic n="down" s={14} />
+          </button>
+          {on === t.id && <div className="tool-in">{body[t.id]}</div>}
+        </section>
+      ))}
     </>
   )
 }
@@ -61,13 +84,13 @@ function Rows({ s, rows, set, max, more }: { s: Studio; rows: Row[]; set: (r: Ro
     <>
       {rows.map((r, i) => (
         <div className="trow" key={i}>
-          <TimeIn label="শুরু" value={r[0]} onChange={(v) => put(i, 0, v)} s={s} />
-          <TimeIn label="শেষ" value={r[1]} onChange={(v) => put(i, 1, v)} s={s} />
+          <TimeIn label={tr('শুরু')} value={r[0]} onChange={(v) => put(i, 0, v)} s={s} />
+          <TimeIn label={tr('শেষ')} value={r[1]} onChange={(v) => put(i, 1, v)} s={s} />
           <IBtn
             n="play"
             s={14}
             fill
-            label="এই অংশটি দেখুন"
+            label={tr('এই অংশটি দেখুন')}
             disabled={!spans([r]).length}
             onClick={() => {
               const [a, b] = spans([r])[0]
@@ -81,7 +104,7 @@ function Rows({ s, rows, set, max, more }: { s: Studio; rows: Row[]; set: (r: Ro
               })
             }}
           />
-          {rows.length > 1 && <IBtn n="x" s={14} label="এই সারি বাদ" onClick={() => set(rows.filter((_, k) => k !== i))} />}
+          {rows.length > 1 && <IBtn n="x" s={14} label={tr('এই সারি বাদ')} onClick={() => set(rows.filter((_, k) => k !== i))} />}
         </div>
       ))}
       {rows.length < max && (
@@ -99,14 +122,11 @@ function Cut({ s }: { s: Studio }) {
   const list = spans(rows)
   return (
     <>
-      <p className="hint">সময় লিখুন (যেমন ১:২৫.৫), অথবা লাল দাগ জায়গায় নিয়ে পিনে চাপুন। সব লেয়ার একসাথে কাটে, তাই লেখা ও শব্দ মিলে থাকে।</p>
-      <Rows s={s} rows={rows} set={set} max={20} more="আরও অংশ" />
+      <p className="hint">{tr('সময় লিখুন (যেমন ১:২৫.৫), অথবা লাল দাগ জায়গায় নিয়ে পিনে চাপুন। সব লেয়ার একসাথে কাটে, তাই লেখা ও শব্দ মিলে থাকে।')}</p>
+      <Rows s={s} rows={rows} set={set} max={20} more={tr('আরও অংশ')} />
       <button type="button" className="btn pri full" disabled={!list.length} onClick={() => go(false)} data-testid="cut-drop">
-        <Ic n="cut" s={16} /> এই অংশ বাদ দিন
-      </button>
-      <button type="button" className="btn full" disabled={!list.length} onClick={() => go(true)} data-testid="cut-keep">
-        শুধু এই অংশ রাখুন
-      </button>
+        <Ic n="cut" s={16} />{' '}{tr('এই অংশ বাদ দিন')}</button>
+      <button type="button" className="btn full" disabled={!list.length} onClick={() => go(true)} data-testid="cut-keep">{tr('শুধু এই অংশ রাখুন')}</button>
     </>
   )
 }
@@ -114,18 +134,18 @@ function Cut({ s }: { s: Studio }) {
 function Hook({ s, onDone }: { s: Studio; onDone: () => void }) {
   const [rows, set] = useState<Row[]>([[null, null]])
   const [trans, setTrans] = useState<TransId>('x-white')
-  const [tag, setTag] = useState('একটু পরেই')
+  const [tag, setTag] = useState(tr('একটু পরেই'))
   const [zoom, setZoom] = useState(true)
   const list = spans(rows)
   const len = list.reduce((n, [a, b]) => n + b - a, 0)
   return (
     <>
-      <p className="hint">১ থেকে ৫টি জোরালো মুহূর্ত দিন। এগুলোর কপি ভিডিওর একদম শুরুতে বসবে, মূল জায়গা থেকে কিছু সরবে না।</p>
-      <Rows s={s} rows={rows} set={set} max={5} more="আরও মুহূর্ত" />
-      {len > 0 && <p className={len > 12 ? 'hint err' : 'hint'}>মোট {bn(len, 1)} সেকেন্ড{len > 12 ? '। ১০ সেকেন্ডের বেশি হলে দর্শক চলে যেতে পারে।' : ''}</p>}
-      <Txt label="কোণার লেখা (খালি রাখা যায়)" value={tag} onChange={setTag} />
-      <Pick label="মুহূর্তগুলোর মাঝে" value={trans} options={ALL_TRANS} onChange={setTrans} />
-      <Toggle label="একটু কাছে এনে দেখানো" value={zoom} onChange={setZoom} />
+      <p className="hint">{tr('১ থেকে ৫টি জোরালো মুহূর্ত দিন। এগুলোর কপি ভিডিওর একদম শুরুতে বসবে, মূল জায়গা থেকে কিছু সরবে না।')}</p>
+      <Rows s={s} rows={rows} set={set} max={5} more={tr('আরও মুহূর্ত')} />
+      {len > 0 && <p className={len > 12 ? 'hint err' : 'hint'}>{tr('মোট {0} সেকেন্ড{1}', bn(len, 1), len > 12 ? tr('। ১০ সেকেন্ডের বেশি হলে দর্শক চলে যেতে পারে।') : '')}</p>}
+      <Txt label={tr('কোণার লেখা (খালি রাখা যায়)')} value={tag} onChange={setTag} />
+      <Pick label={tr('মুহূর্তগুলোর মাঝে')} value={trans} options={ALL_TRANS} onChange={setTrans} />
+      <Toggle label={tr('একটু কাছে এনে দেখানো')} value={zoom} onChange={setZoom} />
       <button
         type="button"
         className="btn pri full"
@@ -136,9 +156,7 @@ function Hook({ s, onDone }: { s: Studio; onDone: () => void }) {
           set([[null, null]])
           onDone()
         }}
-      >
-        ভিডিওর শুরুতে বসান
-      </button>
+      >{tr('ভিডিওর শুরুতে বসান')}</button>
     </>
   )
 }
@@ -166,14 +184,13 @@ function Bleep({ s }: { s: Studio }) {
   }
   return (
     <>
-      <Pick label="কোন শব্দ বাজবে" value={sound} options={BLEEP_SOUNDS} onChange={setSound} />
+      <Pick label={tr('কোন শব্দ বাজবে')} value={sound} options={BLEEP_SOUNDS} onChange={setSound} />
       <button type="button" className="btn pri full" data-testid="bleep-add" onClick={() => addBleep(s, s.player.time, s.player.time + 0.6, sound)}>
-        <Ic n="bleep" s={16} /> লাল দাগে বিপ বসান
-      </button>
+        <Ic n="bleep" s={16} />{' '}{tr('লাল দাগে বিপ বসান')}</button>
       <button type="button" className={`btn full ${held ? 'rec' : ''}`} style={{ touchAction: 'none' }} onPointerDown={(e) => (e.currentTarget.setPointerCapture(e.pointerId), down())} onPointerUp={up} onPointerCancel={up}>
-        {held ? 'ধরে রাখুন, শব্দ শেষে ছাড়ুন' : 'চেপে ধরে শুনুন, যতক্ষণ ধরবেন ততক্ষণ বিপ'}
+        {held ? tr('ধরে রাখুন, শব্দ শেষে ছাড়ুন') : tr('চেপে ধরে শুনুন, যতক্ষণ ধরবেন ততক্ষণ বিপ')}
       </button>
-      <p className="hint">কিবোর্ডে B চাপলেও লাল দাগে বিপ বসে। তারপর টাইমলাইনে কিনারা টেনে শব্দের সাথে মিলিয়ে নিন। মুখ বা নম্বর ঢাকতে “শেপ” থেকে ঝাপসা দিন।</p>
+      <p className="hint">{tr('কিবোর্ডে B চাপলেও লাল দাগে বিপ বসে। তারপর টাইমলাইনে কিনারা টেনে শব্দের সাথে মিলিয়ে নিন। মুখ বা নম্বর ঢাকতে “শেপ” থেকে ঝাপসা দিন।')}</p>
       {list.length > 0 && (
         <ul className="lines">
           {list.map((c) => (
@@ -181,8 +198,8 @@ function Bleep({ s }: { s: Studio }) {
               <button type="button" className="val" onClick={() => (s.select([c.id]), s.player.seek(Math.max(0, c.start - 1)), void s.player.play())}>
                 {clock(c.start, true)}
               </button>
-              <span>{bn(c.dur, 1)} সে. {BLEEP_SOUNDS.find((x) => x.id === c.bleep!.sound)?.name}</span>
-              <IBtn n="x" s={14} label="এই বিপ বাদ" onClick={() => s.edit((p) => ({ ...p, clips: p.clips.filter((x) => x.id !== c.id) }))} />
+              <span>{tr('{0} সে. {1}', bn(c.dur, 1), BLEEP_SOUNDS.find((x) => x.id === c.bleep!.sound)?.name)}</span>
+              <IBtn n="x" s={14} label={tr('এই বিপ বাদ')} onClick={() => s.edit((p) => ({ ...p, clips: p.clips.filter((x) => x.id !== c.id) }))} />
             </li>
           ))}
         </ul>
@@ -209,7 +226,7 @@ function Quiet({ s }: { s: Studio }) {
   const find = () => {
     setBusy(true)
     void s
-      .work('নীরব অংশ খোঁজা হচ্ছে', async (at, signal) => {
+      .work(tr('নীরব অংশ খোঁজা হচ্ছে'), async (at, signal) => {
         const r = await silences(s, sens, min, at, signal)
         seen.current = s.p
         setFound(r)
@@ -221,27 +238,25 @@ function Quiet({ s }: { s: Studio }) {
   return (
     <>
       <Seg
-        label="কতটা কাটবে"
+        label={tr('কতটা কাটবে')}
         value={sens}
         options={[
-          { id: 'low', name: 'কম', hint: 'শুধু একদম চুপ অংশ' },
-          { id: 'medium', name: 'মাঝারি' },
-          { id: 'high', name: 'বেশি', hint: 'আস্তে কথাও বাদ যেতে পারে' },
+          { id: 'low', name: tr('কম'), hint: tr('শুধু একদম চুপ অংশ') },
+          { id: 'medium', name: tr('মাঝারি') },
+          { id: 'high', name: tr('বেশি'), hint: tr('আস্তে কথাও বাদ যেতে পারে') },
         ]}
         onChange={(v) => (setSens(v), setFound(null))}
       />
-      <Range label="এর চেয়ে লম্বা ফাঁক" value={min} min={0.3} max={3} step={0.1} show={(v) => `${bn(v, 1)} সে.`} onChange={(v) => (setMin(v), setFound(null))} reset={0.7} />
+      <Range label={tr('এর চেয়ে লম্বা ফাঁক')} value={min} min={0.3} max={3} step={0.1} show={(v) => tr('{0} সে.', bn(v, 1))} onChange={(v) => (setMin(v), setFound(null))} reset={0.7} />
       {!found && (
         <button type="button" className="btn pri full" disabled={busy} onClick={find} data-testid="quiet-find">
-          {busy ? 'শুনে দেখা হচ্ছে…' : 'ফাঁকগুলো খুঁজুন'}
+          {busy ? tr('শুনে দেখা হচ্ছে…') : tr('ফাঁকগুলো খুঁজুন')}
         </button>
       )}
-      {found && !found.length && <p className="hint">এত লম্বা কোনো ফাঁক পাওয়া যায়নি।</p>}
+      {found && !found.length && <p className="hint">{tr('এত লম্বা কোনো ফাঁক পাওয়া যায়নি।')}</p>}
       {found && found.length > 0 && (
         <>
-          <p>
-            {bn(found.length)}টি ফাঁক, মোট {bn(total, 1)} সেকেন্ড। টাইমলাইনে লাল করে দেখানো আছে।
-          </p>
+          <p>{tr('{0}টি ফাঁক, মোট {1} সেকেন্ড। টাইমলাইনে লাল করে দেখানো আছে।', bn(found.length), bn(total, 1))}</p>
           <button
             type="button"
             className="btn pri full"
@@ -250,11 +265,9 @@ function Quiet({ s }: { s: Studio }) {
               s.edit((p) => cutRanges(p, found))
               setFound(null)
               s.mark([])
-              s.notify({ text: 'ফাঁকগুলো বাদ গেছে।', action: { label: 'ফিরিয়ে আনুন', run: () => s.undo() } })
+              s.notify({ text: tr('ফাঁকগুলো বাদ গেছে।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
             }}
-          >
-            সব ফাঁক কেটে দিন
-          </button>
+          >{tr('সব ফাঁক কেটে দিন')}</button>
         </>
       )}
     </>
@@ -265,11 +278,9 @@ function Freeze({ s, onDone }: { s: Studio; onDone: () => void }) {
   const [dur, setDur] = useState(2.5)
   return (
     <>
-      <p className="hint">লাল দাগের দৃশ্যটি থেমে থাকবে, তারপর ভিডিও আবার চলবে। থামা অবস্থায় তীর, বৃত্ত বা নাম বসিয়ে দেখাতে পারেন।</p>
-      <Range label="কতক্ষণ থামবে" value={dur} min={0.5} max={8} step={0.1} show={(v) => `${bn(v, 1)} সে.`} onChange={setDur} reset={2.5} />
-      <button type="button" className="btn pri full" data-testid="freeze" onClick={() => void s.work('দৃশ্যটি নেওয়া হচ্ছে', () => freeze(s, dur)).then(onDone)}>
-        এখানে থামান
-      </button>
+      <p className="hint">{tr('লাল দাগের দৃশ্যটি থেমে থাকবে, তারপর ভিডিও আবার চলবে। থামা অবস্থায় তীর, বৃত্ত বা নাম বসিয়ে দেখাতে পারেন।')}</p>
+      <Range label={tr('কতক্ষণ থামবে')} value={dur} min={0.5} max={8} step={0.1} show={(v) => tr('{0} সে.', bn(v, 1))} onChange={setDur} reset={2.5} />
+      <button type="button" className="btn pri full" data-testid="freeze" onClick={() => void s.work(tr('দৃশ্যটি নেওয়া হচ্ছে'), () => freeze(s, dur)).then(onDone)}>{tr('এখানে থামান')}</button>
     </>
   )
 }
@@ -280,21 +291,19 @@ function Replay({ s }: { s: Studio }) {
   const list = spans(rows)
   return (
     <>
-      <p className="hint">অংশটি একবার স্বাভাবিক গতিতে চলার ঠিক পরেই ধীরে আবার দেখাবে, “রিপ্লে” লেখাসহ।</p>
+      <p className="hint">{tr('অংশটি একবার স্বাভাবিক গতিতে চলার ঠিক পরেই ধীরে আবার দেখাবে, “রিপ্লে” লেখাসহ।')}</p>
       <Rows s={s} rows={rows} set={set} max={1} more="" />
       <Seg
-        label="গতি"
+        label={tr('গতি')}
         value={speed}
         options={[
-          { id: '0.7', name: 'একটু ধীর' },
-          { id: '0.5', name: 'অর্ধেক' },
-          { id: '0.25', name: 'খুব ধীর' },
+          { id: '0.7', name: tr('একটু ধীর') },
+          { id: '0.5', name: tr('অর্ধেক') },
+          { id: '0.25', name: tr('খুব ধীর') },
         ]}
         onChange={setSpeed}
       />
-      <button type="button" className="btn pri full" disabled={!list.length} data-testid="replay" onClick={() => replay(s, list[0][0], list[0][1], Number(speed)) && set([[null, null]])}>
-        রিপ্লে বসান
-      </button>
+      <button type="button" className="btn pri full" disabled={!list.length} data-testid="replay" onClick={() => replay(s, list[0][0], list[0][1], Number(speed)) && set([[null, null]])}>{tr('রিপ্লে বসান')}</button>
     </>
   )
 }
@@ -305,17 +314,15 @@ function Ad({ s, onDone }: { s: Studio; onDone: () => void }) {
   const m = media.find((x) => x.id === id)
   return (
     <>
-      <p className="hint">লাল দাগের জায়গায় “বিজ্ঞাপন বিরতি” কার্ড, বিজ্ঞাপন ও “ফিরে এলাম” কার্ড বসে। কত সেকেন্ড বাকি তা কোণায় দেখায়।</p>
-      <FilePick s={s} label="বিজ্ঞাপনের ভিডিও বা ছবি" kinds={['video', 'image']} value={id} onChange={setId} />
-      <button type="button" className="btn pri full" disabled={!m} data-testid="ad-break" onClick={() => m && (adBreak(s, { media: m }), onDone())}>
-        লাল দাগে বিরতি বসান
-      </button>
+      <p className="hint">{tr('লাল দাগের জায়গায় “বিজ্ঞাপন বিরতি” কার্ড, বিজ্ঞাপন ও “ফিরে এলাম” কার্ড বসে। কত সেকেন্ড বাকি তা কোণায় দেখায়।')}</p>
+      <FilePick ads s={s} label={tr('বিজ্ঞাপনের ভিডিও বা ছবি')} kinds={['video', 'image']} value={id} onChange={setId} />
+      <button type="button" className="btn pri full" disabled={!m} data-testid="ad-break" onClick={() => m && (adBreak(s, { media: m }), onDone())}>{tr('লাল দাগে বিরতি বসান')}</button>
       <div className="f">
-        <div className="f-top">অথবা নিজেদের প্রচার</div>
+        <div className="f-top">{tr('অথবা নিজেদের প্রচার')}</div>
         <div className="chips">
           {HOUSE_ADS.map((h) => (
-            <button key={h.id} type="button" className="btn sm" title={h.hint} onClick={() => (adBreak(s, { house: h.id }), onDone())}>
-              {h.name}
+            <button key={h.id} type="button" className="btn sm" title={tr(h.hint)} onClick={() => (adBreak(s, { house: h.id }), onDone())}>
+              {tr(h.name)}
             </button>
           ))}
         </div>
@@ -330,7 +337,7 @@ function Follow({ s }: { s: Studio }) {
   const long = useStudio(s, (x) => projectEnd(x.project))
   return (
     <>
-      <p className="hint">আগে ক্যানভাস ৯:১৬ বা ১:১ করুন। এরপর ভিডিওটি একবার দেখে মুখ ও নড়াচড়া কোথায় তা বের করা হয়। কাজটি আপনার কম্পিউটারেই হয়।</p>
+      <p className="hint">{tr('আগে ক্যানভাস ৯:১৬ বা ১:১ করুন। এরপর ভিডিওটি একবার দেখে মুখ ও নড়াচড়া কোথায় তা বের করা হয়। কাজটি আপনার কম্পিউটারেই হয়।')}</p>
       <button
         type="button"
         className="btn pri full"
@@ -338,16 +345,137 @@ function Follow({ s }: { s: Studio }) {
         data-testid="follow"
         onClick={() => {
           setBusy(true)
-          void s.work('মানুষ কোথায় দেখা হচ্ছে', (at, signal) => followPeople(s, at, signal)).finally(() => setBusy(false))
+          void s.work(tr('মানুষ কোথায় দেখা হচ্ছে'), (at, signal) => followPeople(s, at, signal)).finally(() => setBusy(false))
         }}
       >
-        {busy ? 'দেখা হচ্ছে…' : 'অনুসরণ চালু করুন'}
+        {busy ? tr('দেখা হচ্ছে…') : tr('অনুসরণ চালু করুন')}
       </button>
       {has && (
-        <button type="button" className="btn full" onClick={() => s.edit((p) => ({ ...p, clips: p.clips.map((c) => (c.follow ? { ...c, follow: undefined } : c)) }))}>
-          অনুসরণ বন্ধ করুন
-        </button>
+        <button type="button" className="btn full" onClick={() => s.edit((p) => ({ ...p, clips: p.clips.map((c) => (c.follow ? { ...c, follow: undefined } : c)) }))}>{tr('অনুসরণ বন্ধ করুন')}</button>
       )}
+    </>
+  )
+}
+
+/** Pictures (or videos) of the project to tick, in the order they were ticked. */
+function PickMany({ s, kinds, ids, set, max }: { s: Studio; kinds: ('image' | 'video')[]; ids: string[]; set: (ids: string[]) => void; max: number }) {
+  const all = useStudio(s, (x) => x.project.media)
+  const strips = useStudio(s, (x) => x.strips)
+  const missing = useStudio(s, (x) => x.missing)
+  const pick = useRef<HTMLInputElement>(null)
+  const [open, setOpen] = useState(false)
+  const list = all.filter((m) => (m.kind === 'image' || m.kind === 'video') && kinds.includes(m.kind) && !missing.has(m.id))
+  const latest = useRef(ids)
+  latest.current = ids
+  const add = (id: string) => !latest.current.includes(id) && set([...latest.current, id].slice(-max))
+  return (
+    <>
+      <div className="two">
+        <button type="button" className="btn sm" onClick={() => pick.current?.click()}>
+          <Ic n="plus" s={14} />{' '}{tr('ফাইল দিন')}</button>
+        <button type="button" className="btn sm" onClick={() => setOpen(true)}>
+          <Ic n="gallery" s={14} />{' '}{tr('গ্যালারি')}</button>
+      </div>
+      <input
+        ref={pick}
+        type="file"
+        hidden
+        multiple
+        data-testid="many-input"
+        accept={kinds.map((k) => `${k}/*`).join(',')}
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = ''
+          void (async () => {
+            for (const f of files) {
+              const m = await s.takeOne(f, kinds)
+              if (m) add(m.id)
+            }
+          })()
+        }}
+      />
+      {open && <Gallery s={s} kinds={kinds} ads={false} onPick={(m) => add(m.id)} onClose={() => setOpen(false)} />}
+      <div className="picks" data-testid="picks">
+        {list.map((m) => {
+          const n = ids.indexOf(m.id)
+          return (
+            <button key={m.id} type="button" title={m.name} aria-label={m.name} aria-pressed={n >= 0} className={n >= 0 ? 'on' : ''} onClick={() => (n >= 0 ? set(ids.filter((x) => x !== m.id)) : add(m.id))}>
+              <i style={strips[m.id] ? { backgroundImage: `url(${strips[m.id].url})`, backgroundSize: 'cover' } : undefined} />
+              {n >= 0 && <b>{bn(n + 1)}</b>}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+function Slides({ s, onDone }: { s: Studio; onDone: () => void }) {
+  const [ids, set] = useState<string[]>([])
+  const [sec, setSec] = useState(3.5)
+  const [trans, setTrans] = useState<TransId>('x-fade')
+  const [move, setMove] = useState(true)
+  const [at, setAt] = useState<'end' | 'playhead'>('end')
+  return (
+    <>
+      <p className="hint">{tr('যে ক্রমে ছবি চাপবেন সে ক্রমেই আসবে।')}</p>
+      <PickMany s={s} kinds={['image']} ids={ids} set={set} max={40} />
+      <Range label={tr('প্রতিটি ছবি')} value={sec} min={1} max={10} step={0.5} show={(v) => tr('{0} সে.', bn(v, 1))} onChange={setSec} reset={3.5} />
+      <Pick label={tr('ছবির মাঝে')} value={trans} options={ALL_TRANS} onChange={setTrans} />
+      <Toggle label={tr('ছবি ধীরে নড়বে')} value={move} onChange={setMove} />
+      <Seg
+        label={tr('কোথায় বসবে')}
+        value={at}
+        options={[
+          { id: 'end', name: tr('ভিডিওর শেষে') },
+          { id: 'playhead', name: tr('লাল দাগে') },
+        ]}
+        onChange={setAt}
+      />
+      <button type="button" className="btn pri full" disabled={!ids.length} data-testid="slides-make" onClick={() => slideshow(s, ids, { sec, trans, move, at }) && (set([]), onDone())}>
+        {ids.length ? tr('{0}টি ছবি বসান ({1} সে.)', bn(ids.length), bn(ids.length * sec, 1)) : tr('আগে ছবি বাছুন')}
+      </button>
+    </>
+  )
+}
+
+function Split({ s, onDone }: { s: Studio; onDone: () => void }) {
+  const [layout, setLayout] = useState<SplitId>('side')
+  const [ids, set] = useState<string[]>([])
+  const [dur, setDur] = useState(8)
+  const [sound, setSound] = useState(0)
+  const [gap, setGap] = useState(true)
+  const L = SPLITS.find((x) => x.id === layout)!
+  return (
+    <>
+      <div className="splits" role="group" aria-label={tr('সাজানোর ধরন')}>
+        {SPLITS.map((x) => (
+          <button key={x.id} type="button" className={x.id === layout ? 'on' : ''} aria-pressed={x.id === layout} onClick={() => (setLayout(x.id), set(ids.slice(0, x.n)), setSound(0))} data-testid={`split-${x.id}`}>
+            <i>
+              {x.boxes.map(([a, b, w, h], i) => (
+                <u key={i} style={{ left: `${a * 100}%`, top: `${b * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }} />
+              ))}
+            </i>
+            {tr(x.name)}
+          </button>
+        ))}
+      </div>
+      <p className="hint">{tr('{0}টি ভিডিও বা ছবি বাছুন। লাল দাগ থেকে বসবে, পরে প্রতিটি আলাদা সরানো যায়।', bn(L.n))}</p>
+      <PickMany s={s} kinds={['video', 'image']} ids={ids} set={set} max={L.n} />
+      <Range label={tr('কতক্ষণ থাকবে')} value={dur} min={1} max={60} step={0.5} show={(v) => tr('{0} সে.', bn(v, 1))} onChange={setDur} reset={8} />
+      <Seg label={tr('কার শব্দ শোনা যাবে')} value={String(sound)} options={[...Array.from({ length: L.n }, (_, i) => ({ id: String(i), name: bn(i + 1) })), { id: '-1', name: tr('কারও না') }]} onChange={(v) => setSound(Number(v))} />
+      <Toggle label={tr('মাঝে ফাঁক')} value={gap} onChange={setGap} />
+      <button type="button" className="btn pri full" disabled={ids.length < L.n} data-testid="split-make" onClick={() => splitScreen(s, layout, ids, { dur, sound, gap }) && (set([]), onDone())}>{tr('এক পর্দায় বসান')}</button>
+    </>
+  )
+}
+
+function Level({ s }: { s: Studio }) {
+  return (
+    <>
+      <p className="hint">{tr('প্রতিটি ক্লিপের আওয়াজ মেপে কাছাকাছি মাত্রায় আনে। মিউজিক ও ইফেক্টে হাত দেয় না।')}</p>
+      <button type="button" className="btn pri full" data-testid="level" onClick={() => levelVoices(s)}>
+        <Ic n="sound" s={16} />{' '}{tr('সব কণ্ঠ সমান করুন')}</button>
     </>
   )
 }
