@@ -3,6 +3,7 @@
  * The preview reads the light copy of a heavy video when there is one; the render never does.
  */
 import { ALL_FORMATS, AudioBufferSink, BlobSource, CanvasSink, Input, type InputVideoTrack } from 'mediabunny'
+import { closeAdClip, loadAdClip, type AdClip } from '../lib/videoEdit/adclip'
 import type { Picture } from '../lib/videoEdit/draw'
 import { decodeImage } from './media'
 import type { MediaItem, Project } from './model'
@@ -27,6 +28,7 @@ export class Bank {
   private pics = new Map<string, Picture | Promise<Picture | null>>()
   private videos = new Map<string, Promise<VideoIn | null>>()
   private sounds = new Map<string, Promise<{ input: Input; sound: SoundIn | null }>>()
+  private loops = new Map<string, AdClip | null | Promise<AdClip | null>>()
   /** A picture has just been decoded: the stage draws again. */
   onReady: () => void = () => undefined
   /** An open file was closed: whoever reads from it must open it again. */
@@ -74,6 +76,9 @@ export class Bank {
     const pic = this.pics.get(id)
     this.pics.delete(id)
     if (pic) Promise.resolve(pic).then((x) => (x?.src as ImageBitmap | undefined)?.close?.())
+    const loop = this.loops.get(id)
+    this.loops.delete(id)
+    if (loop && !(loop instanceof Promise)) closeAdClip(loop)
     this.close(id)
   }
 
@@ -118,6 +123,33 @@ export class Bank {
       })
       .catch(() => null)
     this.pics.set(id, p)
+    return p
+  }
+
+  /** A moving ad (short clip, GIF): null while it loads, or when the file is a still picture. */
+  loop(id: string): AdClip | null {
+    const have = this.loops.get(id)
+    if (have !== undefined) return have instanceof Promise ? null : have
+    void this.loadLoop(id)
+    return null
+  }
+  loadLoop(id: string): Promise<AdClip | null> {
+    const have = this.loops.get(id)
+    if (have !== undefined) return Promise.resolve(have)
+    const f = this.files.get(id)
+    if (!f) return Promise.resolve(null)
+    const p: Promise<AdClip | null> = loadAdClip(f)
+      .catch(() => null)
+      .then((clip) => {
+        if (this.loops.get(id) !== p) {
+          closeAdClip(clip)
+          return null
+        }
+        this.loops.set(id, clip)
+        this.onReady()
+        return clip
+      })
+    this.loops.set(id, p)
     return p
   }
 

@@ -19,6 +19,7 @@ import {
 } from 'mediabunny'
 import type { MediaItem, MediaKind } from './model'
 import { fileAt, removeFile, type Dir } from './storage'
+import { tr } from './i18n'
 
 const EXT_KIND: Record<string, MediaKind> = {
   mp4: 'video', m4v: 'video', mov: 'video', webm: 'video', mkv: 'video',
@@ -37,7 +38,7 @@ export type Probe = Pick<MediaItem, 'kind' | 'duration' | 'w' | 'h' | 'hasAudio'
 
 export async function probe(file: File): Promise<Probe> {
   const kind = kindOf(file)
-  if (!kind) throw new Error('এই ধরনের ফাইল নেওয়া যায় না — ভিডিও, ছবি বা শব্দের ফাইল দিন।')
+  if (!kind) throw new Error(tr('এই ধরনের ফাইল নেওয়া যায় না — ভিডিও, ছবি বা শব্দের ফাইল দিন।'))
   if (kind === 'image') {
     const { w, h, bmp } = await decodeImage(file)
     bmp.close()
@@ -47,8 +48,8 @@ export async function probe(file: File): Promise<Probe> {
   try {
     const v = await input.getPrimaryVideoTrack()
     const a = await input.getPrimaryAudioTrack()
-    if (!v && !a) throw new Error('ফাইলে ভিডিও বা শব্দ পাওয়া যায়নি।')
-    if (v && !(await v.canDecode())) throw new Error(`এই ব্রাউজার ভিডিওটির কোডেক (${v.codec ?? 'অজানা'}) পড়তে পারে না। Chrome বা Edge-এর নতুন সংস্করণে চেষ্টা করুন, অথবা MP4 (H.264) ফাইল দিন।`)
+    if (!v && !a) throw new Error(tr('ফাইলে ভিডিও বা শব্দ পাওয়া যায়নি।'))
+    if (v && !(await v.canDecode())) throw new Error(tr('এই ব্রাউজার ভিডিওটির কোডেক ({0}) পড়তে পারে না। Chrome বা Edge-এর নতুন সংস্করণে চেষ্টা করুন, অথবা MP4 (H.264) ফাইল দিন।', v.codec ?? tr('অজানা')))
     const duration = await input.computeDuration()
     return { kind: v ? 'video' : 'audio', duration, w: v?.displayWidth ?? 0, h: v?.displayHeight ?? 0, hasAudio: !!a && (await a.canDecode()) }
   } finally {
@@ -185,7 +186,7 @@ export async function makeProxy(dir: Dir, item: MediaItem, file: Blob, onProgres
       audio: { discard: true },
       showWarnings: false,
     })
-    if (!conv.isValid) throw new Error('হালকা কপি বানানো গেল না।')
+    if (!conv.isValid) throw new Error(tr('হালকা কপি বানানো গেল না।'))
     conv.onProgress = onProgress
     const stop = () => void conv.cancel()
     signal.addEventListener('abort', stop)

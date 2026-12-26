@@ -8,8 +8,8 @@
  *
  * Positions and sizes are fractions of the canvas, so one project works at 720p and 1080p.
  */
-import type { FrameId, Graphic, GraphicKind, IntroId, LookFilter, LowerThirdId, MusicId, OutroId, StickerKind, TransitionId } from '../lib/videoEdit/config'
-import { DEFAULT_CONFIG, FRAMES, GRAPHICS, INTROS, LOOK_FILTERS, LOWER_THIRDS, MUSIC, OUTROS, STICKERS, TRANSITIONS } from '../lib/videoEdit/config'
+import type { BleepSound, FrameId, FrameSize, Graphic, GraphicKind, IntroId, LogoStyle, LookFilter, LowerThirdId, MusicId, OutroId, StickerKind, SubLine, SubStyle, ThumbDesign, TransitionId, WatermarkStyle } from '../lib/videoEdit/config'
+import { AD_IN_CARD, AD_OUT_CARD, BLEEP_SOUNDS, CAPTION_STYLES, DEFAULT_CONFIG, FRAME_SIZES, FRAMES, GRAPHICS, INTROS, LOGO_STYLES, LOOK_FILTERS, LOWER_THIRDS, MUSIC, normalizeConfig, OUTROS, STICKERS, SUB_STYLES, TRANSITIONS, WATERMARK_STYLES } from '../lib/videoEdit/config'
 import { SFX_IDS, sfxLength, type SfxId } from '../lib/videoEdit/sfxlib'
 import { HOUSE_ADS, houseAdDur } from '../lib/videoEdit/houseads'
 
@@ -43,6 +43,8 @@ export interface MediaItem {
   proxy?: string
   /** Where it came from, for files of a correspondent's video news. */
   origin?: { videoId: number; attachmentId: number; hd: boolean; clip: number }
+  /** r68: its number in the publisher's gallery, so it can be fetched again. */
+  lib?: number
 }
 
 export interface Track {
@@ -56,7 +58,7 @@ export interface Track {
   magnet: boolean
 }
 
-export type ClipType = 'video' | 'image' | 'text' | 'shape' | 'graphic' | 'info' | 'lower' | 'frame' | 'scene' | 'brand' | 'blur' | 'audio' | 'music' | 'sfx'
+export type ClipType = 'video' | 'image' | 'text' | 'shape' | 'graphic' | 'info' | 'lower' | 'frame' | 'scene' | 'brand' | 'ad' | 'progress' | 'subs' | 'blur' | 'audio' | 'music' | 'sfx' | 'bleep'
 
 export type AnimId = 'none' | 'fade' | 'left' | 'right' | 'up' | 'down' | 'zoom' | 'pop' | 'wipe' | 'blur' | 'type' | 'words'
 export const ANIMS: { id: AnimId; name: string; textOnly?: boolean }[] = [
@@ -138,7 +140,39 @@ export const SHAPES: { id: ShapeKind; name: string; marker: boolean }[] = [
   ...STICKERS.map((s) => ({ id: s.id as ShapeKind, name: s.name, marker: true })),
 ]
 
-export type InfoKind = 'bars' | 'columns' | 'line' | 'donut' | 'stats' | 'steps' | 'list' | 'table'
+export type InfoKind = 'bars' | 'columns' | 'line' | 'donut' | 'stats' | 'steps' | 'list' | 'table' | 'ring' | 'people' | 'versus' | 'rank'
+
+/** r67 — transitions that show both clips at once (the older ones cover the cut). */
+export type MixId = 'x-fade' | 'x-blur' | 'x-zoom' | 'x-left' | 'x-up' | 'x-wipe' | 'x-black' | 'x-white' | 'x-right' | 'x-down' | 'x-circle' | 'x-blinds' | 'x-diagonal' | 'x-spin' | 'x-glitch'
+export type TransId = TransitionId | MixId
+export const MIXES: { id: MixId; name: string; hint: string; isNew?: boolean }[] = [
+  { id: 'x-fade', name: 'ক্রসফেড', hint: 'এক ছবি গলে আরেক ছবি হয়' },
+  { id: 'x-blur', name: 'ঝাপসা মিলন', hint: 'ঝাপসা হয়ে পরের দৃশ্যে' },
+  { id: 'x-zoom', name: 'জুম করে ঢোকা', hint: 'কাছে গিয়ে পরের দৃশ্যে' },
+  { id: 'x-left', name: 'পাশে ঠেলা', hint: 'পরের দৃশ্য আগেরটিকে বাঁয়ে ঠেলে দেয়' },
+  { id: 'x-up', name: 'ওপরে ঠেলা', hint: 'রিলের মতো নিচ থেকে ওঠে' },
+  { id: 'x-wipe', name: 'মুছে দেখানো', hint: 'আলোর দাগ টেনে পরের দৃশ্য' },
+  { id: 'x-black', name: 'কালোয় মিলিয়ে', hint: 'সময় বা জায়গা বদলালে' },
+  { id: 'x-white', name: 'সাদায় মিলিয়ে', hint: 'স্মৃতি বা পুরোনো দৃশ্যে' },
+  // r68
+  { id: 'x-diagonal', name: 'তিন রঙের কোণাকুনি', hint: 'লাল-হলুদ-সবুজ দাগ টেনে পরের দৃশ্য', isNew: true },
+  { id: 'x-circle', name: 'গোল হয়ে খোলা', hint: 'মাঝ থেকে বৃত্ত বড় হয়', isNew: true },
+  { id: 'x-blinds', name: 'জানালার খড়খড়ি', hint: 'ফালি ফালি হয়ে বদলায়', isNew: true },
+  { id: 'x-spin', name: 'ঘুরে যাওয়া', hint: 'ক্যামেরা ঘুরে পরের দৃশ্যে, রিলের জন্য', isNew: true },
+  { id: 'x-glitch', name: 'সিগন্যাল কাটা', hint: 'ছবি ছিঁড়ে যায়: অপরাধ, প্রযুক্তি, ফাঁস', isNew: true },
+  { id: 'x-right', name: 'ডানে ঠেলা', hint: 'আগের কথায় ফেরা, উল্টো দিকে ঠেলা', isNew: true },
+  { id: 'x-down', name: 'নিচে ঠেলা', hint: 'পরের দৃশ্য ওপর থেকে নামে', isNew: true },
+]
+export const ALL_TRANS: { id: TransId; name: string; hint?: string }[] = [TRANSITIONS.find((t) => t.id === 'none')!, ...MIXES, ...TRANSITIONS.filter((t) => t.id !== 'none')]
+export const isMix = (id: TransId): id is MixId => id.startsWith('x-')
+
+export type Level = 'off' | 'low' | 'medium' | 'high'
+export const LEVELS: { id: Level; name: string }[] = [
+  { id: 'off', name: 'বন্ধ' },
+  { id: 'low', name: 'কম' },
+  { id: 'medium', name: 'মাঝারি' },
+  { id: 'high', name: 'বেশি' },
+]
 
 export interface Clip {
   id: string
@@ -159,7 +193,7 @@ export interface Clip {
   animOut: AnimId
   animOutDur: number
   /** A cover transition at the start of the clip (over the whole picture). */
-  trans: TransitionId
+  trans: TransId
   transDur: number
 
   // ---- video / image / audio ----
@@ -175,6 +209,10 @@ export interface Clip {
   panX: number
   panY: number
   flip: boolean
+  /** Quarter turns, for footage filmed sideways. */
+  turn: 0 | 90 | 180 | 270
+  /** Where the subject is over the source's time, so a wide video follows it on a tall canvas. */
+  follow?: { step: number; xs: number[]; ys: number[] }
   radius: number
   border: number
   borderColor: string
@@ -191,18 +229,58 @@ export interface Clip {
   text?: TextProps
   shape?: { kind: ShapeKind; color: string; filled: boolean; label: string; angle: number }
   graphic?: { kind: GraphicKind; text: string; sub: string; value: number; value2: number; color: Graphic['color'] }
-  info?: { kind: InfoKind; title: string; rows: string; unit: string; source: string; dark: boolean; color: string }
-  lower?: { style: LowerThirdId; text: string; sub: string; pos: 'bl' | 'br' | 'tl' | 'tr' | 'bc' }
-  frame?: { id: FrameId; title: string; kicker: string; footer: 'ticker' | 'brand' | 'ad-text' | 'none'; ticker: string; adText: string; date: boolean; titlePos: 'top' | 'bottom'; titleScale: number; badgeMode: 'auto' | 'custom' | 'off'; badge: string; inset: boolean }
+  info?: { kind: InfoKind; title: string; rows: string; unit: string; source: string; dark: boolean; color: string; titleScale: number; textScale: number }
+  lower?: { style: LowerId; text: string; sub: string; pos: 'bl' | 'br' | 'tl' | 'tr' | 'bc'; scale: number }
+  frame?: { id: FrameId; title: string; kicker: string; footer: 'ticker' | 'brand' | 'ad-text' | 'ad-image' | 'none'; ticker: string; adText: string; adMedia: string; size: FrameSize; top: number; bottom: number; motion: 'lively' | 'calm'; titleFont: 'sans' | 'display'; date: boolean; titlePos: 'top' | 'bottom'; titleScale: number; badgeMode: 'auto' | 'custom' | 'off'; badge: string; inset: boolean }
   scene?: { id: string; text: string; sfx: boolean }
-  brand?: { kind: 'logo' | 'watermark'; corner: 'tr' | 'tl' | 'br' | 'bl'; size: number; plate: boolean; anim: 'reveal' | 'spin' | 'pulse' | 'static' }
+  brand?: { kind: 'logo' | 'watermark'; corner: Corner; size: number; plate: boolean; anim: LogoStyle; every: number; style: WatermarkStyle; alpha: number; site: boolean }
+  /** A client's small ad in a corner: a picture or a short clip (`media`), words, or both taking turns. */
+  ad?: { text: string; sub: string; corner: Corner; size: number; plate: boolean; label: boolean; show: 'always' | 'cycle'; every: number; stay: number; swap: number; anim: 'flip' | 'roll' | 'fade'; accent: string }
+  progress?: { color: 'red' | 'yellow' | 'blue' | 'white' | 'tri' }
+  /** Subtitles; times are counted from the start of the clip. */
+  subs?: { style: SubStyle; size: number; items: SubLine[] }
+  /** Covers a bad word: speech goes down and this sounds instead. */
+  bleep?: { sound: BleepSound }
   blur?: { mode: 'blur' | 'pixel' }
   music?: MusicId
   sfx?: SfxId
   /** Music: goes down while someone speaks. */
   duck: boolean
   /** Speech: low hum cut, voice brought forward. */
-  clean: boolean
+  clean: 'off' | 'clear' | 'strong'
+  /** Background noise taken down. */
+  denoise: Level
+  /** Music under the speech taken down. */
+  unmusic: Level
+  /** Placed by a news template: the next template takes its place. */
+  tpl?: boolean
+  /** r68: placed by a preset at a distance from the video's end; it keeps that distance. */
+  tail?: boolean
+}
+
+export type Corner = 'tr' | 'tl' | 'br' | 'bl'
+export type LowerId = LowerThirdId | (typeof CAPTION_STYLES)[number]['id']
+export const LOWERS: { id: LowerId; name: string; hint: string }[] = [...LOWER_THIRDS, ...CAPTION_STYLES.filter((c) => c.id !== 'subtitle')]
+
+/** The thumbnail made in the studio. */
+export interface ThumbPlan extends Omit<ThumbDesign, 'on' | 'at' | 'face'> {
+  /** Project second of the picture; null = the studio picks one. */
+  at: number | null
+  /** A picture of the project instead of a moment of the video. */
+  image: string
+  face: string
+}
+
+/** r68 — what a preset sets for clips that are still to come. */
+export interface Defaults {
+  vol: number
+  clean: Clip['clean']
+  denoise: Level
+  unmusic: Level
+  fit: Clip['fit']
+  trans: TransId
+  subStyle: SubStyle
+  subSize: number
 }
 
 export interface Project {
@@ -220,6 +298,8 @@ export interface Project {
   loudness: 'off' | '-14' | '-16'
   /** The video news this project was opened from. */
   source?: { videoId: number; title: string }
+  thumb?: ThumbPlan
+  defaults?: Partial<Defaults>
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4)
@@ -276,6 +356,7 @@ export function newClip(type: ClipType, patch: Partial<Clip> = {}): Clip {
     panX: 0,
     panY: 0,
     flip: false,
+    turn: 0,
     radius: 0,
     border: 0,
     borderColor: '#FFFFFF',
@@ -287,7 +368,9 @@ export function newClip(type: ClipType, patch: Partial<Clip> = {}): Clip {
     parts: [],
     span: [0, 1],
     duck: true,
-    clean: false,
+    clean: 'off',
+    denoise: 'off',
+    unmusic: 'off',
     ...patch,
   }
 }
@@ -312,10 +395,12 @@ export function newProject(name: string, canvas: CanvasId = '16:9'): Project {
 
 export const clipEnd = (c: Clip) => c.start + c.dur
 export const projectEnd = (p: Project) => p.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0)
-export const isAudioType = (t: ClipType) => t === 'audio' || t === 'music' || t === 'sfx'
+export const isAudioType = (t: ClipType) => t === 'audio' || t === 'music' || t === 'sfx' || t === 'bleep'
 export const trackKindFor = (t: ClipType): Track['kind'] => (isAudioType(t) ? 'audio' : 'visual')
 /** Things with a box on the canvas that can be dragged and resized. */
 export const hasBox = (c: Clip) => ['video', 'image', 'text', 'shape', 'graphic', 'info', 'blur'].includes(c.type)
+/** Every file a clip needs (a frame can carry an advertiser's banner). */
+export const filesOf = (c: Clip) => [c.media, c.frame?.footer === 'ad-image' ? c.frame.adMedia : ''].filter((x): x is string => !!x)
 export const mediaOf = (p: Project, c: Clip) => (c.media ? p.media.find((m) => m.id === c.media) : undefined)
 export const mainTrack = (p: Project) => p.tracks.find((t) => t.magnet) ?? [...p.tracks].reverse().find((t) => t.kind === 'visual')!
 export const onTrack = (p: Project, id: string) => p.clips.filter((c) => c.track === id).sort((a, b) => a.start - b.start)
@@ -525,6 +610,170 @@ export function removeTrack(p: Project, id: string): Project {
   return { ...p, tracks: p.tracks.filter((x) => x.id !== id), clips: p.clips.filter((c) => c.track !== id) }
 }
 
+// ---- working by time (every row together) ----
+
+/** Takes [a, b) out of the whole video: every row closes up, so words, sound and picture stay together. */
+export function cutRange(p: Project, from: number, to: number): Project {
+  const a = snapFrame(Math.max(0, from))
+  const b = snapFrame(Math.min(to, projectEnd(p)))
+  const len = b - a
+  if (len < 0.5 / FPS) return p
+  const clips: Clip[] = []
+  for (const c of p.clips) {
+    const end = clipEnd(c)
+    if (end <= a + 1e-4) clips.push(c)
+    else if (c.start >= b - 1e-4) clips.push({ ...c, start: snapFrame(c.start - len) })
+    else {
+      const left = Math.max(0, snapFrame(a - c.start))
+      const right = Math.max(0, snapFrame(end - b))
+      const at = (d: number) => c.span[0] + (c.span[1] - c.span[0]) * (d / c.dur)
+      if (c.type === 'video' || c.type === 'audio' || c.type === 'image') {
+        if (left >= MIN_CLIP / 2) clips.push({ ...c, dur: left, animOut: 'none', fadeOut: 0, span: [c.span[0], at(left)] })
+        if (right >= MIN_CLIP / 2) {
+          const gone = snapFrame(b - c.start)
+          clips.push({ ...c, id: left >= MIN_CLIP / 2 ? uid() : c.id, start: a, dur: right, in: r3(c.in + gone * c.speed), animIn: 'none', trans: left ? 'none' : c.trans, fadeIn: 0, span: [at(gone), c.span[1]] })
+        }
+      } else if (left + right >= MIN_CLIP) {
+        // a drawn thing simply gets shorter
+        const subs = c.subs && { ...c.subs, items: cutLines(c.subs.items, a - c.start, b - c.start) }
+        clips.push({ ...c, start: c.start < a ? c.start : a, dur: snapFrame(left + right), ...(subs ? { subs } : {}) })
+      }
+    }
+  }
+  return pack({ ...p, clips })
+}
+function cutLines(items: SubLine[], a: number, b: number): SubLine[] {
+  const from = Math.max(0, a)
+  const move = (t: number) => (t <= from ? t : t <= b ? from : t - (b - from))
+  return items.map((x) => ({ ...x, at: r3(move(x.at)), end: r3(move(x.end)) })).filter((x) => x.end - x.at > 0.15)
+}
+/** Several parts at once, given in the video's present times. */
+export const cutRanges = (p: Project, list: [number, number][]) => joinRanges(list).reverse().reduce((q, [a, b]) => cutRange(q, a, b), p)
+export function keepRanges(p: Project, list: [number, number][]): Project {
+  const keep = joinRanges(list)
+  const out: [number, number][] = []
+  let at = 0
+  for (const [a, b] of keep) {
+    if (a > at) out.push([at, a])
+    at = b
+  }
+  const end = projectEnd(p)
+  if (at < end) out.push([at, end])
+  return cutRanges(p, out)
+}
+export function joinRanges(list: [number, number][]): [number, number][] {
+  const out: [number, number][] = []
+  for (const [x, y] of [...list].sort((a, b) => Math.min(...a) - Math.min(...b))) {
+    const [a, b] = [Math.min(x, y), Math.max(x, y)]
+    const last = out[out.length - 1]
+    if (last && a <= last[1] + 1e-3) last[1] = Math.max(last[1], b)
+    else if (b > a) out.push([a, b])
+  }
+  return out
+}
+
+/** Things that belong to the whole video grow with it when time is put in; the rest moves along. */
+const SPREADS: ClipType[] = ['frame', 'brand', 'ad', 'progress', 'music', 'subs']
+/** Puts `add` (end to end) into the main row at `at` and makes room for them on every row. */
+export function insertAt(p: Project, at: number, add: Clip[]): Project {
+  const main = mainTrack(p)
+  const T = snapFrame(at)
+  const len = add.reduce((n, c) => n + c.dur, 0)
+  const cut = splitAt(p, T, onTrack(p, main.id).filter((c) => T > c.start && T < clipEnd(c)).map((c) => c.id)).project
+  const clips: Clip[] = []
+  for (const c of cut.clips) {
+    if (c.track === main.id) clips.push(c.start >= T - 1e-3 ? { ...c, start: c.start + len } : c)
+    else if (clipEnd(c) <= T + 1e-3) clips.push(c)
+    else if (SPREADS.includes(c.type) && c.start < Math.max(T, 0.05) + 1e-3) clips.push({ ...c, dur: snapFrame(c.dur + len), ...(c.subs ? { subs: { ...c.subs, items: c.subs.items.map((x) => (x.at >= T - c.start - 0.05 ? { ...x, at: r3(x.at + len), end: r3(x.end + len) } : x)) } } : {}) })
+    else if (c.start >= T - 1e-3) clips.push({ ...c, start: snapFrame(c.start + len) })
+    // a covered face stays covered on both sides of what is put in
+    else if (c.type === 'blur') clips.push({ ...c, dur: snapFrame(c.dur + len) })
+    else if (c.type === 'video' || c.type === 'audio') {
+      // running sound or picture stops for the new part and carries on after it
+      const left = snapFrame(T - c.start)
+      clips.push({ ...c, dur: left, animOut: 'none', fadeOut: 0 }, { ...c, id: uid(), start: snapFrame(T + len), dur: snapFrame(c.dur - left), in: r3(c.in + left * c.speed), animIn: 'none', fadeIn: 0, trans: 'none' })
+    } else clips.push(c)
+  }
+  let start = T
+  for (const c of add) {
+    clips.push({ ...c, track: main.id, start })
+    start = snapFrame(start + c.dur)
+  }
+  return pack({ ...cut, clips })
+}
+
+/** Copies of what the main row shows in [a, b). */
+export function sliceMain(p: Project, from: number, to: number): Clip[] {
+  const out: Clip[] = []
+  for (const c of onTrack(p, mainTrack(p).id)) {
+    const a = snapFrame(Math.max(from, c.start))
+    const b = snapFrame(Math.min(to, clipEnd(c)))
+    if (b - a < MIN_CLIP / 2) continue
+    const at = (t: number) => c.span[0] + (c.span[1] - c.span[0]) * ((t - c.start) / c.dur)
+    out.push({ ...structuredClone(c), id: uid(), start: a, dur: snapFrame(b - a), in: r3(c.in + (a - c.start) * c.speed), trans: 'none', animIn: 'none', animOut: 'none', fadeIn: 0, fadeOut: 0, span: [at(a), at(b)] })
+  }
+  return out
+}
+
+const isOutro = (c: Clip) => c.type === 'scene' && (c.scene!.id.startsWith('house-') || OUTROS.some((o) => o.id === c.scene!.id))
+/** The end card(s), or our own promo, standing at the very end of the main row. */
+export function endCards(p: Project): Clip[] {
+  const row = onTrack(p, mainTrack(p).id)
+  let i = row.length
+  while (i > 0 && isOutro(row[i - 1])) i--
+  return row.slice(i)
+}
+export const mainEnd = (p: Project) => Math.max(0, ...onTrack(p, mainTrack(p).id).map(clipEnd))
+/** Where the news itself ends: before an end card. */
+export const bodyEnd = (p: Project) => endCards(p)[0]?.start ?? mainEnd(p)
+/** How long the video is taken to be while the main row is still empty. */
+export const GUESS = 12
+
+/**
+ * Things laid over the whole video keep covering it when it gets longer or shorter, up to the end
+ * or up to the end card, whichever they reached. `touched` are the clips the user is working on
+ * right now: those are left as they were set.
+ */
+export function followEnd(old: Project, next: Project, touched: string[]): Project {
+  const [a, b] = [mainEnd(old), mainEnd(next)]
+  const [ca, cb] = [bodyEnd(old), bodyEnd(next)]
+  if ((Math.abs(a - b) < 1e-3 && Math.abs(ca - cb) < 1e-3) || b < MIN_CLIP) return next
+  const was = new Map(old.clips.map((c) => [c.id, c]))
+  let changed = false
+  // what keeps its distance from the end moves first, so that it does not stand in the way of the rest
+  const moved = next.clips.map((c) => {
+    const o = was.get(c.id)
+    if (!o || (touched.includes(c.id) && o !== c)) return c
+    if (c.tail && cb >= MIN_CLIP) {
+      const start = snapFrame(Math.max(0, o.start + cb - (ca || GUESS)))
+      if (Math.abs(start - c.start) < 1e-3) return c
+      changed = true
+      return { ...c, start }
+    }
+    return c
+  })
+  const clips = moved.map((c) => {
+    const o = was.get(c.id)
+    if (!o || c.tail || (touched.includes(c.id) && o !== c)) return c
+    if (!SPREADS.includes(c.type) || c.type === 'subs') return c
+    const end = clipEnd(o)
+    // music plays on under the end card; frames and logos stop before it
+    if (c.type === 'music' && (ca < MIN_CLIP ? c.start < 0.05 && cb >= MIN_CLIP : Math.abs(end - ca) < 0.06 || Math.abs(end - a) < 0.06)) {
+      const stop = Math.min(b, ...moved.filter((x) => x.track === c.track && x.id !== c.id && x.start > c.start).map((x) => x.start))
+      if (stop - c.start < MIN_CLIP || Math.abs(clipEnd(c) - stop) < 1e-3) return c
+      changed = true
+      return { ...c, dur: snapFrame(stop - c.start) }
+    }
+    const to = ca < MIN_CLIP ? (c.start < 0.05 ? (cb >= MIN_CLIP ? cb : null) : null) : Math.abs(end - ca) < 0.06 ? cb : Math.abs(end - a) < 0.06 ? b : null
+    if (to === null || c.start > to - MIN_CLIP) return c
+    const stop = Math.min(to, ...moved.filter((x) => x.track === c.track && x.id !== c.id && x.start > c.start).map((x) => x.start))
+    if (Math.abs(clipEnd(c) - stop) < 1e-3) return c
+    changed = true
+    return { ...c, dur: snapFrame(stop - c.start) }
+  })
+  return changed ? { ...next, clips } : next
+}
+
 /** Swaps a row with its neighbour of the same kind (what covers what). */
 export function shiftTrack(p: Project, id: string, dir: -1 | 1): Project {
   const i = p.tracks.findIndex((t) => t.id === id)
@@ -544,11 +793,13 @@ export function snapPoints(p: Project, skip: Set<string>, playhead: number): num
 
 /** Files a clip still uses that are not in the folder. */
 export function missingUsed(p: Project, missing: Set<string>): MediaItem[] {
-  const used = new Set(p.clips.map((c) => c.media).filter(Boolean))
+  const used = new Set([...p.clips.flatMap(filesOf), p.thumb?.image, p.thumb?.face])
   return p.media.filter((m) => used.has(m.id) && missing.has(m.id))
 }
 
 export const sceneDur = (id: string): number => {
+  if (id === 'ad-in') return AD_IN_CARD
+  if (id === 'ad-out') return AD_OUT_CARD
   if (id.startsWith('house-')) return houseAdDur(id.slice(6) as (typeof HOUSE_ADS)[number]['id'])
   return [...INTROS, ...OUTROS].find((s) => s.id === (id as IntroId & OutroId))?.duration ?? 4
 }
@@ -563,7 +814,8 @@ const view = (v: any, z = 1): View => ({ x: num(v?.x, 0.5, 0, 1), y: num(v?.y, 0
 /** A file path inside the project's own folder: never one that climbs out of it. */
 const safePath = (v: unknown) => (typeof v === 'string' && /^(media|cache)\/[^/\\]+$/.test(v) && !v.includes('..') ? v : '')
 
-const TYPES: ClipType[] = ['video', 'image', 'text', 'shape', 'graphic', 'info', 'lower', 'frame', 'scene', 'brand', 'blur', 'audio', 'music', 'sfx']
+const CORNERS = ['tr', 'tl', 'br', 'bl'] as const
+const TYPES: ClipType[] = ['video', 'image', 'text', 'shape', 'graphic', 'info', 'lower', 'frame', 'scene', 'brand', 'ad', 'progress', 'subs', 'blur', 'audio', 'music', 'sfx', 'bleep']
 export const INFO_KINDS: { id: InfoKind; name: string; hint: string; rows: string; title: string; unit: string }[] = [
   { id: 'bars', name: 'দণ্ড চার্ট', hint: 'নামের পাশে লম্বা দণ্ড — কে কত', title: 'কোন জেলায় কত', rows: 'ঢাকা | 45\nচট্টগ্রাম | 32\nরাজশাহী | 18\nখুলনা | 12', unit: '' },
   { id: 'columns', name: 'খাড়া চার্ট', hint: 'বছর বা মাস ধরে তুলনা', title: 'বছর ধরে হিসাব', rows: '২০২৩ | 40\n২০২৪ | 55\n২০২৫ | 48\n২০২৬ | 72', unit: '' },
@@ -573,8 +825,30 @@ export const INFO_KINDS: { id: InfoKind; name: string; hint: string; rows: strin
   { id: 'steps', name: 'ঘটনাক্রম', hint: 'সময় ধরে কী ঘটল', title: 'যেভাবে ঘটল', rows: 'সকাল ৮টা | আগুনের সূত্রপাত\nসকাল ৮:২০ | ফায়ার সার্ভিস পৌঁছায়\nদুপুর ১২টা | আগুন নিয়ন্ত্রণে', unit: '' },
   { id: 'list', name: 'মূল পয়েন্ট', hint: 'পয়েন্ট একে একে আসে', title: 'যা জানা গেল', rows: 'তদন্ত কমিটি গঠন\nতিন দিনের মধ্যে প্রতিবেদন\nক্ষতিগ্রস্তরা সহায়তা পাবেন', unit: '' },
   { id: 'table', name: 'টেবিল', hint: 'সারি ও কলাম — | দিয়ে ভাগ করুন', title: 'বাজারদর', rows: 'পণ্য | গত সপ্তাহ | আজ\nচাল | ৬৫ | ৭০\nডাল | ১২০ | ১২৫\nপেঁয়াজ | ৮০ | ৬০', unit: '' },
+  { id: 'ring', name: 'শতাংশের বৃত্ত', hint: '১০০ ভাগের কত ভাগ — বৃত্ত ভরে ওঠে', title: 'পাসের হার', rows: 'এ বছর | 78\nগত বছর | 72', unit: '%' },
+  { id: 'people', name: 'প্রতি দশে কজন', hint: 'দশজনের সারিতে কতজন, রঙে দেখায়', title: 'প্রতি দশে কতজন', rows: 'নিরাপদ পানি পান | 7\nপান না | 3', unit: '' },
+  { id: 'versus', name: 'মুখোমুখি', hint: 'দুই পক্ষ বা দুই সময়ের তুলনা', title: 'আগে ও এখন', rows: 'আগে | 120\nএখন | 85', unit: '' },
+  { id: 'rank', name: 'সেরা তালিকা', hint: 'ক্রমিক নম্বরসহ শীর্ষ তালিকা', title: 'শীর্ষ পাঁচ', rows: 'প্রথম নাম | 98\nদ্বিতীয় নাম | 91\nতৃতীয় নাম | 87\nচতুর্থ নাম | 80\nপঞ্চম নাম | 76', unit: '' },
 ]
 export const INFO_COLORS = ['#2A6FDB', '#D98A0B', '#15803D', '#D6409F', '#7C3AED']
+
+export function normalizeThumb(raw: any): ThumbPlan {
+  const { on: _on, at: _at, face: _face, ...design } = normalizeConfig({ thumb: { ...raw, at: null, face: null } }).thumb
+  return { ...design, at: raw?.at === null || raw?.at === undefined ? null : num(raw.at, 0, 0, 86400), image: str(raw?.image, 24), face: str(raw?.face, 24) }
+}
+
+export function normalizeDefaults(d: any): Partial<Defaults> {
+  const out: Partial<Defaults> = {}
+  if (d?.vol !== undefined) out.vol = num(d.vol, 1, 0, 2)
+  if (d?.clean) out.clean = oneOf(d.clean, ['off', 'clear', 'strong'] as const, 'off')
+  if (d?.denoise) out.denoise = oneOf(d.denoise, LEVELS.map((l) => l.id), 'off')
+  if (d?.unmusic) out.unmusic = oneOf(d.unmusic, LEVELS.map((l) => l.id), 'off')
+  if (d?.fit) out.fit = oneOf(d.fit, ['cover', 'contain', 'blur'] as const, 'blur')
+  if (d?.trans) out.trans = oneOf(d.trans, ALL_TRANS.map((t) => t.id), 'none')
+  if (d?.subStyle) out.subStyle = oneOf(d.subStyle, SUB_STYLES.map((x) => x.id), 'box')
+  if (d?.subSize !== undefined) out.subSize = num(d.subSize, 1, 0.6, 2)
+  return out
+}
 
 /** Makes any saved value a valid project (an old or hand-edited file never breaks the studio). */
 export function normalizeProject(raw: unknown): Project | null {
@@ -599,6 +873,7 @@ export function normalizeProject(raw: unknown): Project | null {
       w: num(m.w, 0, 0, 20000),
       h: num(m.h, 0, 0, 20000),
       hasAudio: !!m.hasAudio,
+      ...(num(m.lib, 0, 0, 1e12) ? { lib: num(m.lib, 0, 0, 1e12) } : {}),
       ...(safePath(m.proxy) ? { proxy: safePath(m.proxy) } : {}),
       ...(m.origin && num(m.origin.videoId, 0, 0, 1e12) ? { origin: { videoId: num(m.origin.videoId, 0, 0, 1e12), attachmentId: num(m.origin.attachmentId, 0, 0, 1e12), hd: !!m.origin.hd, clip: num(m.origin.clip, 0, 0, 1e12) } } : {}),
     }))
@@ -626,7 +901,7 @@ export function normalizeProject(raw: unknown): Project | null {
       animInDur: num(c.animInDur, 0.5, 0.1, 5),
       animOut: oneOf(c.animOut, anims, 'none'),
       animOutDur: num(c.animOutDur, 0.4, 0.1, 5),
-      trans: oneOf(c.trans, TRANSITIONS.map((t) => t.id), 'none'),
+      trans: oneOf(c.trans, ALL_TRANS.map((t) => t.id), 'none'),
       transDur: num(c.transDur, 0.6, 0.3, 1.5),
       media: typeof c.media === 'string' ? c.media : undefined,
       in: num(c.in, 0, 0, 86400),
@@ -639,6 +914,8 @@ export function normalizeProject(raw: unknown): Project | null {
       panX: num(c.panX, 0, -1, 1),
       panY: num(c.panY, 0, -1, 1),
       flip: !!c.flip,
+      turn: ([90, 180, 270] as const).find((x) => x === c.turn) ?? 0,
+      ...(Array.isArray(c.follow?.xs) && c.follow.xs.length ? { follow: { step: num(c.follow.step, 0.5, 0.1, 5), xs: c.follow.xs.slice(0, 5000).map((v: any) => num(v, 0.5, 0, 1)), ys: (Array.isArray(c.follow.ys) ? c.follow.ys : []).slice(0, 5000).map((v: any) => num(v, 0.5, 0, 1)) } } : {}),
       radius: num(c.radius, 0, 0, 0.5),
       border: num(c.border, 0, 0, 0.05),
       borderColor: hex(c.borderColor, '#FFFFFF'),
@@ -650,7 +927,12 @@ export function normalizeProject(raw: unknown): Project | null {
       parts: (Array.isArray(c.parts) ? c.parts : []).slice(0, 10).map((v: any) => view(v, 2.2)),
       span: [num(c.span?.[0], 0, 0, 1), num(c.span?.[1], 1, 0, 1)],
       duck: c.duck !== false,
-      clean: !!c.clean,
+      // r66 kept only on / off
+      clean: c.clean === true ? 'clear' : oneOf(c.clean, ['off', 'clear', 'strong'] as const, 'off'),
+      denoise: oneOf(c.denoise, LEVELS.map((l) => l.id), 'off'),
+      unmusic: oneOf(c.unmusic, LEVELS.map((l) => l.id), 'off'),
+      ...(c.tpl ? { tpl: true } : {}),
+      ...(c.tail ? { tail: true } : {}),
     }
     if (c.type === 'text') {
       const t = c.text ?? {}
@@ -678,16 +960,22 @@ export function normalizeProject(raw: unknown): Project | null {
       out.graphic = { kind: oneOf(g.kind, GRAPHICS.map((x) => x.id), 'counter'), text: str(g.text, 400), sub: str(g.sub, 160), value: num(g.value, 0, -1e12, 1e12), value2: num(g.value2, 0, -1e12, 1e12), color: oneOf(g.color, ['red', 'blue', 'navy', 'gold', 'green'] as const, 'red') }
     } else if (c.type === 'info') {
       const g = c.info ?? {}
-      out.info = { kind: oneOf(g.kind, INFO_KINDS.map((x) => x.id), 'bars'), title: str(g.title, 160), rows: str(g.rows, 2000), unit: str(g.unit, 20), source: str(g.source, 160), dark: !!g.dark, color: hex(g.color, INFO_COLORS[0]) }
+      out.info = { kind: oneOf(g.kind, INFO_KINDS.map((x) => x.id), 'bars'), title: str(g.title, 160), rows: str(g.rows, 2000), unit: str(g.unit, 20), source: str(g.source, 160), dark: !!g.dark, color: hex(g.color, INFO_COLORS[0]), titleScale: num(g.titleScale, 1, 0.5, 2.5), textScale: num(g.textScale, 1, 0.5, 2.5) }
     } else if (c.type === 'lower') {
-      out.lower = { style: oneOf(c.lower?.style, LOWER_THIRDS.map((x) => x.id), 'lt-nil'), text: str(c.lower?.text, 120), sub: str(c.lower?.sub, 160), pos: oneOf(c.lower?.pos, ['bl', 'br', 'tl', 'tr', 'bc'] as const, 'bl') }
+      out.lower = { style: oneOf(c.lower?.style, LOWERS.map((x) => x.id), 'lt-nil'), text: str(c.lower?.text, 120), sub: str(c.lower?.sub, 160), pos: oneOf(c.lower?.pos, ['bl', 'br', 'tl', 'tr', 'bc'] as const, 'bl'), scale: num(c.lower?.scale, 1, 0.6, 2) }
     } else if (c.type === 'frame') {
       const f = c.frame ?? {}
       out.frame = {
         id: oneOf(f.id, FRAMES.map((x) => x.id) as FrameId[], 'news'),
         title: str(f.title, 300),
         kicker: str(f.kicker, 60),
-        footer: oneOf(f.footer, ['ticker', 'brand', 'ad-text', 'none'] as const, 'ticker'),
+        footer: oneOf(f.footer, ['ticker', 'brand', 'ad-text', 'ad-image', 'none'] as const, 'ticker'),
+        adMedia: str(f.adMedia, 24),
+        size: oneOf(f.size, FRAME_SIZES.map((x) => x.id), 'auto'),
+        top: num(f.top, 1, 1, 2),
+        bottom: num(f.bottom, 1, 1, 2),
+        motion: oneOf(f.motion, ['lively', 'calm'] as const, 'lively'),
+        titleFont: oneOf(f.titleFont, ['sans', 'display'] as const, 'sans'),
         ticker: str(f.ticker, 1000),
         adText: str(f.adText, 300),
         date: f.date !== false,
@@ -698,11 +986,54 @@ export function normalizeProject(raw: unknown): Project | null {
         inset: f.inset !== false,
       }
     } else if (c.type === 'scene') {
-      const known = [...INTROS, ...OUTROS].some((s) => s.id === c.scene?.id && s.duration) || HOUSE_ADS.some((h) => `house-${h.id}` === c.scene?.id)
+      const known = [...INTROS, ...OUTROS].some((s) => s.id === c.scene?.id && s.duration) || HOUSE_ADS.some((h) => `house-${h.id}` === c.scene?.id) || ['ad-in', 'ad-out'].includes(c.scene?.id)
       if (!known) continue
       out.scene = { id: c.scene.id, text: str(c.scene.text, 300), sfx: c.scene.sfx !== false }
     } else if (c.type === 'brand') {
-      out.brand = { kind: c.brand?.kind === 'watermark' ? 'watermark' : 'logo', corner: oneOf(c.brand?.corner, ['tr', 'tl', 'br', 'bl'] as const, 'tr'), size: num(c.brand?.size, DEFAULT_CONFIG.logo.size, 3, 14), plate: c.brand?.plate !== false, anim: oneOf(c.brand?.anim, ['reveal', 'spin', 'pulse', 'static'] as const, 'reveal') }
+      const b = c.brand ?? {}
+      const w = DEFAULT_CONFIG.watermark
+      out.brand = {
+        kind: b.kind === 'watermark' ? 'watermark' : 'logo',
+        corner: oneOf(b.corner, CORNERS, 'tr'),
+        size: num(b.size, DEFAULT_CONFIG.logo.size, 3, 14),
+        plate: b.plate !== false,
+        anim: oneOf(b.anim, LOGO_STYLES.map((x) => x.id), 'reveal'),
+        every: num(b.every, b.kind === 'watermark' ? w.every : DEFAULT_CONFIG.logo.every, 5, 60),
+        style: oneOf(b.style, WATERMARK_STYLES.map((x) => x.id), w.style),
+        alpha: num(b.alpha, w.opacity, 0.15, 1),
+        site: b.site !== false,
+      }
+    } else if (c.type === 'ad') {
+      const a = c.ad ?? {}
+      const d2 = DEFAULT_CONFIG.cornerAd
+      if (out.media && !mediaIds.has(out.media)) out.media = undefined
+      out.ad = {
+        text: str(a.text, 80),
+        sub: str(a.sub, 80),
+        corner: oneOf(a.corner, CORNERS, 'tl'),
+        size: num(a.size, d2.size, 4, 24),
+        plate: a.plate !== false,
+        label: a.label !== false,
+        show: oneOf(a.show, ['always', 'cycle'] as const, 'always'),
+        every: num(a.every, d2.every, 10, 300),
+        stay: num(a.stay, d2.stay, 3, 120),
+        swap: num(a.swap, d2.swap, 2, 15),
+        anim: oneOf(a.anim, ['flip', 'roll', 'fade'] as const, 'flip'),
+        accent: hex(a.accent, d2.accent),
+      }
+    } else if (c.type === 'progress') {
+      out.progress = { color: oneOf(c.progress?.color, ['red', 'yellow', 'blue', 'white', 'tri'] as const, 'red') }
+    } else if (c.type === 'subs') {
+      out.subs = {
+        style: oneOf(c.subs?.style, SUB_STYLES.map((x) => x.id), 'box'),
+        size: num(c.subs?.size, 1, 0.6, 2),
+        items: (Array.isArray(c.subs?.items) ? c.subs.items : [])
+          .map((x: any) => ({ at: num(x?.at, 0, 0, 86400), end: num(x?.end, 0, 0, 86400), text: str(x?.text, 300) }))
+          .filter((x: SubLine) => x.end > x.at)
+          .slice(0, 2000),
+      }
+    } else if (c.type === 'bleep') {
+      out.bleep = { sound: oneOf(c.bleep?.sound, BLEEP_SOUNDS.map((x) => x.id), 'beep') }
     } else if (c.type === 'blur') out.blur = { mode: c.blur?.mode === 'pixel' ? 'pixel' : 'blur' }
     else if (c.type === 'music') {
       if (!MUSIC.some((m) => m.id === c.music)) continue
@@ -723,6 +1054,8 @@ export function normalizeProject(raw: unknown): Project | null {
     tracks,
     clips,
     loudness: oneOf(o.loudness, ['off', '-14', '-16'] as const, '-14'),
+    ...(o.defaults && typeof o.defaults === 'object' ? { defaults: normalizeDefaults(o.defaults) } : {}),
+    ...(o.thumb && typeof o.thumb === 'object' ? { thumb: normalizeThumb(o.thumb) } : {}),
     ...(o.source && num(o.source.videoId, 0, 0, 1e12) ? { source: { videoId: num(o.source.videoId, 0, 0, 1e12), title: str(o.source.title, 300) } } : {}),
   }
 }

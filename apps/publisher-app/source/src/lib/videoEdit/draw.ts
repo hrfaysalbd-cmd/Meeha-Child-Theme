@@ -5121,7 +5121,7 @@ function drawMain(ctx: Ctx, env: DrawEnv, seg: Segment, local: number, pic: Pict
 }
 
 /** Round 29 — the subtitle line showing at main-video second `src`. */
-function drawSubtitle(ctx: Ctx, env: DrawEnv, src: number, lift: number) {
+export function drawSubtitle(ctx: Ctx, env: DrawEnv, src: number, lift: number) {
   const st = env.cfg.subtitles
   if (!st.on || !st.items.length) return
   const at = src - st.shift
@@ -5173,7 +5173,7 @@ function drawSubtitle(ctx: Ctx, env: DrawEnv, src: number, lift: number) {
 const PROGRESS_COLORS = { red: '#E11D2E', yellow: '#FFC20E', blue: '#2563EB', white: '#FFFFFF', tri: '#FFC20E' } as const
 
 /** Round 29 — a reel-style bar along the bottom of the picture: how much of the news has played. */
-function drawProgress(ctx: Ctx, env: DrawEnv, mainT: number) {
+export function drawProgress(ctx: Ctx, env: DrawEnv, mainT: number) {
   const pr = env.cfg.progress
   if (!pr.on || env.tl.mainDuration <= 0) return
   const v = env.L.video

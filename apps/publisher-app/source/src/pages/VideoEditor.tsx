@@ -156,7 +156,7 @@ export default function VideoEditor() {
   const [orientationTouched, setOrientationTouched] = useState(false)
   const [duration, setDuration] = useState<number | null>(null)
 
-  const [source, setSource] = useState<VideoSource>('upload')
+  const [source, setSource] = useState<VideoSource>('youtube')
   const [attachmentId, setAttachmentId] = useState<number | null>(null)
   const [videoUrl, setVideoUrl] = useState('')
   const [localUrl, setLocalUrl] = useState<string | null>(null)
@@ -241,7 +241,8 @@ export default function VideoEditor() {
     setOrientationAuto(false)
     setOrientationTouched(!!v)
     setDuration(v?.duration ?? null)
-    setSource(v?.source ?? 'upload')
+    // r67 (Hafiz): a new video news starts with the link; upload and the old editor stay beside it
+    setSource(v?.source ?? 'youtube')
     setAttachmentId(v?.source === 'upload' ? v.video_attachment_id : null)
     setVideoUrl(v?.source === 'upload' ? v.video_url : '')
     setYoutubeUrl(v?.source === 'youtube' ? v.video_url : '')
@@ -762,7 +763,7 @@ export default function VideoEditor() {
     <div>
       <PageHeader
         title={video ? 'ভিডিও সম্পাদনা' : 'নতুন ভিডিও নিউজ'}
-        subtitle={video ? `লেখক: ${video.author.name}` : 'আপলোড করা ভিডিও বা YouTube লিংক দিয়ে ভিডিও নিউজ তৈরি করুন।'}
+        subtitle={video ? `লেখক: ${video.author.name}` : 'স্টুডিওতে ভিডিও বানিয়ে YouTube-এ তুলুন, তারপর লিংকটি এখানে বসান।'}
         actions={
           <Button variant="ghost" onClick={() => navigate('/app/videos')}>
             ভিডিও তালিকা
@@ -783,8 +784,8 @@ export default function VideoEditor() {
               <div className="inline-flex rounded-lg bg-neutral-100 p-1 mb-4" role="tablist" aria-label="ভিডিওর উৎস">
                 {(
                   [
-                    ['upload', 'ফাইল আপলোড', IconUpload],
-                    ['youtube', 'YouTube লিংক', IconBrandYoutube],
+                    ['youtube', 'ভিডিও লিংক', IconBrandYoutube],
+                    ['upload', video?.source === 'upload' ? 'পাঠানো ভিডিও' : 'আপলোড (পুরোনো নিয়ম)', IconUpload],
                   ] as const
                 ).map(([value, label, Icon]) => (
                   <button
@@ -1090,9 +1091,9 @@ export default function VideoEditor() {
                             Edit in Studio
                           </a>
                         )}
-                        <Button size="sm" onClick={openStudio} disabled={studioBusy || !!saving} data-testid="studio-open">
+                        <Button size="sm" variant="secondary" onClick={openStudio} disabled={studioBusy || !!saving} data-testid="studio-open">
                           <IconWand className="w-3.5 h-3.5" />
-                          {studioBusy ? 'সংরক্ষণ হচ্ছে…' : video?.edit && fileIsSaved && !clearEdit ? 'আবার এডিট করুন' : 'এডিট ভিডিও'}
+                          {studioBusy ? 'সংরক্ষণ হচ্ছে…' : video?.edit && fileIsSaved && !clearEdit ? 'পুরোনো স্টুডিওতে আবার' : 'পুরোনো স্টুডিও'}
                         </Button>
                       </div>
                     </div>
@@ -1100,6 +1101,20 @@ export default function VideoEditor() {
                 </>
               ) : (
                 <>
+                  <div className="mb-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 flex items-center justify-between gap-3 flex-wrap" data-testid="new-studio">
+                    <p className="text-[12.5px] text-neutral-700 min-w-0 flex-1 basis-[220px]">
+                      {video?.source === 'upload' ? 'পাঠানো ভিডিওটি নতুন স্টুডিওতে এডিট করুন, YouTube-এ তুলে লিংকটি নিচে বসান।' : 'ভিডিও এখনো বানানো হয়নি? স্টুডিওতে বানিয়ে YouTube-এ তুলুন, তারপর লিংকটি নিচে বসান।'}
+                    </p>
+                    <a
+                      href={video?.source === 'upload' ? `/studio?video=${video.id}` : '/studio'}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0f1b2d] px-3 py-2 text-[12.5px] font-semibold text-white hover:bg-[#1e3049]"
+                    >
+                      <IconExternalLink className="w-3.5 h-3.5" />
+                      {video?.source === 'upload' ? 'Edit in Studio' : 'স্টুডিও খুলুন'}
+                    </a>
+                  </div>
                   <FieldLabel htmlFor="yt-url" label="YouTube লিংক" />
                   <input
                     id="yt-url"

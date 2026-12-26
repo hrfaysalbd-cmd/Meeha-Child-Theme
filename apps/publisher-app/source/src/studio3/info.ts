@@ -61,6 +61,8 @@ export function drawInfo(ctx: Ctx, c: Clip, r: Rect, t: number) {
   const grid = g.dark ? 'rgba(255,255,255,0.14)' : 'rgba(11,31,56,0.12)'
   const card = g.dark ? '#0B2746' : '#FFFFFF'
   const u = Math.min(r.w / 900, r.h / 560)
+  /** Words' size: title and body on their own, chosen by the desk. */
+  const ts = g.titleScale
   const out = 1 - win(t, c.dur - 0.35, c.dur)
   const open = ease.outCubic(win(t, 0, 0.45))
   if (out <= 0) return
@@ -82,7 +84,7 @@ export function drawInfo(ctx: Ctx, c: Clip, r: Rect, t: number) {
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   if (g.title.trim()) {
-    const f = fitText(ctx, g.title, display, w, 2, 46 * u, 26 * u, 1.2)
+    const f = fitText(ctx, g.title, display, w, ts > 1.2 ? 3 : 2, 46 * u * ts, 26 * u * Math.min(1, ts), 1.2)
     ctx.fillStyle = ink
     ctx.font = display(f.size)
     f.lines.forEach((l, i) => ctx.fillText(l, x, y + f.lineHeight * (i + 0.55)))
@@ -94,13 +96,13 @@ export function drawInfo(ctx: Ctx, c: Clip, r: Rect, t: number) {
   let bottom = r.y + r.h - 28 * u
   if (g.source.trim()) {
     ctx.fillStyle = soft
-    line(ctx, `সূত্র: ${g.source.trim()}`, x, bottom - 8 * u, w, (px) => body(500, px), 21 * u)
-    bottom -= 38 * u
+    line(ctx, `সূত্র: ${g.source.trim()}`, x, bottom - 8 * u, w, (px) => body(500, px), 21 * u * Math.min(1.5, g.textScale))
+    bottom -= 38 * u * Math.min(1.5, Math.max(1, g.textScale))
   }
   const area: Rect = { x, y, w, h: Math.max(20, bottom - y) }
   const rows = parseRows(g.rows)
   if (rows.length) {
-    const args: Args = { ctx, c, rows, a: area, t: t - 0.35, u, ink, soft, grid, card }
+    const args: Args = { ctx, c, rows, a: area, t: t - 0.35, u, z: g.textScale, ink, soft, grid, card }
     DRAW[g.kind](args)
   }
   ctx.restore()
@@ -113,6 +115,8 @@ interface Args {
   a: Rect
   t: number
   u: number
+  /** Size of the words chosen by the desk (1 = the design's own). */
+  z: number
   ink: string
   soft: string
   grid: string
@@ -129,12 +133,12 @@ function range(v: number[]): [number, number] {
 }
 
 const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
-  bars({ ctx, c, rows, a, t, u, ink, grid }) {
+  bars({ ctx, c, rows, a, t, u, z, ink, grid }) {
     const d = nums(rows)
     if (!d.length) return
-    const px = Math.min(32 * u, (a.h / d.length) * 0.46)
+    const px = Math.min(32 * u * z, (a.h / d.length) * Math.min(0.8, 0.46 * Math.max(1, z)))
     ctx.font = body(700, px)
-    const lw = Math.min(a.w * 0.36, Math.max(...d.map((r) => ctx.measureText(r.label).width)) + 20 * u)
+    const lw = Math.min(a.w * (z > 1.2 ? 0.46 : 0.36), Math.max(...d.map((r) => ctx.measureText(r.label).width)) + 20 * u)
     const vw = Math.max(...d.map((r) => ctx.measureText(fmt(r.value, c.info!.unit)).width)) + 20 * u
     const [lo, hi] = range(d.map((r) => r.value))
     const span = Math.max(10, a.w - lw - vw)
@@ -161,10 +165,10 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       ctx.fillText(fmt(Number.isInteger(r.value) ? Math.round(r.value * k) : r.value * k, c.info!.unit), x0 + (r.value >= 0 ? len : 0) + 12 * u, cy + px * 0.05)
     })
   },
-  columns({ ctx, c, rows, a, t, u, ink, soft, grid }) {
+  columns({ ctx, c, rows, a, t, u, z, ink, soft, grid }) {
     const d = nums(rows)
     if (!d.length) return
-    const px = Math.min(28 * u, (a.w / d.length) * 0.24)
+    const px = Math.min(28 * u * z, (a.w / d.length) * 0.24 * Math.max(1, z), a.h * 0.16)
     const [lo, hi] = range(d.map((r) => r.value))
     const top = a.y + px * 1.7
     const base = a.y + a.h - px * 1.9
@@ -190,10 +194,10 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
     ctx.fillStyle = grid
     ctx.fillRect(a.x, y0, a.w, 2 * u)
   },
-  line({ ctx, c, rows, a, t, u, ink, soft, grid, card }) {
+  line({ ctx, c, rows, a, t, u, z, ink, soft, grid, card }) {
     const d = nums(rows)
     if (!d.length) return
-    const px = Math.min(26 * u, (a.w / d.length) * 0.24)
+    const px = Math.min(26 * u * z, (a.w / d.length) * 0.24 * Math.max(1, z), a.h * 0.14)
     const vals = d.map((r) => r.value)
     const hi = Math.max(...vals)
     const lo = Math.min(...vals)
@@ -245,7 +249,7 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       }
     })
   },
-  donut({ ctx, c, rows, a, t, u, ink, soft }) {
+  donut({ ctx, c, rows, a, t, u, z, ink, soft }) {
     let d = nums(rows).filter((r) => r.value > 0)
     if (!d.length) return
     if (d.length > 5) {
@@ -277,7 +281,7 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
     const lx = wide ? cx + R + 44 * u : a.x + a.w * 0.08
     const ly = wide ? a.y : cy + R + 14 * u
     const lh = (wide ? a.h : a.y + a.h - ly) / d.length
-    const px = Math.min(32 * u, lh * 0.5)
+    const px = Math.min(32 * u * z, lh * Math.min(0.8, 0.5 * Math.max(1, z)))
     const lw = a.x + a.w - lx
     d.forEach((r, i) => {
       const y = ly + lh * (i + 0.5)
@@ -296,7 +300,7 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       line(ctx, r.label, lx + px * 1.2, y + px * 0.05, lw - vw - px * 1.7, (n) => body(700, n), px)
     })
   },
-  stats({ ctx, c, rows, a, t, u, soft, grid }) {
+  stats({ ctx, c, rows, a, t, u, z, soft, grid }) {
     const d = rows.slice(0, 6)
     const cols = a.w > a.h * 1.1 ? Math.min(3, d.length) : Math.min(2, d.length)
     const lines = Math.ceil(d.length / cols)
@@ -313,15 +317,15 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       ctx.textAlign = 'center'
       ctx.fillStyle = c.info!.color
       const v = r.value === null ? r.text || '—' : fmt(Number.isInteger(r.value) ? Math.round(r.value * k) : r.value * k, c.info!.unit)
-      line(ctx, v, x + cw / 2, y + ch * 0.4, cw * 0.86, display, Math.min(110 * u, ch * 0.46))
+      line(ctx, v, x + cw / 2, y + ch * 0.4, cw * 0.86, display, Math.min(110 * u * z, ch * Math.min(0.62, 0.46 * z)))
       ctx.fillStyle = soft
-      line(ctx, r.label, x + cw / 2, y + ch * 0.78, cw * 0.86, (n) => body(700, n), Math.min(32 * u, ch * 0.16))
+      line(ctx, r.label, x + cw / 2, y + ch * 0.78, cw * 0.86, (n) => body(700, n), Math.min(32 * u * z, ch * Math.min(0.26, 0.16 * z)))
     })
   },
-  steps({ ctx, c, rows, a, t, u, ink, soft, grid }) {
+  steps({ ctx, c, rows, a, t, u, z, ink, soft, grid }) {
     const d = rows.slice(0, 7)
     const rh = a.h / d.length
-    const px = Math.min(31 * u, rh * 0.3)
+    const px = Math.min(31 * u * z, rh * Math.min(0.4, 0.3 * Math.max(1, z)))
     const x = a.x + 14 * u
     ctx.fillStyle = grid
     ctx.fillRect(x - 2 * u, a.y + rh / 2, 4 * u, rh * (d.length - 1))
@@ -350,7 +354,7 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       ctx.restore()
     })
   },
-  list({ ctx, c, rows, a, t, u, ink }) {
+  list({ ctx, c, rows, a, t, u, z, ink }) {
     const d = rows.slice(0, 7)
     const rh = a.h / d.length
     d.forEach((r, i) => {
@@ -366,7 +370,7 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       ctx.fill()
       const label = r.text ? `${r.label}: ${r.text}` : r.label
       const tw = a.w - 48 * u
-      const f = fitText(ctx, label, (n) => body(700, n), tw, 2, Math.min(36 * u, rh * 0.42), 14 * u, 1.25)
+      const f = fitText(ctx, label, (n) => body(700, n), tw, 2, Math.min(36 * u * z, rh * (z > 1.2 ? 0.52 : 0.42)), 14 * u, 1.25)
       ctx.font = body(700, f.size)
       ctx.fillStyle = ink
       ctx.textAlign = 'left'
@@ -374,7 +378,7 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       ctx.restore()
     })
   },
-  table({ ctx, c, a, t, u, ink, soft, grid }) {
+  table({ ctx, c, a, t, u, z, ink, soft, grid }) {
     const d = c.info!.rows
       .split('\n')
       .map((l) => l.split('|').map((x) => x.trim()))
@@ -384,8 +388,8 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
     const cols = Math.min(5, Math.max(...d.map((r) => r.length)))
     const first = cols > 1 ? 1.4 : 1
     const unit = a.w / (first + cols - 1)
-    const rh = Math.min(a.h / d.length, 92 * u)
-    const px = Math.min(30 * u, rh * 0.42)
+    const rh = Math.min(a.h / d.length, 92 * u * Math.max(1, z))
+    const px = Math.min(30 * u * z, rh * Math.min(0.7, 0.42 * Math.max(1, z)))
     d.forEach((r, i) => {
       const k = ease.outCubic(win(t, i * 0.14, i * 0.14 + 0.45))
       if (k <= 0) return
@@ -411,4 +415,137 @@ const DRAW: Record<NonNullable<Clip['info']>['kind'], (a: Args) => void> = {
       ctx.restore()
     })
   },
+  ring({ ctx, c, rows, a, t, u, z, ink, soft, grid }) {
+    const d = nums(rows).slice(0, 3)
+    const wide = a.w > a.h
+    const cell = wide ? { w: a.w / d.length, h: a.h } : { w: a.w, h: a.h / d.length }
+    d.forEach((r, i) => {
+      const x = a.x + (wide ? cell.w * i : 0) + cell.w / 2
+      const y0 = a.y + (wide ? 0 : cell.h * i)
+      const px = Math.min(32 * u * z, cell.h * 0.16)
+      const R = Math.min(cell.w * 0.42, (cell.h - px * 1.8) / 2)
+      const y = y0 + (cell.h - px * 1.7) / 2
+      // a ring is a share of 100: more than that has no meaning on it
+      const v = clamp(r.value / 100)
+      const k = grow(t, i * 2)
+      ctx.lineWidth = R * 0.24
+      ctx.strokeStyle = grid
+      ctx.beginPath()
+      ctx.arc(x, y, R * 0.86, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.strokeStyle = c.info!.color
+      ctx.lineCap = 'round'
+      ctx.beginPath()
+      ctx.arc(x, y, R * 0.86, -Math.PI / 2, -Math.PI / 2 + Math.max(0.001, v * k * Math.PI * 2))
+      ctx.stroke()
+      ctx.textAlign = 'center'
+      ctx.fillStyle = ink
+      line(ctx, fmt(Number.isInteger(r.value) ? Math.round(r.value * k) : r.value * k, c.info!.unit), x, y + R * 0.04, R * 1.35, display, R * 0.56 * Math.min(1.25, z))
+      ctx.fillStyle = soft
+      line(ctx, r.label, x, y0 + cell.h - px * 0.75, cell.w * 0.94, (n) => body(700, n), px)
+    })
+  },
+  people({ ctx, c, rows, a, t, u, z, ink, soft, grid }) {
+    const d = nums(rows).slice(0, 3)
+    if (!d.length) return
+    const rh = a.h / d.length
+    const px = Math.min(34 * u * z, rh * 0.24)
+    d.forEach((r, i) => {
+      const y = a.y + rh * i
+      ctx.textAlign = 'left'
+      ctx.fillStyle = soft
+      line(ctx, r.label, a.x, y + px * 0.7, a.w * 0.72, (n) => body(700, n), px)
+      ctx.textAlign = 'right'
+      ctx.fillStyle = ink
+      line(ctx, `১০ জনে ${fmt(r.value, '')}`, a.x + a.w, y + px * 0.7, a.w * 0.26, (n) => body(700, n), px)
+      const w = a.w / 10
+      const h = Math.min(rh - px * 1.9, w * 1.9)
+      for (let j = 0; j < 10; j++) {
+        const k = ease.outBack(win(t, i * 0.5 + j * 0.07, i * 0.5 + j * 0.07 + 0.35))
+        const cx = a.x + w * (j + 0.5)
+        const top = y + px * 1.55
+        // the last person can be partly filled: 6.5 of ten
+        const part = clamp(r.value - j)
+        for (const [color, share] of [[grid, 1], [c.info!.color, part * Math.min(1, k)]] as const) {
+          if (share <= 0) continue
+          ctx.save()
+          ctx.beginPath()
+          ctx.rect(cx - w / 2, top, w * share, h)
+          ctx.clip()
+          ctx.fillStyle = color
+          ctx.beginPath()
+          ctx.arc(cx, top + h * 0.17, h * 0.155, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.beginPath()
+          ctx.roundRect(cx - h * 0.19, top + h * 0.37, h * 0.38, h * 0.6, [h * 0.16, h * 0.16, h * 0.06, h * 0.06])
+          ctx.fill()
+          ctx.restore()
+        }
+      }
+    })
+  },
+  versus({ ctx, c, rows, a, t, u, z, ink, soft, grid }) {
+    const d = rows.slice(0, 2)
+    const max = Math.max(1e-9, ...d.map((r) => Math.abs(r.value ?? 0)))
+    const w = a.w / 2
+    d.forEach((r, i) => {
+      const k = ease.outCubic(win(t, i * 0.25, i * 0.25 + 0.9))
+      const cx = a.x + w * (i + 0.5)
+      ctx.textAlign = 'center'
+      ctx.fillStyle = soft
+      line(ctx, r.label, cx, a.y + a.h * 0.12, w * 0.86, (n) => body(700, n), Math.min(40 * u * z, a.h * 0.18))
+      ctx.fillStyle = i ? c.info!.color : ink
+      line(ctx, r.value === null ? r.text : fmt(Number.isInteger(r.value) ? Math.round(r.value * k) : r.value * k, c.info!.unit), cx, a.y + a.h * 0.46, w * 0.86, display, Math.min(150 * u * z, a.h * 0.46))
+      if (r.value !== null) {
+        const bw = w * 0.8
+        ctx.fillStyle = grid
+        fillBar(ctx, cx - bw / 2, a.y + a.h * 0.82, bw, a.h * 0.08)
+        ctx.fillStyle = i ? c.info!.color : ink
+        fillBar(ctx, cx - bw / 2, a.y + a.h * 0.82, Math.max(1, (Math.abs(r.value) / max) * bw * k), a.h * 0.08)
+      }
+    })
+    ctx.fillStyle = grid
+    ctx.fillRect(a.x + w - u, a.y + a.h * 0.06, 2 * u, a.h * 0.86)
+  },
+  rank({ ctx, c, rows, a, t, u, z, ink, grid }) {
+    const d = rows.slice(0, 10)
+    const rh = a.h / d.length
+    const px = Math.min(34 * u * z, rh * Math.min(0.72, 0.46 * Math.max(1, z)))
+    d.forEach((r, i) => {
+      const k = ease.outCubic(win(t, i * 0.16, i * 0.16 + 0.45))
+      if (k <= 0) return
+      const cy = a.y + rh * (i + 0.5)
+      ctx.save()
+      ctx.globalAlpha *= k
+      ctx.translate((1 - k) * 40 * u, 0)
+      const b = Math.min(rh * 0.78, px * 1.7)
+      ctx.fillStyle = c.info!.color
+      ctx.globalAlpha *= i < 3 ? 1 : 0.62
+      ctx.beginPath()
+      ctx.roundRect(a.x, cy - b / 2, b, b, b * 0.2)
+      ctx.fill()
+      ctx.globalAlpha = Math.min(1, k)
+      ctx.textAlign = 'center'
+      ctx.fillStyle = '#FFFFFF'
+      line(ctx, bnDigits(i + 1), a.x + b / 2, cy + b * 0.04, b * 0.8, (n) => body(700, n), b * 0.6)
+      ctx.fillStyle = ink
+      ctx.textAlign = 'right'
+      ctx.font = body(700, px)
+      const v = !r.text ? '' : r.value === null ? r.text : fmt(r.value, c.info!.unit)
+      if (v) line(ctx, v, a.x + a.w, cy + px * 0.05, a.w * 0.3, (n) => body(700, n), px)
+      ctx.textAlign = 'left'
+      line(ctx, r.label, a.x + b + 20 * u, cy + px * 0.05, a.w * (v ? 0.68 : 0.98) - b - 20 * u, (n) => body(700, n), px)
+      if (i < d.length - 1) {
+        ctx.fillStyle = grid
+        ctx.fillRect(a.x + b + 20 * u, a.y + rh * (i + 1), a.w - b - 20 * u, 1.5 * u)
+      }
+      ctx.restore()
+    })
+  },
+}
+
+function fillBar(ctx: Ctx, x: number, y: number, w: number, h: number) {
+  ctx.beginPath()
+  ctx.roundRect(x, y, w, h, Math.min(h / 2, w / 2))
+  ctx.fill()
 }

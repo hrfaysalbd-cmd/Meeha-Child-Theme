@@ -2,20 +2,28 @@
  * r66 — the timeline: rows of clips to drag, trim and cut. The playhead moves on its own (it is
  * not React state), so playing a video does not repaint the rows.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as RPE } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as RME, type PointerEvent as RPE } from 'react'
+import { autoColour, detachSound, trimHere } from '../actions'
 import { kindOf, PEAKS_PER_SEC, STRIP_H, type Strip } from '../media'
-import { addTrack, clipEnd, isAudioType, mediaOf, moveClips, projectEnd, removeTrack, shiftTrack, snapPoints, trackKindFor, trimClip, type Clip, type Track } from '../model'
+import { addTrack, clipEnd, isAudioType, mediaOf, moveClips, projectEnd, removeTrack, shiftTrack, snapPoints, trackKindFor, trimClip, type Clip, type Project, type Track } from '../model'
 import { useStudio, type Studio } from '../store'
+import { clipBefore } from '../compose'
 import { bn, clock, IBtn, Ic } from './bits'
-import { placeThing, placeTrans } from './Library'
-import { CARRY, carry, clipLabel, TYPE_NAME } from './things'
+import { placeThing, placeTrans, startCarry, type LibTab } from './Library'
+import { CARRY, carry, clipLabel, TRANS, TYPE_NAME } from './things'
+import type { ToolId } from './Tools'
+import { tr } from '../i18n'
 
 const MIN_Z = 2
 const MAX_Z = 260
-const rowH = (t: Track) => (t.magnet ? 64 : t.kind === 'audio' ? 44 : 42)
+const rowH = (t: Track) => (t.magnet ? 64 : t.kind === 'audio' ? 44 : 34)
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
 
-export function Timeline({ s, small }: { s: Studio; small: boolean }) {
+const PICTURE = ['video', 'image', 'scene']
+/** Clips that begin right where another picture ends: the places a transition can go. */
+const joinsOf = (p: Project) => p.clips.filter((c) => PICTURE.includes(c.type) && c.start > 0.05 && clipBefore(p, c))
+
+export function Timeline({ s, small, onOpen }: { s: Studio; small: boolean; onOpen: (tab: LibTab, tool?: ToolId) => void }) {
   const project = useStudio(s, (x) => x.project)
   const sel = useStudio(s, (x) => x.sel)
   const canUndo = useStudio(s, (x) => x.canUndo)
@@ -26,6 +34,16 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   const [view, setView] = useState({ left: 0, w: 900 })
   const [ghost, setGhost] = useState<{ track: string | null; start: number; dur: number } | null>(null)
   const [guide, setGuide] = useState<number | null>(null)
+  /** While a transition is being dragged: the join it will go to. */
+  const [join, setJoin] = useState<string | null>(null)
+  const [carrying, setCarrying] = useState(false)
+  const marks = useStudio(s, (x) => x.marks)
+  const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null)
+  const openMenu = useCallback((e: RME<HTMLElement>, c: Clip) => {
+    e.preventDefault()
+    if (!s.state.sel.includes(c.id)) s.select([c.id])
+    setMenu({ x: e.clientX, y: e.clientY, id: c.id })
+  }, [s])
   const box = useRef<HTMLDivElement>(null)
   const head = useRef<HTMLDivElement>(null)
   const zoomRef = useRef(zoom)
@@ -93,6 +111,15 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   }, [s, HEAD, zoomTo])
   // the whole video stays in view until the user zooms (never while a clip is being dragged)
   const own = useRef(false)
+  // a new row above must not push the main video out of sight
+  const rows = project.tracks.length
+  useEffect(() => {
+    const b = box.current!
+    const el = b.querySelector<HTMLElement>('.tr.main')
+    if (!el) return
+    const low = el.offsetTop + el.offsetHeight - b.clientHeight
+    if (b.scrollTop < low) b.scrollTop = low
+  }, [rows])
   const dragging = useRef(false)
   useEffect(() => {
     if (!own.current && !dragging.current && end > 0) fit()
@@ -235,7 +262,11 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
     e.preventDefault()
     e.dataTransfer.dropEffect = 'copy'
     const what = carry.now
-    if (what && 'trans' in what) return
+    if (what && 'trans' in what) {
+      setCarrying(true)
+      setJoin(nearJoin(e.clientX, e.clientY)?.id ?? null)
+      return
+    }
     const t = trackAt(e.clientY)
     const row = s.p.tracks.find((x) => x.id === t)
     let kind: Track['kind'] | null = null
@@ -251,6 +282,13 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
     const at = snapTo(timeAt(e.clientX))
     setGhost({ track: row && (!kind || row.kind === kind) && !row.locked ? row.id : null, start: at, dur })
   }
+  /** The join closest to the pointer; its own row counts first. */
+  const nearJoin = (x: number, y: number) => {
+    const row = trackAt(y)
+    const t = timeAt(x)
+    const far = (c: Clip) => Math.abs(c.start - t) * zoomRef.current + (c.track === row ? 0 : 400)
+    return joinsOf(s.p).filter((c) => !s.p.tracks.find((k) => k.id === c.track)?.locked).sort((a, b) => far(a) - far(b))[0]
+  }
   const snapTo = (t: number) => {
     if (!snap) return t
     const p = snapPoints(s.p, new Set(), s.player.time).reduce((a, x) => (Math.abs(x - t) < Math.abs(a - t) ? x : a), Infinity)
@@ -260,12 +298,16 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
     e.preventDefault()
     const g = ghost
     setGhost(null)
+    setJoin(null)
+    setCarrying(false)
     const what = carry.now
     carry.now = null
     const files = [...e.dataTransfer.files]
     if (what && 'trans' in what) {
-      const id = (e.target as HTMLElement).closest<HTMLElement>('[data-clip]')?.dataset.clip
-      placeTrans(s, what.trans, s.p.clips.find((c) => c.id === id))
+      const to = nearJoin(e.clientX, e.clientY)
+      // one taken from another join moves here
+      if (what.from && to && what.from !== to.id) s.patch(what.from, { trans: 'none' })
+      placeTrans(s, what.trans, to)
       return
     }
     const at = g?.start ?? timeAt(e.clientX)
@@ -279,6 +321,7 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   const ticks: number[] = []
   for (let t = Math.floor(view.left / zoom / step) * step; t * zoom < view.left + view.w; t += step) ticks.push(t)
 
+  const joins = useMemo(() => joinsOf(project), [project])
   const byTrack = useMemo(() => {
     const m = new Map<string, Clip[]>()
     for (const c of project.clips) m.set(c.track, [...(m.get(c.track) ?? []), c])
@@ -287,39 +330,42 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
   const one = sel.length === 1 ? project.clips.find((c) => c.id === sel[0]) : undefined
 
   return (
-    <section className="tl" aria-label="টাইমলাইন" data-testid="timeline">
+    <section className="tl" aria-label={tr('টাইমলাইন')} data-testid="timeline">
       <div className="tl-bar">
-        <IBtn n="undo" label="আগের অবস্থায় (Ctrl+Z)" disabled={!canUndo} onClick={() => s.undo()} />
-        <IBtn n="redo" label="আবার করুন (Ctrl+Y)" disabled={!canRedo} onClick={() => s.redo()} />
+        <IBtn n="undo" label={tr('আগের অবস্থায় (Ctrl+Z)')} disabled={!canUndo} onClick={() => s.undo()} />
+        <IBtn n="redo" label={tr('আবার করুন (Ctrl+Y)')} disabled={!canRedo} onClick={() => s.redo()} />
         <span className="sep" />
-        <button type="button" className="tb" title="লাল দাগে কাটুন (S)" onClick={() => s.split()} data-testid="split">
-          <Ic n="cut" s={17} /> কাটুন
-        </button>
-        <button type="button" className="tb" title="মুছুন (Delete)" disabled={!sel.length} onClick={() => s.remove()} data-testid="delete">
-          <Ic n="trash" s={17} /> মুছুন
-        </button>
-        <button type="button" className="tb" title="আরেকটি কপি (Ctrl+D)" disabled={!sel.length} onClick={() => s.duplicate()}>
-          <Ic n="copy" s={17} /> কপি
-        </button>
+        <button type="button" className="tb" title={tr('লাল দাগে কাটুন (S)')} onClick={() => s.split()} data-testid="split">
+          <Ic n="cut" s={17} />{' '}{tr('কাটুন')}</button>
+        <IBtn n="trima" label={tr('লাল দাগের আগেরটুকু বাদ (Q)')} onClick={() => trimHere(s, 'start')} data-testid="trim-a" />
+        <IBtn n="trimb" label={tr('লাল দাগের পরেরটুকু বাদ (W)')} onClick={() => trimHere(s, 'end')} data-testid="trim-b" />
+        <button type="button" className="tb" title={tr('মুছুন (Delete)')} disabled={!sel.length} onClick={() => s.remove()} data-testid="delete">
+          <Ic n="trash" s={17} />{' '}{tr('মুছুন')}</button>
+        <button type="button" className="tb" title={tr('সময় লিখে অংশ বাদ দিন বা রাখুন')} onClick={() => onOpen('tools', 'cut')} data-testid="tb-times">
+          <Ic n="clock" s={17} />{' '}{tr('সময় লিখে কাটুন')}</button>
+        <button type="button" className="tb" title={tr('সেরা মুহূর্ত ভিডিওর শুরুতে')} onClick={() => onOpen('tools', 'hook')} data-testid="tb-hook">
+          <Ic n="hook" s={17} />{' '}{tr('হুক')}</button>
+        <button type="button" className="tb" title={tr('গালি বা নাম ঢাকতে বিপ (B)')} onClick={() => onOpen('tools', 'bleep')} data-testid="tb-bleep">
+          <Ic n="bleep" s={17} />{' '}{tr('বিপ')}</button>
+        <button type="button" className="tb" title={tr('দুই ক্লিপের মাঝে ট্রানজিশন')} onClick={() => onOpen('trans')} data-testid="tb-trans">
+          <Ic n="trans" s={17} />{' '}{tr('ট্রানজিশন')}</button>
+        <button type="button" className="tb" title={tr('আরেকটি কপি (Ctrl+D)')} disabled={!sel.length} onClick={() => s.duplicate()}>
+          <Ic n="copy" s={17} />{' '}{tr('কপি')}</button>
         {one && (
-          <button type="button" className="tb" title="ভিডিওর শুরু থেকে শেষ পর্যন্ত ছড়িয়ে দিন" hidden={one.type === 'video' || one.type === 'audio' || one.type === 'sfx' || one.type === 'scene'} onClick={() => s.stretch(one.id)}>
-            <Ic n="stretch" s={17} /> পুরোটা জুড়ে
-          </button>
+          <button type="button" className="tb" title={tr('ভিডিওর শুরু থেকে শেষ পর্যন্ত ছড়িয়ে দিন')} hidden={one.type === 'video' || one.type === 'audio' || one.type === 'sfx' || one.type === 'scene'} onClick={() => s.stretch(one.id)}>
+            <Ic n="stretch" s={17} />{' '}{tr('পুরোটা জুড়ে')}</button>
         )}
         <span className="grow" />
-        <IBtn n="magnet" label="ক্লিপের কিনারায় লেগে যাওয়া" on={snap} onClick={() => setSnap(!snap)} />
-        <button type="button" className="tb" title="নতুন লেয়ার" onClick={() => s.edit((p) => addTrack(p, 'visual'))}>
-          <Ic n="plus" s={15} /> লেয়ার
-        </button>
+        <IBtn n="magnet" label={tr('ক্লিপের কিনারায় লেগে যাওয়া')} on={snap} onClick={() => setSnap(!snap)} />
+        <button type="button" className="tb" title={tr('নতুন লেয়ার')} onClick={() => s.edit((p) => addTrack(p, 'visual'))}>
+          <Ic n="plus" s={15} />{' '}{tr('লেয়ার')}</button>
         <span className="sep" />
-        <IBtn n="minus" label="ছোট করে দেখুন" onClick={() => { own.current = true; zoomTo(zoom / 1.5) }} />
-        <input className="zoom" type="range" aria-label="টাইমলাইনের জুম" min={0} max={1} step={0.01} value={Math.log(zoom / MIN_Z) / Math.log(MAX_Z / MIN_Z)} onChange={(e) => { own.current = true; zoomTo(MIN_Z * Math.pow(MAX_Z / MIN_Z, Number(e.target.value))) }} />
-        <IBtn n="plus" label="বড় করে দেখুন" onClick={() => { own.current = true; zoomTo(zoom * 1.5) }} />
-        <button type="button" className="tb" onClick={() => { own.current = false; fit() }} title="পুরো ভিডিও দেখুন (Shift+Z)" data-fit>
-          পুরোটা
-        </button>
+        <IBtn n="minus" label={tr('ছোট করে দেখুন')} onClick={() => { own.current = true; zoomTo(zoom / 1.5) }} />
+        <input className="zoom" type="range" aria-label={tr('টাইমলাইনের জুম')} min={0} max={1} step={0.01} value={Math.log(zoom / MIN_Z) / Math.log(MAX_Z / MIN_Z)} onChange={(e) => { own.current = true; zoomTo(MIN_Z * Math.pow(MAX_Z / MIN_Z, Number(e.target.value))) }} />
+        <IBtn n="plus" label={tr('বড় করে দেখুন')} onClick={() => { own.current = true; zoomTo(zoom * 1.5) }} />
+        <button type="button" className="tb" onClick={() => { own.current = false; fit() }} title={tr('পুরো ভিডিও দেখুন (Shift+Z)')} data-fit>{tr('পুরোটা')}</button>
       </div>
-      <div className="tl-box" ref={box} onDragOver={over} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setGhost(null)} onDrop={drop} style={{ '--head': `${HEAD}px` } as React.CSSProperties}>
+      <div className="tl-box" ref={box} onDragOver={over} onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && (setGhost(null), setJoin(null), setCarrying(false))} onDrop={drop} style={{ '--head': `${HEAD}px` } as React.CSSProperties}>
         <div className="tl-in" style={{ width: width + HEAD }}>
           <div className="ruler">
             <div className="corner">{!small && clock(end, true)}</div>
@@ -337,21 +383,105 @@ export function Timeline({ s, small }: { s: Studio; small: boolean }) {
               <div className="lane" onPointerDown={(e) => e.target === e.currentTarget && s.select([])} onClick={(e) => e.target === e.currentTarget && s.player.seek(timeAt(e.clientX))}>
                 {(byTrack.get(t.id) ?? []).map((c) =>
                   // clips far outside the view are not drawn
-                  clipEnd(c) * zoom < view.left - 400 || c.start * zoom > view.left + view.w + 400 ? null : <ClipBox key={c.id} s={s} c={c} zoom={zoom} on={sel.includes(c.id)} locked={t.locked} h={rowH(t) - 6} onGrab={grab} from={view.left} to={view.left + view.w} />,
+                  clipEnd(c) * zoom < view.left - 400 || c.start * zoom > view.left + view.w + 400 ? null : <ClipBox key={c.id} s={s} c={c} zoom={zoom} on={sel.includes(c.id)} locked={t.locked} h={rowH(t) - 6} onGrab={grab} onMenu={openMenu} from={view.left} to={view.left + view.w} />,
                 )}
-                {t.magnet && !byTrack.get(t.id)?.length && <p className="tr-empty">ভিডিও বা ছবি টেনে এনে এখানে ছাড়ুন</p>}
+                {joins.map((c) =>
+                  c.track !== t.id || (!t.magnet && c.trans === 'none' && !carrying) || (zoom * c.dur < 24 && !carrying && c.trans === 'none') ? null : (
+                    <button
+                      key={`j${c.id}`}
+                      type="button"
+                      className={`jn ${c.trans !== 'none' ? 'has' : ''} ${carrying ? 'open' : ''} ${join === c.id ? 'hit' : ''}`}
+                      style={{ left: c.start * zoom }}
+                      draggable={c.trans !== 'none'}
+                      title={c.trans === 'none' ? tr('এই জোড়ায় ট্রানজিশন দিন') : tr('ট্রানজিশন: {0}। টেনে অন্য জোড়ায় নেওয়া যায়।', TRANS.find((x) => x.id === c.trans)?.name ?? '')}
+                      aria-label={c.trans === 'none' ? tr('{0}: এই জোড়ায় ট্রানজিশন দিন', clock(c.start)) : tr('{0}: ট্রানজিশন বদলান', clock(c.start))}
+                      data-testid="join"
+                      onDragStart={(e) => startCarry(e, { trans: c.trans, from: c.id })}
+                      onDragEnd={() => {
+                        carry.now = null
+                        setJoin(null)
+                        setCarrying(false)
+                      }}
+                      onClick={() => {
+                        s.select([c.id])
+                        s.player.seek(c.start)
+                        onOpen('trans')
+                      }}
+                    >
+                      <Ic n={c.trans === 'none' ? 'plus' : 'trans'} s={13} />
+                    </button>
+                  ),
+                )}
+                {t.magnet && !byTrack.get(t.id)?.length && <p className="tr-empty">{tr('ভিডিও বা ছবি টেনে এনে এখানে ছাড়ুন')}</p>}
                 {ghost?.track === t.id && <div className="ghost" style={{ left: ghost.start * zoom, width: t.magnet ? 4 : Math.max(8, ghost.dur * zoom) }} />}
               </div>
             </div>
           ))}
-          {ghost && !ghost.track && <div className="ghost-new" style={{ left: HEAD + ghost.start * zoom }}>নতুন লেয়ারে বসবে</div>}
+          {ghost && !ghost.track && <div className="ghost-new" style={{ left: HEAD + ghost.start * zoom }}>{tr('নতুন লেয়ারে বসবে')}</div>}
+          {marks.map(([a, b], i) => (
+            <div key={i} className="mk" style={{ left: HEAD + a * zoom, width: Math.max(2, (b - a) * zoom) }} />
+          ))}
           {guide !== null && <div className="guide" style={{ left: HEAD + guide * zoom }} />}
           <div className="ph" ref={head} style={{ left: HEAD }}>
             <i onPointerDown={scrub} />
           </div>
         </div>
       </div>
+      {menu && <ClipMenu s={s} at={menu} onClose={() => setMenu(null)} />}
     </section>
+  )
+}
+
+/** Everything to do with the chosen clip, at the pointer. */
+function ClipMenu({ s, at, onClose }: { s: Studio; at: { x: number; y: number; id: string }; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const c = s.p.clips.find((x) => x.id === at.id)
+  const n = s.state.sel.length
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    el.style.left = `${Math.max(6, Math.min(at.x, window.innerWidth - r.width - 6))}px`
+    el.style.top = `${Math.max(6, Math.min(at.y, window.innerHeight - r.height - 6))}px`
+    el.querySelector('button')?.focus()
+  }, [at])
+  useEffect(() => {
+    const off = (e: Event) => !ref.current?.contains(e.target as Node) && onClose()
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('pointerdown', off, true)
+    window.addEventListener('wheel', off, true)
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('pointerdown', off, true)
+      window.removeEventListener('wheel', off, true)
+      window.removeEventListener('keydown', key)
+    }
+  }, [onClose])
+  if (!c) return null
+  const pic = c.type === 'video' || c.type === 'image'
+  const list: [string, string, string, () => void, boolean?][] = [
+    ['cut', tr('লাল দাগে কাটুন'), 'S', () => s.split()],
+    ['trima', tr('লাল দাগের আগেরটুকু বাদ'), 'Q', () => trimHere(s, 'start')],
+    ['trimb', tr('লাল দাগের পরেরটুকু বাদ'), 'W', () => trimHere(s, 'end')],
+    ['copy', tr('আরেকটি কপি'), 'Ctrl+D', () => s.duplicate()],
+    ['brush', tr('সাজ কপি'), 'Ctrl+Alt+C', () => s.copyStyle(c.id), n > 1],
+    ['brush', tr('সাজ বসান'), 'Ctrl+Alt+V', () => s.pasteStyle(), !s.hasStyle],
+    ['wand', tr('আলো ও রং নিজে ঠিক করুন'), '', () => void s.work(tr('রং দেখা হচ্ছে'), () => autoColour(s, s.state.sel)), !pic],
+    ['music', tr('শব্দ আলাদা করুন'), '', () => detachSound(s, c.id), c.type !== 'video' || !mediaOf(s.p, c)?.hasAudio],
+    ['stretch', tr('পুরোটা জুড়ে'), '', () => s.stretch(c.id), pic || c.type === 'audio' || c.type === 'sfx' || c.type === 'scene'],
+    ['trash', tr('মুছুন'), 'Del', () => s.remove()],
+    ['trash', tr('মুছে ফাঁক বন্ধ করুন'), 'Shift+Del', () => s.remove(true)],
+  ]
+  return (
+    <div className="menu ctx" ref={ref} role="menu" data-testid="clip-menu">
+      {list.map(([icon, name, key, run, off]) =>
+        off ? null : (
+          <button key={name} type="button" role="menuitem" onClick={() => (onClose(), run())}>
+            <Ic n={icon} s={15} /> <span>{name}</span> <kbd>{key}</kbd>
+          </button>
+        ),
+      )}
+    </div>
   )
 }
 
@@ -365,36 +495,34 @@ function TrackHead({ s, t, small, canUp, canDown, empty, last }: { s: Studio; t:
     window.addEventListener('pointerdown', off)
     return () => window.removeEventListener('pointerdown', off)
   }, [more])
-  const eye = t.kind === 'visual' && <IBtn n={t.hidden ? 'eyeoff' : 'eye'} s={15} label={t.hidden ? `${t.name}: দেখান` : `${t.name}: লুকান`} on={t.hidden} onClick={() => set({ hidden: !t.hidden })} />
-  const mute = <IBtn n={t.muted ? 'mute' : 'sound'} s={15} label={t.muted ? `${t.name}: শব্দ চালু` : `${t.name}: শব্দ বন্ধ`} on={t.muted} onClick={() => set({ muted: !t.muted })} />
+  const eye = t.kind === 'visual' && <IBtn n={t.hidden ? 'eyeoff' : 'eye'} s={15} label={t.hidden ? tr('{0}: দেখান', tr(t.name)) : tr('{0}: লুকান', tr(t.name))} on={t.hidden} onClick={() => set({ hidden: !t.hidden })} />
+  const mute = <IBtn n={t.muted ? 'mute' : 'sound'} s={15} label={t.muted ? tr('{0}: শব্দ চালু', tr(t.name)) : tr('{0}: শব্দ বন্ধ', tr(t.name))} on={t.muted} onClick={() => set({ muted: !t.muted })} />
   return (
     <div className="th" ref={ref}>
-      {!small && <span title={t.name}>{t.name}</span>}
+      {!small && <span title={tr(t.name)}>{tr(t.name)}</span>}
       {small ? (t.kind === 'visual' ? eye : mute) : (
         <>
           {eye}
           {mute}
-          <IBtn n="dots" s={15} label={`${t.name}: আরও`} onClick={() => setMore(!more)} />
+          <IBtn n="dots" s={15} label={tr('{0}: আরও', tr(t.name))} onClick={() => setMore(!more)} />
         </>
       )}
       {more && (
         <div className="menu" role="menu" onClick={() => setMore(false)}>
           <button type="button" role="menuitem" onClick={() => set({ locked: !t.locked })}>
-            <Ic n={t.locked ? 'unlock' : 'lock'} s={15} /> {t.locked ? 'তালা খুলুন' : 'তালা দিন'}
+            <Ic n={t.locked ? 'unlock' : 'lock'} s={15} /> {t.locked ? tr('তালা খুলুন') : tr('তালা দিন')}
           </button>
           <button type="button" role="menuitem" disabled={!canUp} onClick={() => s.edit((p) => shiftTrack(p, t.id, -1))}>
-            <Ic n="up" s={15} /> ওপরে নিন
-          </button>
+            <Ic n="up" s={15} />{' '}{tr('ওপরে নিন')}</button>
           <button type="button" role="menuitem" disabled={!canDown} onClick={() => s.edit((p) => shiftTrack(p, t.id, 1))}>
-            <Ic n="down" s={15} /> নিচে নামান
-          </button>
+            <Ic n="down" s={15} />{' '}{tr('নিচে নামান')}</button>
           {t.kind === 'visual' && (
             <button type="button" role="menuitem" onClick={() => set({ magnet: !t.magnet })}>
-              <Ic n="magnet" s={15} /> {t.magnet ? 'ফাঁক রাখা যাবে' : 'ক্লিপ জোড়া লেগে থাকবে'}
+              <Ic n="magnet" s={15} /> {t.magnet ? tr('ফাঁক রাখা যাবে') : tr('ক্লিপ জোড়া লেগে থাকবে')}
             </button>
           )}
           <button type="button" role="menuitem" disabled={last || t.magnet} onClick={() => s.edit((p) => removeTrack(p, t.id))}>
-            <Ic n="trash" s={15} /> {empty ? 'লেয়ার মুছুন' : 'লেয়ার ও এর ক্লিপ মুছুন'}
+            <Ic n="trash" s={15} /> {empty ? tr('লেয়ার মুছুন') : tr('লেয়ার ও এর ক্লিপ মুছুন')}
           </button>
         </div>
       )}
@@ -417,8 +545,9 @@ interface BoxProps {
   from: number
   to: number
   onGrab: (e: RPE<HTMLElement>, c: Clip, what: 'move' | 'start' | 'end') => void
+  onMenu: (e: RME<HTMLElement>, c: Clip) => void
 }
-const ClipBox = memo(function ClipBox({ s, c, zoom, on, locked, h, from, to, onGrab }: BoxProps) {
+const ClipBox = memo(function ClipBox({ s, c, zoom, on, locked, h, from, to, onGrab, onMenu }: BoxProps) {
   const p = s.p
   const lost = useStudio(s, (x) => !!c.media && x.missing.has(c.media))
   const strip = useStudio(s, (x) => (c.media ? x.strips[c.media] : undefined))
@@ -435,10 +564,11 @@ const ClipBox = memo(function ClipBox({ s, c, zoom, on, locked, h, from, to, onG
       data-testid="clip"
       role="button"
       tabIndex={0}
-      aria-label={`${TYPE_NAME[c.type]}: ${label}, ${clock(c.start)} থেকে ${bn(c.dur, 1)} সেকেন্ড`}
+      aria-label={tr('{0}: {1}, {2} থেকে {3} সেকেন্ড', tr(TYPE_NAME[c.type]), label, clock(c.start), bn(c.dur, 1))}
       aria-pressed={on}
-      title={lost ? `ফাইল পাওয়া যাচ্ছে না: ${label}` : label}
+      title={lost ? tr('ফাইল পাওয়া যাচ্ছে না: {0}', label) : label}
       onPointerDown={(e) => onGrab(e, c, 'move')}
+      onContextMenu={(e) => onMenu(e, c)}
       onKeyDown={(e) => e.key === 'Enter' && s.select([c.id])}
     >
       {!lost && strip && m && <Film strip={strip} c={c} dur={m.duration} w={w} h={h} from={from - c.start * zoom} to={to - c.start * zoom} />}
@@ -449,11 +579,6 @@ const ClipBox = memo(function ClipBox({ s, c, zoom, on, locked, h, from, to, onG
           {c.speed !== 1 && <b>{bn(c.speed, c.speed % 1 ? 2 : 0)}×</b>}
           {label}
         </span>
-      )}
-      {c.trans !== 'none' && c.start > 0.05 && (
-        <i className="tr-mark" title="ট্রানজিশন">
-          <Ic n="trans" s={13} />
-        </i>
       )}
       {!locked && (
         <>

@@ -3,29 +3,46 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { playSfx, SAMPLE_RATE } from '../../lib/videoEdit/audio'
 import type { SfxKind } from '../../lib/videoEdit/draw'
 import { musicBuffer } from '../../lib/videoEdit/music'
-import type { TransitionId } from '../../lib/videoEdit/config'
+import { parseTimed, looksTimed, spreadPlain, toSrt } from '../../lib/videoEdit/subtitles'
+import { downloadBlob } from '../../lib/videoEdit/wav'
 import { ACCEPT } from '../media'
-import { clipEnd, onTrack, projectEnd, type Clip, type MediaItem } from '../model'
+import { addSubs, applyTemplate, transAll } from '../actions'
+import { clipEnd, filesOf, isAudioType, onTrack, projectEnd, type Clip, type MediaItem, type TransId } from '../model'
 import { useStudio, type Studio } from '../store'
 import { clock, fileSize, IBtn, Ic, bn } from './bits'
+import { AdShelf } from './Gallery'
+import { NewsPane } from './News'
+import { remember } from './Palette'
+import { PresetPane } from './Presets'
 import { Thumb } from './Thumb'
-import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MUSIC_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEXTS, TRANS, type Carried, type Thing } from './things'
+import { ThumbCards, type ThumbData } from './ThumbTab'
+import { Tools, type ToolId } from './Tools'
+import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MUSIC_THINGS, READY_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEMPLATES, TEXTS, TRANS, type Carried, type Thing } from './things'
+import { tr } from '../i18n'
 
-export type LibTab = 'media' | 'text' | 'graphics' | 'frames' | 'scenes' | 'shapes' | 'sound' | 'trans'
+export type LibTab = 'media' | 'presets' | 'looks' | 'text' | 'graphics' | 'frames' | 'brand' | 'scenes' | 'shapes' | 'sound' | 'trans' | 'subs' | 'tools' | 'news' | 'thumb'
 export const LIB_TABS: { id: LibTab; name: string; icon: string }[] = [
   { id: 'media', name: 'মিডিয়া', icon: 'media' },
+  { id: 'presets', name: 'প্রিসেট', icon: 'preset' },
+  { id: 'looks', name: 'টেমপ্লেট', icon: 'looks' },
+  { id: 'tools', name: 'টুল', icon: 'tools' },
   { id: 'text', name: 'লেখা', icon: 'text' },
   { id: 'graphics', name: 'গ্রাফিক্স', icon: 'chart' },
   { id: 'frames', name: 'ফ্রেম', icon: 'frame' },
-  { id: 'scenes', name: 'দৃশ্য', icon: 'scene' },
-  { id: 'shapes', name: 'শেপ', icon: 'shape' },
-  { id: 'sound', name: 'শব্দ', icon: 'music' },
+  { id: 'brand', name: 'লোগো-বিজ্ঞাপন', icon: 'brand' },
   { id: 'trans', name: 'ট্রানজিশন', icon: 'trans' },
+  { id: 'sound', name: 'শব্দ', icon: 'music' },
+  { id: 'subs', name: 'সাবটাইটেল', icon: 'subs' },
+  { id: 'thumb', name: 'থাম্বনেইল', icon: 'thumb' },
+  { id: 'news', name: 'খবর থেকে', icon: 'link' },
+  { id: 'shapes', name: 'শেপ', icon: 'shape' },
+  { id: 'scenes', name: 'ইন্ট্রো-আউট্রো', icon: 'scene' },
 ]
-const LISTS: Partial<Record<LibTab, Thing[]>> = {
+export const LISTS: Partial<Record<LibTab, Thing[]>> = {
   text: TEXTS,
-  graphics: [...INFO_THINGS, ...GRAPHIC_THINGS],
-  frames: [...FRAME_THINGS, ...LOWER_THINGS, ...BRAND_THINGS],
+  graphics: [...INFO_THINGS, ...READY_THINGS, ...GRAPHIC_THINGS],
+  frames: [...FRAME_THINGS, ...LOWER_THINGS],
+  brand: BRAND_THINGS,
   scenes: SCENE_THINGS,
   shapes: SHAPE_THINGS,
 }
@@ -34,6 +51,15 @@ const LISTS: Partial<Record<LibTab, Thing[]>> = {
 export function placeThing(s: Studio, t: Thing, where?: { track: string | null; start: number }) {
   const long = projectEnd(s.p)
   const clip = t.make(long, s.p)
+  if (t.key === 'ad-foot') {
+    // the frame already on the video gets the advertisement; a second frame would hide it
+    const f = s.p.clips.find((c) => c.frame)
+    if (f) {
+      s.patch(f.id, { frame: { ...f.frame!, footer: 'ad-text', adText: f.frame!.adText || clip.frame!.adText } })
+      s.select([f.id])
+      return
+    }
+  }
   if (clip.type === 'scene') {
     // an intro belongs at the front of the main row, everything else of this kind at its end
     const main = s.p.tracks.find((x) => x.magnet)
@@ -44,13 +70,13 @@ export function placeThing(s: Studio, t: Thing, where?: { track: string | null; 
   s.add(clip, where?.track ?? null, where ? where.start : t.whole ? 0 : s.player.time)
 }
 /** A transition goes to the start of the chosen clip, or of the cut nearest to the playhead. */
-export function placeTrans(s: Studio, id: TransitionId, clip?: Clip) {
+export function placeTrans(s: Studio, id: TransId, clip?: Clip) {
   const p = s.p
   const main = p.tracks.find((t) => t.magnet)
   const cuts = main ? onTrack(p, main.id).slice(1) : []
-  const c = clip ?? p.clips.find((x) => s.state.sel.includes(x.id) && x.start > 0.05 && !['audio', 'music', 'sfx'].includes(x.type)) ?? [...cuts].sort((a, b) => Math.abs(a.start - s.player.time) - Math.abs(b.start - s.player.time))[0]
+  const c = clip ?? p.clips.find((x) => s.state.sel.includes(x.id) && x.start > 0.05 && ['video', 'image', 'scene'].includes(x.type)) ?? [...cuts].sort((a, b) => Math.abs(a.start - s.player.time) - Math.abs(b.start - s.player.time))[0]
   if (!c || c.start < 0.05) {
-    s.notify({ text: 'ট্রানজিশন দুই ক্লিপের মাঝে বসে। আগে ভিডিও কাটুন বা আরেকটি ক্লিপ দিন।' })
+    s.notify({ text: tr('ট্রানজিশন দুই ক্লিপের মাঝে বসে। আগে ভিডিও কাটুন বা আরেকটি ক্লিপ দিন।') })
     return
   }
   s.patch(c.id, { trans: id })
@@ -75,20 +101,30 @@ const endCarry = () => {
   carry.now = null
 }
 
-export function Library({ s, tab, onAdded }: { s: Studio; tab: LibTab; onAdded: () => void }) {
+export function Library({ s, tab, tool, thumb, onAdded, onPreset, onGallery }: { onPreset: () => void; onGallery: () => void; s: Studio; tab: LibTab; tool: { id: ToolId; n: number } | null; thumb: ThumbData; onAdded: () => void }) {
   const [q, setQ] = useState('')
-  useEffect(() => setQ(''), [tab])
+  const [fresh, setFresh] = useState(false)
+  useEffect(() => {
+    setQ('')
+    setFresh(false)
+  }, [tab])
   const canvas = useStudio(s, (x) => x.project.canvas)
   const list = LISTS[tab]
   return (
     <div className="lib" data-testid={`lib-${tab}`}>
-      {tab === 'media' && <MediaPane s={s} onAdded={onAdded} />}
+      {tab === 'media' && <MediaPane s={s} onAdded={onAdded} onGallery={onGallery} />}
+      {tab === 'presets' && <PresetPane s={s} onAdded={onAdded} onSave={onPreset} />}
+      {tab === 'brand' && <AdShelf s={s} onAdded={onAdded} />}
       {tab === 'sound' && <SoundPane s={s} onAdded={onAdded} />}
       {tab === 'trans' && (
         <>
-          <p className="hint">দুই ক্লিপের মাঝে বসে। টাইমলাইনের কোনো ক্লিপের ওপর টেনে ছাড়ুন, অথবা এখানে চাপুন।</p>
+          <p className="hint">{tr('টেনে টাইমলাইনের দুই ক্লিপের জোড়ায় ছাড়ুন, কাছের জোড়াটি নিজে জ্বলে উঠবে। চাপলে লাল দাগের কাছের জোড়ায় বসে।')}</p>
+          <TransAll s={s} />
+          {[...new Set(TRANS.map((t) => t.group))].map((g) => (
+          <section key={g}>
+          <h3>{tr(g)}</h3>
           <div className="cards">
-            {TRANS.map((t) => (
+            {TRANS.filter((t) => t.group === g).map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -96,24 +132,33 @@ export function Library({ s, tab, onAdded }: { s: Studio; tab: LibTab; onAdded: 
                 draggable
                 onDragStart={(e) => startCarry(e, { trans: t.id })}
                 onDragEnd={endCarry}
-                title={t.hint}
+                title={tr(t.hint ?? '')}
                 data-testid={`card-trans-${t.id}`}
                 onClick={() => {
+                  remember(`trans-${t.id}`)
                   placeTrans(s, t.id)
                   onAdded()
                 }}
               >
                 <Thumb trans={t.id} kit={s.shared.kit} canvas={canvas === '16:9' ? canvas : '1:1'} />
-                <span>{t.name}</span>
+                {t.isNew && <i className="new">{tr('নতুন')}</i>}
+                <span>{tr(t.name)}</span>
               </button>
             ))}
           </div>
+          </section>
+          ))}
         </>
       )}
+      {tab === 'looks' && <Looks s={s} onAdded={onAdded} />}
+      {tab === 'subs' && <SubsTab s={s} onAdded={onAdded} />}
+      {tab === 'tools' && <Tools s={s} open={tool} onDone={onAdded} />}
+      {tab === 'news' && <NewsPane s={s} onDone={onAdded} />}
+      {tab === 'thumb' && <ThumbCards d={thumb} onPick={onAdded} />}
       {list && (
         <>
-          {list.length > 14 && <Search value={q} onChange={setQ} />}
-          <Groups list={list} q={q}>
+          {list.length > 14 && <Search value={q} onChange={setQ} fresh={fresh} onFresh={list.some((t) => t.isNew) ? setFresh : undefined} />}
+          <Groups list={list} q={q} fresh={fresh}>
             {(t) => (
               <Card key={t.key} t={t} s={s} onAdded={onAdded}>
                 <Thumb thing={t} kit={s.shared.kit} canvas={canvas} />
@@ -132,43 +177,53 @@ function Card({ t, s, onAdded, children }: { t: Thing; s: Studio; onAdded: () =>
       type="button"
       className="card"
       draggable
-      title={t.hint ?? t.name}
+      title={tr(t.hint ?? t.name)}
       data-testid={`card-${t.key}`}
       onDragStart={(e) => startCarry(e, { thing: t })}
       onDragEnd={endCarry}
       onClick={() => {
+        remember(t.key)
         placeThing(s, t)
         onAdded()
       }}
     >
       {children}
-      <span>{t.name}</span>
+      {t.isNew && <i className="new">{tr('নতুন')}</i>}
+      <span>{tr(t.name)}</span>
     </button>
   )
 }
 
-function Search({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
+/** `fresh`: a button that shows only what this version brought. */
+function Search({ value, onChange, fresh, onFresh }: { value: string; onChange: (v: string) => void; fresh?: boolean; onFresh?: (v: boolean) => void }) {
+  const box = (
     <label className="srch">
       <Ic n="search" s={16} />
-      <input type="search" value={value} placeholder="নাম দিয়ে খুঁজুন" aria-label="নাম দিয়ে খুঁজুন" onChange={(e) => onChange(e.target.value)} />
+      <input type="search" value={value} placeholder={tr('নাম দিয়ে খুঁজুন')} aria-label={tr('নাম দিয়ে খুঁজুন')} onChange={(e) => onChange(e.target.value)} />
     </label>
+  )
+  if (!onFresh) return box
+  return (
+    <div className="find">
+      {box}
+      <button type="button" className={`btn sm ${fresh ? 'on' : ''}`} aria-pressed={fresh} onClick={() => onFresh(!fresh)}>{tr('নতুনগুলো')}</button>
+    </div>
   )
 }
 
-function Groups({ list, q, row, children }: { list: Thing[]; q: string; row?: boolean; children: (t: Thing) => ReactNode }) {
+function Groups({ list, q, row, fresh, children }: { fresh?: boolean; list: Thing[]; q: string; row?: boolean; children: (t: Thing) => ReactNode }) {
   const groups = useMemo(() => {
     const w = q.trim().toLowerCase()
     const m = new Map<string, Thing[]>()
-    for (const t of list) if (!w || `${t.name} ${t.hint ?? ''} ${t.group}`.toLowerCase().includes(w)) m.set(t.group, [...(m.get(t.group) ?? []), t])
+    for (const t of list) if ((!fresh || t.isNew) && (!w || `${t.name} ${t.hint ?? ''} ${t.group} ${tr(t.name)} ${tr(t.group)}`.toLowerCase().includes(w))) m.set(t.group, [...(m.get(t.group) ?? []), t])
     return [...m]
-  }, [list, q])
-  if (!groups.length) return <p className="hint">এই নামে কিছু নেই। অন্য শব্দে খুঁজুন।</p>
+  }, [list, q, fresh])
+  if (!groups.length) return <p className="hint">{tr('এই নামে কিছু নেই। অন্য শব্দে খুঁজুন।')}</p>
   return (
     <>
       {groups.map(([name, items]) => (
         <section key={name}>
-          <h3>{name}</h3>
+          <h3>{tr(name)}</h3>
           <div className={row ? 'rows' : 'cards'}>{items.map(children)}</div>
         </section>
       ))}
@@ -176,21 +231,115 @@ function Groups({ list, q, row, children }: { list: Thing[]; q: string; row?: bo
   )
 }
 
+function TransAll({ s }: { s: Studio }) {
+  const last = useStudio(s, (x) => x.project.clips.find((c) => c.trans !== 'none' && c.start > 0.05 && !isAudioType(c.type))?.trans)
+  if (!last) return null
+  return (
+    <div className="two">
+      <button type="button" className="btn sm" onClick={() => transAll(s, last)} data-testid="trans-all">{tr('“{0}” সব জোড়ায়', tr(TRANS.find((t) => t.id === last)?.name ?? ''))}</button>
+      <button type="button" className="btn sm" onClick={() => transAll(s, 'none')}>{tr('সব সরান')}</button>
+    </div>
+  )
+}
+
+function Looks({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+  const canvas = useStudio(s, (x) => x.project.canvas)
+  return (
+    <>
+      <p className="hint">{tr('এক চাপে ফ্রেম, লোগো, মিউজিক ও নাম-পরিচয় বসে। আরেকটি বাছলে আগেরটির জায়গা নেয়, আপনার শিরোনাম ও ভিডিও ঠিক থাকে।')}</p>
+      {[...new Set(TEMPLATES.map((t) => t.group))].map((g) => (
+        <section key={g}>
+          <h3>{tr(g)}</h3>
+          <div className="cards">
+            {TEMPLATES.filter((t) => t.group === g).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className="card"
+                title={tr(t.hint ?? '')}
+                data-testid={`look-${t.id}`}
+                onClick={() => {
+                  remember(`look-${t.id}`)
+                  applyTemplate(s, t)
+                  onAdded()
+                }}
+              >
+                <Thumb look={t} kit={s.shared.kit} canvas={canvas} />
+                {t.isNew && <i className="new">{tr('নতুন')}</i>}
+                <span>{tr(t.name)}</span>
+                <small>{tr(t.hint ?? '')}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}
+
+function SubsTab({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+  const now = useStudio(s, (x) => x.project.clips.find((c) => c.type === 'subs'))
+  const [text, setText] = useState('')
+  const pick = useRef<HTMLInputElement>(null)
+  const put = (raw: string) => {
+    const timed = looksTimed(raw)
+    const end = projectEnd(s.p)
+    const items = timed ? parseTimed(raw) : spreadPlain(raw, 0, end)
+    if (!addSubs(s, items)) {
+      s.notify({ text: timed ? tr('ফাইলে পড়ার মতো কোনো লাইন পাওয়া যায়নি।') : end ? tr('আগে কথাগুলো লিখুন বা পেস্ট করুন।') : tr('আগে টাইমলাইনে ভিডিও দিন।') })
+      return
+    }
+    setText('')
+    s.player.seek(items[0].at + 0.1)
+    onAdded()
+  }
+  return (
+    <>
+      <p className="hint">{tr('SRT বা VTT ফাইল দিলে সময়সহ বসে। সাধারণ লেখা পেস্ট করলে পুরো ভিডিও জুড়ে ভাগ হয়ে যায়, পরে সময় আগে-পিছে করা যায়।')}</p>
+      <button type="button" className="btn full" onClick={() => pick.current?.click()}>
+        <Ic n="folder" s={16} />{' '}{tr('SRT / VTT ফাইল দিন')}</button>
+      <input
+        ref={pick}
+        type="file"
+        hidden
+        accept=".srt,.vtt,.txt,text/plain"
+        data-testid="srt-input"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void f.text().then(put)
+        }}
+      />
+      <div className="f">
+        <label className="f-top" htmlFor="subs-text">{tr('অথবা এখানে লিখুন, প্রতি লাইনে একটি করে')}</label>
+        <textarea id="subs-text" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={tr('বন্যায় ঘর ভেসে গেছে।\nতিন দিন ধরে স্কুলে আছি।')} />
+      </div>
+      <button type="button" className="btn pri full" disabled={!text.trim()} onClick={() => put(text)} data-testid="subs-put">{tr('ভিডিওতে বসান')}</button>
+      {now && (
+        <div className="two">
+          <button type="button" className="btn sm" onClick={() => s.select([now.id])}>{tr('লাইনগুলো দেখুন ও বদলান')}</button>
+          <button type="button" className="btn sm" onClick={() => downloadBlob(new Blob([toSrt(now.subs!.items.map((x) => ({ ...x, at: x.at + now.start, end: x.end + now.start })))], { type: 'text/plain' }), `${s.p.name}.srt`)}>
+            <Ic n="download" s={14} />{' '}{tr('SRT নামান')}</button>
+        </div>
+      )}
+    </>
+  )
+}
+
 // ---- the project's own files ----
 
-function MediaPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+function MediaPane({ s, onAdded, onGallery }: { s: Studio; onAdded: () => void; onGallery: () => void }) {
   const media = useStudio(s, (x) => x.project.media)
   const clips = useStudio(s, (x) => x.project.clips)
   const missing = useStudio(s, (x) => x.missing)
   const strips = useStudio(s, (x) => x.strips)
   const hd = useStudio(s, (x) => x.hdReady)
   const pick = useRef<HTMLInputElement>(null)
-  const used = new Set(clips.map((c) => c.media))
+  const used = new Set(clips.flatMap(filesOf))
   return (
     <>
       <button type="button" className="btn pri full" onClick={() => pick.current?.click()} data-testid="add-files">
-        <Ic n="plus" s={16} /> ভিডিও, ছবি বা শব্দ যোগ করুন
-      </button>
+        <Ic n="plus" s={16} />{' '}{tr('ভিডিও, ছবি বা শব্দ যোগ করুন')}</button>
       <input
         ref={pick}
         type="file"
@@ -204,19 +353,19 @@ function MediaPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
           void s.importFiles(f)
         }}
       />
+      <button type="button" className="btn full" onClick={onGallery} data-testid="open-gallery">
+        <Ic n="gallery" s={16} />{' '}{tr('পাবলিশারের গ্যালারি থেকে নিন')}</button>
       {hd.length > 0 && (
         <div className="note good">
-          <p>{hd.length > 1 ? `${bn(hd.length)}টি ভিডিওর HD এসে গেছে।` : 'ভিডিওর HD এসে গেছে।'} বদলালে আপনার কাটা-জোড়া ঠিক থাকবে।</p>
-          <button type="button" className="btn" onClick={() => hd.forEach((h) => void s.fetchAgain(h.item, h.id, true))}>
-            HD দিয়ে বদলান
-          </button>
+          <p>{tr('{0} বদলালে আপনার কাটা-জোড়া ঠিক থাকবে।', hd.length > 1 ? tr('{0}টি ভিডিওর HD এসে গেছে।', bn(hd.length)) : tr('ভিডিওর HD এসে গেছে।'))}</p>
+          <button type="button" className="btn" onClick={() => hd.forEach((h) => void s.fetchAgain(h.item, h.id, true))}>{tr('HD দিয়ে বদলান')}</button>
         </div>
       )}
       {!media.length && (
         <div className="empty">
           <Ic n="media" s={30} />
-          <p>ফাইল টেনে এনে এখানে, ভিডিওর ওপর বা টাইমলাইনে ছাড়ুন।</p>
-          <p className="hint">ফাইল আপনার কম্পিউটারেই থাকে, সার্ভারে যায় না।</p>
+          <p>{tr('ফাইল টেনে এনে এখানে, ভিডিওর ওপর বা টাইমলাইনে ছাড়ুন।')}</p>
+          <p className="hint">{tr('ফাইল আপনার কম্পিউটারেই থাকে, সার্ভারে যায় না।')}</p>
         </div>
       )}
       <div className="cards">
@@ -229,7 +378,7 @@ function MediaPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
                 type="button"
                 className="pic"
                 disabled={lost}
-                title={`${m.name}\nচাপলে টাইমলাইনে যোগ হবে`}
+                title={tr('{0}\nচাপলে টাইমলাইনে যোগ হবে', m.name)}
                 style={strip ? { backgroundImage: `url(${strip.url})`, backgroundSize: m.kind === 'image' ? 'contain' : 'auto 100%' } : undefined}
                 onClick={() => {
                   s.addMedia(m)
@@ -239,12 +388,11 @@ function MediaPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
                 {(m.kind === 'audio' || (!strip && !lost)) && <Ic n={m.kind === 'audio' ? 'music' : 'media'} s={24} />}
                 {lost && (
                   <b className="lost-tag">
-                    <Ic n="warn" s={13} /> পাওয়া যায়নি
-                  </b>
+                    <Ic n="warn" s={13} />{' '}{tr('পাওয়া যায়নি')}</b>
                 )}
                 {m.duration > 0 && <i>{clock(m.duration)}</i>}
                 {used.has(m.id) && (
-                  <em title="টাইমলাইনে আছে">
+                  <em title={tr('টাইমলাইনে আছে')}>
                     <Ic n="check" s={12} />
                   </em>
                 )}
@@ -256,8 +404,8 @@ function MediaPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
                   <RelinkButton s={s} m={m} />
                 ) : (
                   <>
-                    {m.kind !== 'audio' && <IBtn n="layers" s={15} label="মূল ছবির ওপরে ছোট করে বসান" onClick={() => s.addMedia(m, 'over')} />}
-                    {!used.has(m.id) && <IBtn n="x" s={15} label="তালিকা থেকে সরান (ফোল্ডারের ফাইল থেকে যাবে)" onClick={() => s.removeMedia(m.id)} />}
+                    {m.kind !== 'audio' && <IBtn n="layers" s={15} label={tr('মূল ছবির ওপরে ছোট করে বসান')} onClick={() => s.addMedia(m, 'over')} />}
+                    {!used.has(m.id) && <IBtn n="x" s={15} label={tr('তালিকা থেকে সরান (ফোল্ডারের ফাইল থেকে যাবে)')} onClick={() => s.removeMedia(m.id)} />}
                   </>
                 )}
               </div>
@@ -273,9 +421,7 @@ export function RelinkButton({ s, m }: { s: Studio; m: MediaItem }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
     <>
-      <button type="button" className="btn sm" onClick={() => ref.current?.click()}>
-        ফাইল দেখিয়ে দিন
-      </button>
+      <button type="button" className="btn sm" onClick={() => ref.current?.click()}>{tr('ফাইল দেখিয়ে দিন')}</button>
       <input
         ref={ref}
         type="file"
@@ -299,6 +445,7 @@ let playing: { key: string; stop: () => void } | null = null
 
 function SoundPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
   const [q, setQ] = useState('')
+  const [fresh, setFresh] = useState(false)
   const [kind, setKind] = useState<'music' | 'sfx'>('music')
   const [on, setOn] = useState('')
   const run = useRef(0)
@@ -341,25 +488,29 @@ function SoundPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
       <div className="seg">
         {(['music', 'sfx'] as const).map((k) => (
           <button key={k} type="button" aria-pressed={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)}>
-            {k === 'music' ? 'মিউজিক' : 'ইফেক্ট'}
+            {k === 'music' ? tr('মিউজিক') : tr('ইফেক্ট')}
           </button>
         ))}
       </div>
-      <Search value={q} onChange={setQ} />
-      <Groups list={kind === 'music' ? MUSIC_THINGS : SFX_THINGS} q={q} row>
+      <Search value={q} onChange={setQ} fresh={fresh} onFresh={setFresh} />
+      <Groups list={kind === 'music' ? MUSIC_THINGS : SFX_THINGS} q={q} fresh={fresh} row>
         {(t) => (
           <div key={t.key} className={`row ${on === t.key ? 'on' : ''}`} draggable onDragStart={(e) => startCarry(e, { thing: t })} onDragEnd={endCarry}>
-            <IBtn n={on === t.key ? 'pause' : 'play'} fill label={`${t.name} শুনুন`} s={15} onClick={() => void hear(t)} />
+            <IBtn n={on === t.key ? 'pause' : 'play'} fill label={tr('{0} শুনুন', tr(t.name))} s={15} onClick={() => void hear(t)} />
             <div>
-              <b>{t.name}</b>
-              <small>{t.hint}</small>
+              <b>
+                {tr(t.name)}
+                {t.isNew && <i className="new">{tr('নতুন')}</i>}
+              </b>
+              <small>{tr(t.hint ?? '')}</small>
             </div>
             <IBtn
               n="plus"
-              label={`${t.name} যোগ করুন`}
+              label={tr('{0} যোগ করুন', tr(t.name))}
               data-testid={`card-${t.key}`}
               onClick={() => {
                 halt()
+                remember(t.key)
                 placeThing(s, t)
                 onAdded()
               }}
@@ -410,12 +561,12 @@ function Recorder({ s }: { s: Studio }) {
       setRec({ stop: live.current, at })
       if (s.p.clips.some((c) => clipEnd(c) > at + 0.1)) void s.player.play()
     } catch {
-      s.notify({ text: 'মাইক চালু করা যায়নি। ব্রাউজারের ঠিকানার পাশে মাইকের অনুমতি দিন।', bad: true })
+      s.notify({ text: tr('মাইক চালু করা যায়নি। ব্রাউজারের ঠিকানার পাশে মাইকের অনুমতি দিন।'), bad: true })
     }
   }
   return (
     <button type="button" className={`btn full ${rec ? 'rec' : ''}`} onClick={() => (rec ? rec.stop() : void start())}>
-      <Ic n={rec ? 'stop' : 'mic'} s={16} /> {rec ? `রেকর্ড থামান (${clock(sec)})` : 'নিজের কণ্ঠ রেকর্ড করুন'}
+      <Ic n={rec ? 'stop' : 'mic'} s={16} /> {rec ? tr('রেকর্ড থামান ({0})', clock(sec)) : tr('নিজের কণ্ঠ রেকর্ড করুন')}
     </button>
   )
 }

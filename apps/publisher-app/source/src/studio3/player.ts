@@ -7,7 +7,7 @@ import type { Picture } from '../lib/videoEdit/draw'
 import { musicBuffer } from '../lib/videoEdit/music'
 import type { WrappedCanvas } from 'mediabunny'
 import { Bank, sinkFor } from './bank'
-import { drawFrame, forgetTextLayouts, srcTime, type Kit, type Pictures } from './compose'
+import { drawFrame, forgetTextLayouts, srcTime, tailOf, type Kit, type Pictures } from './compose'
 import { Mixer, newState, type MixState } from './mixer'
 import { canvasOf, clipEnd, FPS, projectEnd, type Clip, type Project } from './model'
 
@@ -28,6 +28,8 @@ class ClipReader {
   private wanted = -1
   private still = false
   private shown = -1
+  /** Everything has been read: the last picture stays. */
+  ended = false
   ready: Promise<void>
   used = 0
   media: string
@@ -51,6 +53,7 @@ class ClipReader {
     const run = ++this.run
     this.queue = []
     this.still = false
+    this.ended = false
     void this.ready.then(async () => {
       if (!this.sink || run !== this.run) return
       this.pulling = true
@@ -58,6 +61,7 @@ class ClipReader {
       try {
         for (;;) {
           const r = await it.next()
+          if (r.done) this.ended = run === this.run
           if (r.done || run !== this.run) break
           this.queue.push(r.value)
           while (run === this.run && this.queue.length >= QUEUE) await new Promise((ok) => setTimeout(ok, 8))
@@ -89,6 +93,7 @@ class ClipReader {
     this.pulling = false
     this.queue = []
     this.still = false
+    this.ended = false
   }
 
   /** Paused: the picture at `src`; the last wish wins. */
@@ -233,9 +238,11 @@ export class Player {
       if (c.type === 'image') return this.bank.image(c.media!)
       const r = this.reader(c)
       if (!this.playing) return r.seek(src)
-      if (!r.started) r.start(src)
+      if (!r.started && !r.ended) r.start(src)
       return r.take(src)
     },
+    still: (id) => this.bank.image(id),
+    loop: (id) => this.bank.loop(id),
   }
 
   /** Paints at the next refresh (many asks, one painting). */
@@ -260,7 +267,7 @@ export class Player {
         if (c.start > this.time && c.start < this.time + 1) {
           const r = this.reader(c)
           if (!r.started) r.start(c.in)
-        } else if (clipEnd(c) < this.time - 0.2 && this.readers.has(c.id)) {
+        } else if (clipEnd(c) + tailOf(this.p, c) < this.time - 0.2 && this.readers.has(c.id)) {
           this.readers.get(c.id)!.stop()
           this.readers.delete(c.id)
         }
@@ -332,7 +339,7 @@ export class Player {
     const first = await this.mix(mixer, from, Math.min(end, from + WINDOW), st)
     if (run !== this.run) return
     // the first pictures should be there before the clock starts
-    const on = this.p.clips.filter((c) => c.type === 'video' && c.media && from >= c.start && from < clipEnd(c) && !this.bank.missing.has(c.media))
+    const on = this.p.clips.filter((c) => c.type === 'video' && c.media && from >= c.start && from < clipEnd(c) + tailOf(this.p, c) && !this.bank.missing.has(c.media))
     for (const c of on) {
       const r = this.reader(c)
       r.stop()
@@ -421,6 +428,6 @@ export class Player {
 function soundKey(p: Project): string {
   return JSON.stringify([
     p.tracks.map((t) => [t.id, t.muted, t.hidden]),
-    p.clips.map((c) => (c.media || c.music || c.sfx || c.trans !== 'none' || c.scene ? [c.id, c.track, c.start, c.dur, c.in, c.speed, c.vol, c.fadeIn, c.fadeOut, c.music, c.sfx, c.duck, c.clean, c.trans, c.transDur, c.scene?.id, c.scene?.sfx] : 0)),
+    p.clips.map((c) => (c.media || c.bleep || c.music || c.sfx || c.trans !== 'none' || c.scene ? [c.id, c.track, c.start, c.dur, c.in, c.speed, c.vol, c.fadeIn, c.fadeOut, c.music, c.sfx, c.duck, c.clean, c.denoise, c.unmusic, c.bleep?.sound, c.trans, c.transDur, c.scene?.id, c.scene?.sfx] : 0)),
   ])
 }
