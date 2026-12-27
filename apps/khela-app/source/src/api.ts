@@ -5,7 +5,7 @@ export const SITE_URL: string = (import.meta.env.VITE_SITE_URL as string | undef
 
 const TOKEN_KEY = 'meeha-khela:token'
 
-export type GameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number' | 'order' | 'map' | 'price'
+export type GameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number' | 'order' | 'map' | 'price' | 'editor' | 'story'
 
 export interface NumberHint {
   g: number
@@ -39,6 +39,26 @@ export interface Reveal {
   district?: string
   division?: string
   source?: string
+  // phase 3
+  picks?: number[]
+  why?: string
+  crowd?: { n: number; pct: number[] }
+  story?: StoryWalk
+}
+
+export interface StoryWalk {
+  end: string
+  text: string
+  pts: number
+  max: number
+  grade: string
+  steps: { q: string; pick: string; pts: number; best: number; note: string }[]
+}
+
+export interface StoryNode {
+  end?: boolean
+  text?: string
+  choices?: { t: string; to: string }[]
 }
 
 export interface Item {
@@ -61,10 +81,17 @@ export interface Item {
   unit?: string
   lo?: number
   hi?: number
-  // phase 2
-  cards?: string[]
+  // phase 2 (order: strings; editor: {t, c})
+  cards?: (string | { t: string; c: string })[]
   step?: number
   when?: string
+  // phase 3: editor cards are objects, order cards are strings
+  pick?: number
+  title?: string
+  role?: string
+  intro?: string
+  start?: string
+  nodes?: Record<string, StoryNode>
   mine?: Mine
   reveal?: Reveal
 }
@@ -126,6 +153,119 @@ export interface Board {
   mine: { rank: number; score: number } | null
 }
 
+// --- phase 3–4 -------------------------------------------------------------
+
+export interface LeagueRow {
+  rank: number
+  nick: string
+  district: string
+  score: number
+  days: number
+  me: boolean
+  players?: number
+}
+
+export interface League {
+  month: string
+  label: string
+  over: boolean
+  top: LeagueRow[]
+  districts: LeagueRow[]
+  players: number
+  mine: (LeagueRow & { cert?: { kind: string; title: string; code: string }; cert_soon?: string }) | null
+  prize: string
+  sponsor: string
+  prev: string
+}
+
+export interface Verdict {
+  key: string
+  label: string
+  color: string
+  meaning: string
+}
+
+export type CivicKind = 'problem' | 'claim' | 'hero'
+
+export interface CivicItem {
+  id: number
+  kind: CivicKind
+  status: string
+  label: string
+  nick: string
+  district: string
+  title: string
+  body: string
+  link: string
+  photo: string
+  votes: number
+  voted: boolean
+  reply: string
+  verdict: Verdict | null
+  post: { title: string; url: string } | null
+  ago: string
+  mine: boolean
+}
+
+export interface NewsCard {
+  title: string
+  url: string
+  img?: string
+  cat?: string
+  ago?: string
+  claim?: string
+  verdict?: Verdict | null
+}
+
+export interface FactHub {
+  latest: NewsCard[]
+  rumours: NewsCard[]
+  answered: CivicItem[]
+  verdicts: Verdict[]
+  archive: string
+}
+
+export interface Solutions {
+  tag: string
+  tag_url: string
+  stories: NewsCard[]
+  week: string
+  ends: string
+  heroes: CivicItem[]
+  my_vote: number
+  winner: CivicItem | null
+}
+
+export interface Area {
+  district: string
+  news: NewsCard[]
+  problems: CivicItem[]
+  players: number
+  top: { rank: number; nick: string; score: number; me: boolean }[]
+  prices: { name: string; value: number; unit: string }[]
+  site: string
+  districts: string[]
+}
+
+export interface PrepRow {
+  id: number
+  date: string
+  game: string
+  q: string
+  options: string[]
+  correct: number
+  explain: string
+  title: string
+  url: string
+}
+
+export interface Prep {
+  month: string
+  label: string
+  rows: PrepRow[]
+  prev: string
+}
+
 export class ApiError extends Error {
   status: number
   constructor(message: string, status: number) {
@@ -144,7 +284,8 @@ function token(): string | null {
 
 async function raw<T>(path: string, opts: { method?: string; body?: unknown } = {}, withPlayer = true): Promise<T> {
   const headers: Record<string, string> = {}
-  if (opts.body !== undefined) headers['Content-Type'] = 'application/json'
+  const form = typeof FormData !== 'undefined' && opts.body instanceof FormData
+  if (opts.body !== undefined && !form) headers['Content-Type'] = 'application/json'
   const t = withPlayer ? token() : null
   if (t) headers['X-Meeha-Player'] = t
   let res: Response
@@ -152,7 +293,7 @@ async function raw<T>(path: string, opts: { method?: string; body?: unknown } = 
     res = await fetch(API_BASE + path, {
       method: opts.method ?? 'GET',
       headers,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      body: opts.body === undefined ? undefined : form ? (opts.body as FormData) : JSON.stringify(opts.body),
       cache: 'no-store',
     })
   } catch {
@@ -215,7 +356,7 @@ export const Api = {
   saveMe: (body: { nick?: string; district?: string }) => req<{ me: Me; districts: string[] }>('/play/me', { method: 'POST', body }),
   open: (item: number) => req<{ ok: true }>('/play/open', { method: 'POST', body: { item } }),
   answer: (item: number, value: string | number | number[] | null) => req<AnswerResult>('/play/answer', { method: 'POST', body: { item, value } }),
-  board: (q: { game?: string; district?: string; scope?: 'all' | 'week' | '' } = {}) => {
+  board: (q: { game?: string; district?: string; scope?: 'all' | 'week' | 'month' | '' } = {}) => {
     const p = new URLSearchParams()
     if (q.game) p.set('game', q.game)
     if (q.district) p.set('district', q.district)
@@ -223,4 +364,23 @@ export const Api = {
     const s = p.toString()
     return req<Board>(`/play/board${s ? `?${s}` : ''}`)
   },
+  // phase 3–4
+  event: (kind: 'share' | 'read', game: string) => req<{ ok: true }>('/play/event', { method: 'POST', body: { kind, game } }).catch(() => undefined),
+  league: (month?: string) => req<League>(`/play/league${month ? `?month=${month}` : ''}`),
+  cert: (month: string, code: string) => req<{ ok: boolean; nick?: string; district?: string; title?: string; score?: number; label?: string }>(`/play/cert?month=${month}&code=${encodeURIComponent(code)}`),
+  prep: (month?: string) => req<Prep>(`/play/prep${month ? `?month=${month}` : ''}`),
+  civicList: (kind: 'problem' | 'claim', q: { district?: string; sort?: 'top' | 'new'; page?: number } = {}) => {
+    const p = new URLSearchParams({ kind })
+    if (q.district) p.set('district', q.district)
+    if (q.sort) p.set('sort', q.sort)
+    if (q.page) p.set('page', String(q.page))
+    return req<{ rows: CivicItem[]; total: number; more: boolean; page: number }>(`/civic/list?${p.toString()}`)
+  },
+  civicVote: (id: number) => req<{ id: number; votes: number; voted: boolean }>('/civic/vote', { method: 'POST', body: { id } }),
+  civicSubmit: (f: FormData) => req<{ ok: true; id: number; msg: string }>('/civic/submit', { method: 'POST', body: f }),
+  civicMine: () => req<{ rows: CivicItem[] }>('/civic/mine'),
+  factHub: () => req<FactHub>('/civic/factcheck'),
+  solutions: () => req<Solutions>('/civic/solutions'),
+  heroVote: (id: number) => req<Solutions>('/civic/hero-vote', { method: 'POST', body: { id } }),
+  area: (district?: string) => req<Area>(`/civic/area${district ? `?district=${encodeURIComponent(district)}` : ''}`),
 }

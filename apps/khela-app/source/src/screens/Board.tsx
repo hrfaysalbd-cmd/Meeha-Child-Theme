@@ -12,11 +12,14 @@ const TABS: { key: string; label: string }[] = [
   { key: 'order', label: `${GAME_ICON.order} ক্রম` },
   { key: 'map', label: `${GAME_ICON.map} মানচিত্র` },
   { key: 'price', label: `${GAME_ICON.price} দাম` },
+  { key: 'editor', label: `${GAME_ICON.editor} সম্পাদক` },
+  { key: 'story', label: `${GAME_ICON.story} মাঠ` },
   { key: 'week', label: '📅 এই সপ্তাহ' },
+  { key: 'month', label: '🗓️ এই মাস' },
   { key: 'all', label: '⭐ সর্বকালের' },
 ]
 
-export default function Board({ me, districts, onBack, onProfile }: { me: Me | null; districts: string[]; onBack: () => void; onProfile: () => void }) {
+export default function Board({ me, districts, onBack, onProfile, onLeague }: { me: Me | null; districts: string[]; onBack: () => void; onProfile: () => void; onLeague: () => void }) {
   const [tab, setTab] = useState('')
   const [district, setDistrict] = useState('')
   const [data, setData] = useState<BoardT | null>(null)
@@ -26,7 +29,7 @@ export default function Board({ me, districts, onBack, onProfile }: { me: Me | n
     let live = true
     setData(null)
     setErr('')
-    Api.board(tab === 'all' || tab === 'week' ? { scope: tab, district } : { game: tab, district })
+    Api.board(tab === 'all' || tab === 'week' || tab === 'month' ? { scope: tab, district } : { game: tab, district })
       .then((d) => live && setData(d))
       .catch((e: Error) => live && setErr(e.message))
     return () => {
@@ -94,6 +97,10 @@ export default function Board({ me, districts, onBack, onProfile }: { me: Me | n
           </div>
         ) : null}
       </div>
+
+      <button type="button" className="btn ghost wide" onClick={onLeague}>
+        🏆 মাসিক লিগ ও সনদ
+      </button>
 
       {me && !me.nick_set ? (
         <button type="button" className="btn ghost wide" onClick={onProfile}>

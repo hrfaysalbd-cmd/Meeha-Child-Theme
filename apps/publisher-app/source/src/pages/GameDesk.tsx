@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { describeError, PlayApi, type PlayDay, type PlayGameKey, type PlayItem, type PlayStats, type PlayStatus } from '../lib/api'
+import { useSearchParams } from 'react-router-dom'
+import { describeError, PlayApi, type PlayDay, type PlayGameKey, type PlayItem, type PlayStats, type PlayStatus, type PlayStory } from '../lib/api'
+import { CivicDesk, InsightsView } from './GameDeskCivic'
 import { useAuth } from '../lib/AuthContext'
 import { Badge, Banner, Button, Card, EmptyState, ErrorRetry, Field, Modal, PageHeader, Spinner, bnDate, bnNumber, inputClass } from '../components/ui'
 import { IconCheck, IconExternalLink, IconPencil, IconPlus, IconRefresh, IconSparkles, IconTrash, IconX } from '../components/Icon'
@@ -10,7 +12,7 @@ import { IconCheck, IconExternalLink, IconPencil, IconPlus, IconRefresh, IconSpa
  * them here. Readers only ever see "ready" items. Answers are checked on the server.
  */
 
-const GAME_ICON: Record<PlayGameKey, string> = { quiz: '❓', truth: '🔍', quote: '💬', word: '🔤', number: '🔢', order: '🗂️', map: '🗺️', price: '🛒' }
+const GAME_ICON: Record<PlayGameKey, string> = { quiz: '❓', truth: '🔍', quote: '💬', word: '🔤', number: '🔢', order: '🗂️', map: '🗺️', price: '🛒', editor: '🪑', story: '🎒' }
 const DIVISIONS = ['রংপুর', 'রাজশাহী', 'ময়মনসিংহ', 'সিলেট', 'ঢাকা', 'খুলনা', 'বরিশাল', 'চট্টগ্রাম']
 const STATUS_LABEL: Record<PlayStatus, string> = { draft: 'খসড়া', ready: 'চালু', off: 'বন্ধ' }
 const STATUS_TONE: Record<PlayStatus, 'amber' | 'emerald' | 'neutral'> = { draft: 'amber', ready: 'emerald', off: 'neutral' }
@@ -42,11 +44,21 @@ function summary(it: PlayItem): { title: string; answer: string } {
       const cards = ((a.cards as { title: string; when?: string }[]) ?? []).map((c, i) => `${bnNumber(i + 1)}. ${c.title}`)
       return { title: ((d.cards as string[]) ?? []).join(' · '), answer: cards.join('  ') }
     }
+    case 'editor': {
+      const cards = ((d.cards as { t: string }[]) ?? []).map((c) => c.t)
+      const picks = ((a.picks as number[]) ?? []).map((i) => cards[i]).filter(Boolean)
+      return { title: s(d.q) || `${bnNumber(cards.length)}টি শিরোনাম থেকে ${bnNumber(picks.length)}টি`, answer: picks.join(' · ') + (a.source === 'views' ? ' (সবচেয়ে বেশি পড়া)' : ' (ডেস্কের বাছাই)') }
+    }
+    case 'story':
+      return { title: `${s(d.title)} — ${s(d.role)}`, answer: 'সর্বোচ্চ ১৫০ পয়েন্ট; ১২০+ হলে সফল' }
   }
 }
 
 export default function GameDesk() {
   const { isPublisher } = useAuth()
+  const [params, setParams] = useSearchParams()
+  const view = (['civic', 'insights'].includes(params.get('tab') ?? '') ? params.get('tab') : 'games') as 'games' | 'civic' | 'insights'
+  const setView = (v: 'games' | 'civic' | 'insights') => setParams(v === 'games' ? {} : { tab: v }, { replace: true })
   const [date, setDate] = useState(dhakaToday())
   const [data, setData] = useState<PlayDay | null>(null)
   const [err, setErr] = useState<unknown>(null)
@@ -124,15 +136,55 @@ export default function GameDesk() {
   const drafts = (data?.items ?? []).filter((i) => i.status === 'draft').length
   const game = data?.games.find((g) => g.key === tab)
 
+  const header = (
+    <>
+      <PageHeader
+        title="মিহা খেলা · গেম ডেস্ক"
+        subtitle="প্রতিদিন ভোর ৫:১০-এ খবর থেকে খেলা খসড়া হয়। দেখে, ঠিক করে অনুমোদন দিন — শুধু অনুমোদিত প্রশ্ন ও পাঠকের জমাই পাঠকেরা দেখেন।"
+      />
+      <div className="flex gap-1 mb-4 border-b border-neutral-200 overflow-x-auto" role="tablist">
+        {(
+          [
+            ['games', '🎮 আজকের খেলা'],
+            ['civic', '📮 পাঠকের জমা'],
+            ['insights', '📈 ইনসাইট'],
+          ] as const
+        ).map(([k, l]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            aria-selected={view === k}
+            onClick={() => setView(k)}
+            className={`shrink-0 px-3 py-2 -mb-px border-b-2 text-[13.5px] font-semibold whitespace-nowrap ${view === k ? 'border-brand-600 text-brand-700' : 'border-transparent text-neutral-600'}`}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+    </>
+  )
+
+  if (view === 'civic')
+    return (
+      <div className="max-w-5xl">
+        {header}
+        <CivicDesk canDelete={isPublisher} canSettings={isPublisher} />
+      </div>
+    )
+  if (view === 'insights')
+    return (
+      <div className="max-w-5xl">
+        {header}
+        <InsightsView />
+      </div>
+    )
   if (err && !data) return <ErrorRetry error={err} onRetry={load} />
   if (!data) return <Spinner className="mt-10" />
 
   return (
     <div className="max-w-5xl">
-      <PageHeader
-        title="মিহা খেলা · গেম ডেস্ক"
-        subtitle="প্রতিদিন ভোর ৫:১০-এ খবর থেকে খেলা খসড়া হয়। দেখে, ঠিক করে অনুমোদন দিন — শুধু অনুমোদিত প্রশ্নই পাঠকেরা দেখেন।"
-      />
+      {header}
 
       <Card className="p-4 mb-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -322,11 +374,13 @@ function SettingsCard({ day, canEdit, onSaved }: { day: PlayDay; canEdit: boolea
   const [autoReady, setAutoReady] = useState(day.settings.auto_ready)
   const [ai, setAi] = useState(day.settings.ai)
   const [url, setUrl] = useState(day.settings.app_url)
+  const [prize, setPrize] = useState(day.settings.league_prize ?? '')
+  const [sponsor, setSponsor] = useState(day.settings.league_sponsor ?? '')
   const [state, setState] = useState<'' | 'saving' | 'saved' | string>('')
 
   const save = () => {
     setState('saving')
-    PlayApi.saveSettings({ auto_ready: autoReady, ai, app_url: url.trim() })
+    PlayApi.saveSettings({ auto_ready: autoReady, ai, app_url: url.trim(), league_prize: prize.trim(), league_sponsor: sponsor.trim() })
       .then((r) => {
         onSaved(r)
         setState('saved')
@@ -354,6 +408,15 @@ function SettingsCard({ day, canEdit, onSaved }: { day: PlayDay; canEdit: boolea
       <Field label="খেলা অ্যাপের ঠিকানা (খালি = https://khela.meeha.news)">
         <input className={inputClass} value={url} disabled={!canEdit} onChange={(e) => setUrl(e.target.value)} placeholder="https://khela.meeha.news" dir="ltr" />
       </Field>
+      <div className="grid sm:grid-cols-2 gap-x-3">
+        <Field label="মাসিক লিগের পুরস্কার (নগদ টাকা নয়)">
+          <input className={inputClass} value={prize} disabled={!canEdit} onChange={(e) => setPrize(e.target.value)} placeholder="মিহা সনদ ও মিহা নিউজের ফটোকার্ডে নাম" />
+        </Field>
+        <Field label="লিগের স্পনসর (খালি = কেউ নয়)">
+          <input className={inputClass} value={sponsor} disabled={!canEdit} onChange={(e) => setSponsor(e.target.value)} placeholder="যেমন: অমুক বইঘর" />
+        </Field>
+      </div>
+      <p className="-mt-1 mb-3 text-[12px] text-neutral-500">টাকা বা দামি পুরস্কার দেওয়ার আগে আইনজীবীর পরামর্শ নিন (জুয়া আইনের প্রশ্ন আসতে পারে)। মাস শেষে প্রথম ১০ জন ও জেলার সেরারা খেলা অ্যাপ থেকে নিজের সনদ নামাতে পারেন; সনদের কোড দিয়ে যে কেউ যাচাই করতে পারেন।</p>
       {canEdit && (
         <div className="flex items-center gap-3">
           <Button onClick={save} disabled={state === 'saving'}>
@@ -387,6 +450,25 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
   const [lo, setLo] = useState(s(d.lo))
   const [hi, setHi] = useState(s(d.hi))
   const [explain, setExplain] = useState(s(a.explain))
+  // সম্পাদকের চেয়ার
+  const [edCards, setEdCards] = useState<{ t: string; c: string }[]>(() => {
+    const c = ((d.cards as { t: string; c: string }[] | undefined) ?? []).filter((x) => x && typeof x === 'object')
+    return game === 'editor' ? c.concat(Array.from({ length: Math.max(0, 6 - c.length) }, () => ({ t: '', c: '' }))) : []
+  })
+  const [picks, setPicks] = useState<number[]>(((a.picks as number[]) ?? []).map(Number))
+  const [why, setWhy] = useState(s(a.why))
+  // মাঠের সাংবাদিক
+  const [stories, setStories] = useState<PlayStory[]>([])
+  const [sid, setSid] = useState(s(d.sid))
+  useEffect(() => {
+    if (game !== 'story') return
+    PlayApi.stories()
+      .then((r) => {
+        setStories(r.stories)
+        setSid((x) => x || r.stories[0]?.sid || '')
+      })
+      .catch((e) => setErr(describeError(e).message))
+  }, [game])
   const [ready, setReady] = useState(item ? item.status === 'ready' : true)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -418,6 +500,15 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
     } else if (game === 'price') {
       data = { q, unit: unit || 'টাকা', lo, hi, when }
       answer.value = value
+    } else if (game === 'editor') {
+      // drop empty rows but keep the picks pointing at the same headlines
+      const keep = edCards.map((c, i) => ({ ...c, t: c.t.trim(), i })).filter((c) => c.t)
+      data = { q, when, cards: keep.map((c) => ({ t: c.t, c: c.c.trim() })) }
+      const newPicks = keep.map((c, j) => (picks.includes(c.i) ? j : -1)).filter((j) => j >= 0)
+      const samePicks = JSON.stringify([...picks].sort()) === JSON.stringify(((a.picks as number[]) ?? []).map(Number).sort()) && keep.length === edCards.length
+      answer = { ...answer, picks: newPicks, why, source: a.source === 'views' && samePicks ? 'views' : 'desk', cards: a.cards ?? [] }
+    } else if (game === 'story') {
+      data = { sid }
     } else {
       data = { q, unit, lo, hi }
       answer.value = value
@@ -434,14 +525,70 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
   }
 
   const label =
-    game === 'quiz' ? 'প্রশ্ন' : game === 'quote' ? 'উক্তি (বক্তার নাম ছাড়া)' : game === 'truth' ? 'দাবি' : game === 'word' ? 'সূত্র — শব্দের জায়গায় _____ দিন' : game === 'map' ? 'খবরের শিরোনাম — জায়গার নাম ___ দিয়ে ঢাকুন' : game === 'order' ? 'প্রশ্ন (খালি রাখলে: পুরোনো থেকে নতুন সাজান)' : game === 'price' ? 'প্রশ্ন, যেমন: এক কেজি মোটা চালের দাম কত?' : 'প্রশ্ন — সংখ্যার জায়গায় ___ দিন'
+    game === 'editor'
+      ? 'প্রশ্ন (খালি রাখলে: কোন কয়টি খবর প্রথম পাতার ওপরে যাবে?)'
+      : game === 'quiz' ? 'প্রশ্ন' : game === 'quote' ? 'উক্তি (বক্তার নাম ছাড়া)' : game === 'truth' ? 'দাবি' : game === 'word' ? 'সূত্র — শব্দের জায়গায় _____ দিন' : game === 'map' ? 'খবরের শিরোনাম — জায়গার নাম ___ দিয়ে ঢাকুন' : game === 'order' ? 'প্রশ্ন (খালি রাখলে: পুরোনো থেকে নতুন সাজান)' : game === 'price' ? 'প্রশ্ন, যেমন: এক কেজি মোটা চালের দাম কত?' : 'প্রশ্ন — সংখ্যার জায়গায় ___ দিন'
 
   return (
     <Modal title={`${GAME_ICON[game]} ${item ? 'সম্পাদনা' : 'নতুন যোগ'}`} onClose={onClose}>
       {err && <Banner kind="error">{err}</Banner>}
-      <Field label={label} required={game !== 'order'}>
-        <textarea className={inputClass + ' min-h-[80px]'} value={q} onChange={(e) => setQ(e.target.value)} />
-      </Field>
+      {game !== 'story' && (
+        <Field label={label} required={game !== 'order' && game !== 'editor'}>
+          <textarea className={inputClass + ' min-h-[80px]'} value={q} onChange={(e) => setQ(e.target.value)} />
+        </Field>
+      )}
+
+      {game === 'editor' && (
+        <>
+          <Field label="শিরোনামগুলো (৪–৮টি) — সম্পাদক যেগুলো ওপরে রাখতেন সেগুলোতে টিক দিন" required>
+            <div className="space-y-2">
+              {edCards.map((c, i) => (
+                <div key={i} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    className="shrink-0"
+                    checked={picks.includes(i)}
+                    onChange={(e) => setPicks(e.target.checked ? [...picks, i] : picks.filter((x) => x !== i))}
+                    aria-label={`বাছাই ${i + 1}`}
+                  />
+                  <input className={inputClass + ' flex-1 min-w-0'} value={c.t} onChange={(e) => setEdCards(edCards.map((x, j) => (j === i ? { ...x, t: e.target.value } : x)))} placeholder={`শিরোনাম ${bnNumber(i + 1)}`} />
+                  <input className={inputClass + ' !w-24 shrink-0'} value={c.c} onChange={(e) => setEdCards(edCards.map((x, j) => (j === i ? { ...x, c: e.target.value } : x)))} placeholder="বিভাগ" />
+                </div>
+              ))}
+            </div>
+            {edCards.length < 8 && (
+              <button type="button" className="mt-2 text-[12.5px] text-brand-600 hover:underline" onClick={() => setEdCards([...edCards, { t: '', c: '' }])}>
+                + আরেকটি শিরোনাম
+              </button>
+            )}
+          </Field>
+          <div className="grid sm:grid-cols-2 gap-x-3">
+            <Field label="কোন দিনের পাতা (যেমন: ২৭ ডিসেম্বর)">
+              <input className={inputClass} value={when} onChange={(e) => setWhen(e.target.value)} />
+            </Field>
+            <Field label="কেন এগুলো (উত্তরের পর দেখাবে)">
+              <input className={inputClass} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="যেমন: সবচেয়ে বেশি মানুষের জীবনে প্রভাব" />
+            </Field>
+          </div>
+          {a.source === 'views' && <p className="-mt-1 mb-3 text-[12px] text-neutral-500">এখনকার টিকগুলো আগের দিনের সবচেয়ে বেশি পড়া খবর থেকে বসানো। টিক বদলালে এটি "ডেস্কের বাছাই" হয়ে যাবে।</p>}
+        </>
+      )}
+      {game === 'story' && (
+        <Field label="গল্প বেছে নিন — প্রতিটি গল্পে তিনটি সিদ্ধান্ত; পয়েন্ট ও ব্যাখ্যা গল্পের সঙ্গেই আসে" required>
+          <div className="space-y-2">
+            {stories.length === 0 && <Spinner className="my-2" />}
+            {stories.map((st) => (
+              <label key={st.sid} className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-[13px] cursor-pointer ${sid === st.sid ? 'border-brand-500 bg-brand-50' : 'border-neutral-200'}`}>
+                <input type="radio" className="mt-1" checked={sid === st.sid} onChange={() => setSid(st.sid)} />
+                <span>
+                  <span className="font-semibold text-neutral-900">{st.title}</span> <span className="text-neutral-500">· {st.role}</span>
+                  <span className="block text-[12px] text-neutral-600 mt-0.5">{st.intro}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </Field>
+      )}
 
       {(game === 'quiz' || game === 'quote') && (
         <Field label={game === 'quote' ? 'চারটি নাম — সঠিকটিতে টিক দিন' : 'উত্তরগুলো — সঠিকটিতে টিক দিন'} required>
@@ -552,9 +699,11 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
         </div>
       )}
 
-      <Field label="উত্তরের পর ব্যাখ্যা">
-        <textarea className={inputClass + ' min-h-[60px]'} value={explain} onChange={(e) => setExplain(e.target.value)} />
-      </Field>
+      {game !== 'story' && (
+        <Field label="উত্তরের পর ব্যাখ্যা">
+          <textarea className={inputClass + ' min-h-[60px]'} value={explain} onChange={(e) => setExplain(e.target.value)} />
+        </Field>
+      )}
       <label className="flex items-center gap-2 text-[13px] text-neutral-700 mb-4">
         <input type="checkbox" checked={ready} onChange={(e) => setReady(e.target.checked)} /> সরাসরি চালু করুন
       </label>

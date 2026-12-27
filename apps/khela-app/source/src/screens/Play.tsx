@@ -6,6 +6,8 @@ import Word from '../games/Word'
 import Order from '../games/Order'
 import MapGame from '../games/MapGame'
 import Price from '../games/Price'
+import Editor from '../games/Editor'
+import Story from '../games/Story'
 import { bn, GAME_COLOR, GAME_ICON, GAME_RULES } from '../util'
 import Summary from './Summary'
 
@@ -67,7 +69,7 @@ export default function Play({ game, onBack, onChanged, onBoard, toast }: { game
               <li key={r}>{r}</li>
             ))}
           </ul>
-          <p className="muted small">আজ {bn(items.length)}টি {game.key === 'word' || game.key === 'number' || game.key === 'order' ? 'ধাঁধা' : 'প্রশ্ন'}</p>
+          <p className="muted small">আজ {bn(items.length)}টি {game.key === 'story' ? 'গল্প' : game.key === 'editor' ? 'প্রথম পাতা' : game.key === 'word' || game.key === 'number' || game.key === 'order' ? 'ধাঁধা' : 'প্রশ্ন'}</p>
           <button type="button" className="btn primary big" onClick={() => setIdx(0)}>
             শুরু করুন
           </button>
@@ -84,6 +86,10 @@ export default function Play({ game, onBack, onChanged, onBoard, toast }: { game
             <MapGame item={item} onDone={done} onError={toast} />
           ) : item.game === 'price' ? (
             <Price item={item} onDone={done} onError={toast} />
+          ) : item.game === 'editor' ? (
+            <Editor item={item} onDone={done} onError={toast} />
+          ) : item.game === 'story' ? (
+            <Story item={item} onDone={done} onError={toast} />
           ) : item.game === 'number' ? (
             <NumberGame item={item} onDone={done} onError={toast} />
           ) : (

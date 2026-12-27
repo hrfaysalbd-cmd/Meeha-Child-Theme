@@ -5,7 +5,7 @@ import RevealBox from './RevealBox'
 
 /** ঘটনার ক্রম — tap the stories in the order they happened (oldest first). */
 export default function Order({ item, onDone, onError }: { item: Item; onDone: (r: AnswerResult) => void; onError: (m: string) => void }) {
-  const cards = item.cards ?? []
+  const cards = (item.cards ?? []) as string[]
   const [mine, setMine] = useState(item.mine ?? null)
   const [reveal, setReveal] = useState(item.reveal)
   const [seq, setSeq] = useState<number[]>([]) // card indexes, oldest first

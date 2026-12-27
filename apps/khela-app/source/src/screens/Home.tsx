@@ -1,7 +1,7 @@
 import type { Game, Me, Today } from '../api'
 import { bn, bnDate, GAME_COLOR, GAME_ICON } from '../util'
 
-export default function Home({ today, me, onPlay, onBoard, onProfile }: { today: Today; me: Me | null; onPlay: (g: Game) => void; onBoard: () => void; onProfile: () => void }) {
+export default function Home({ today, me, onPlay, onBoard, onProfile, onGo }: { today: Today; me: Me | null; onPlay: (g: Game) => void; onBoard: () => void; onProfile: () => void; onGo: (n: 'area' | 'civic' | 'prep' | 'league') => void }) {
   const playable = today.games.filter((g) => g.items.length > 0)
   const doneCount = playable.filter((g) => g.items.every((i) => i.mine?.done)).length
   const todayPts = playable.reduce((s, g) => s + g.score, 0)
@@ -67,6 +67,29 @@ export default function Home({ today, me, onPlay, onBoard, onProfile }: { today:
           })}
         </div>
       )}
+
+      <div className="more-grid">
+        <button type="button" className="more-card" onClick={() => onGo('civic')}>
+          <span>📣</span>
+          <b>পাঠক সাংবাদিক</b>
+          <small>এলাকার সমস্যা জানান</small>
+        </button>
+        <button type="button" className="more-card" onClick={() => onGo('civic')}>
+          <span>🔍</span>
+          <b>যাচাই কেন্দ্র</b>
+          <small>সন্দেহের খবর পাঠান</small>
+        </button>
+        <button type="button" className="more-card" onClick={() => onGo('area')}>
+          <span>📍</span>
+          <b>আমার এলাকা</b>
+          <small>{me?.district || 'জেলার খবর'}</small>
+        </button>
+        <button type="button" className="more-card" onClick={() => onGo('league')}>
+          <span>🏆</span>
+          <b>মাসিক লিগ</b>
+          <small>সেরা দশ পাবেন সনদ</small>
+        </button>
+      </div>
 
       <p className="foot muted small">
         প্রশ্নগুলো মিহা নিউজের প্রকাশিত খবর থেকে নেওয়া এবং ডেস্ক যাচাই করে। কোনো ভুল চোখে পড়লে জানান।

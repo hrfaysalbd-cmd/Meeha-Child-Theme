@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Game } from '../api'
+import { Api, type Game } from '../api'
 import { bn, bnDate, GAME_COLOR, GAME_ICON } from '../util'
 
 const APP_URL = typeof location !== 'undefined' ? location.origin + location.pathname : 'https://khela.meeha.news'
@@ -8,7 +8,7 @@ function grid(game: Game): string {
   return game.items
     .map((it) => {
       if (!it.mine?.done) return '⬜'
-      if (game.key === 'order' || game.key === 'price') return it.mine.ok ? '🟩' : it.mine.points >= 50 ? '🟨' : '🟥'
+      if (game.key === 'order' || game.key === 'price' || game.key === 'editor' || game.key === 'story') return it.mine.ok ? '🟩' : it.mine.points >= 50 ? '🟨' : '🟥'
       if (!it.mine.ok) return '🟥'
       if (game.key === 'word' || game.key === 'number') {
         const n = it.mine.guesses.length
@@ -81,8 +81,10 @@ export default function Summary({ game, onBack, onBoard }: { game: Game; onBack:
   const date = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
   const ok = game.items.filter((i) => i.mine?.ok).length
   const text = shareText(game, date)
+  const links = game.items.filter((i, n, all) => i.reveal?.url && all.findIndex((j) => j.reveal?.url === i.reveal?.url) === n)
 
   const share = async () => {
+    Api.event('share', game.key)
     const blob = await shareImage(game, date)
     const file = blob ? new File([blob], 'meeha-khela.png', { type: 'image/png' }) : null
     try {
@@ -132,16 +134,16 @@ export default function Summary({ game, onBack, onBoard }: { game: Game; onBack:
         </button>
       </div>
       {msg ? <p className="muted small">{msg}</p> : null}
-      <div className="sum-read">
-        <h3>আজকের খবরগুলো পড়ুন</h3>
-        {game.items
-          .filter((i, n, all) => i.reveal?.url && all.findIndex((j) => j.reveal?.url === i.reveal?.url) === n)
-          .map((i) => (
-            <a key={i.id} href={i.reveal!.url} target="_blank" rel="noopener">
+      {links.length > 0 ? (
+        <div className="sum-read">
+          <h3>আজকের খবরগুলো পড়ুন</h3>
+          {links.map((i) => (
+            <a key={i.id} href={i.reveal!.url} target="_blank" rel="noopener" onClick={() => Api.event('read', game.key)}>
               {i.reveal!.title}
             </a>
           ))}
-      </div>
+        </div>
+      ) : null}
     </div>
   )
 }

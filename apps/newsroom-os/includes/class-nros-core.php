@@ -555,6 +555,13 @@ class NROS_Core {
 			}
 		}
 
+		// DB 27 (r74) — পাঠকের অংশগ্রহণ (reports, claims, heroes + votes).
+		if ( class_exists( 'NROS_Civic' ) ) {
+			foreach ( NROS_Civic::schema( $charset_collate ) as $civic_sql ) {
+				dbDelta( $civic_sql );
+			}
+		}
+
 		// DB 23 (r60) — সনদ (events + one row per person, /sonod/ যাচাই).
 		if ( class_exists( 'NROS_Certificates' ) ) {
 			foreach ( NROS_Certificates::schema( $charset_collate ) as $cert_sql ) {
