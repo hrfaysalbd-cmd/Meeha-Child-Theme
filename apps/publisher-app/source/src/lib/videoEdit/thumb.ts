@@ -9,6 +9,7 @@
  * dragged on the preview. The same painter draws the live preview, the
  * gallery cards, the JPEG put on the post and the "all sizes" download.
  */
+import { DESIGNS_71 } from './thumb71'
 import { ALL_FORMATS, BlobSource, CanvasSink, Input } from 'mediabunny'
 import { FONT_BODY, FONT_DISPLAY } from './assets'
 import { THUMB_PALETTES, type EditConfig, type Sticker, type ThumbLayer, type ThumbPaletteId, type ThumbSize, type ThumbTemplate } from './config'
@@ -17,8 +18,8 @@ import { drawSticker } from './overlays'
 import { fillRoundRect, type Ctx } from './motion'
 import type { Layout, Rect } from './timeline'
 
-const disp = (px: number) => `800 ${px}px ${FONT_DISPLAY}`
-const body = (w: number, px: number) => `${w} ${px}px ${FONT_BODY}`
+export const disp = (px: number) => `800 ${px}px ${FONT_DISPLAY}`
+export const body = (w: number, px: number) => `${w} ${px}px ${FONT_BODY}`
 
 // ---------------------------------------------------------------------------
 // Sizes
@@ -75,6 +76,14 @@ const AUTO_PAL: Partial<Record<ThumbTemplate, ThumbPaletteId>> = {
   showbiz: 'purple',
   neon: 'purple',
   urgent: 'red',
+  halftone: 'night',
+  clash: 'red',
+  search: 'nil',
+  pricetag: 'green',
+  film: 'night',
+  duotone: 'purple',
+  echo: 'orange',
+  colorpop: 'night',
 }
 
 function palette(id: ThumbPaletteId, template: ThumbTemplate): Pal {
@@ -84,7 +93,7 @@ function palette(id: ThumbPaletteId, template: ThumbTemplate): Pal {
 }
 
 /** Dark or white text, whichever reads on `bg`. */
-function inkOn(bg: string) {
+export function inkOn(bg: string) {
   const m = /^#([0-9a-f]{6})$/i.exec(bg)
   if (!m) return '#fff'
   const n = parseInt(m[1], 16)
@@ -92,7 +101,7 @@ function inkOn(bg: string) {
   return lum > 150 ? '#111111' : '#FFFFFF'
 }
 
-function rgba(hex: string, a: number) {
+export function rgba(hex: string, a: number) {
   const n = parseInt(hex.slice(1), 16)
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`
 }
@@ -198,7 +207,7 @@ interface RichStyle {
 }
 
 /** Draws a fitted block with its top-left (or top-centre/right) at x, y. */
-function drawRich(ctx: Ctx, r: Rich, font: (px: number) => string, x: number, y: number, st: RichStyle) {
+export function drawRich(ctx: Ctx, r: Rich, font: (px: number) => string, x: number, y: number, st: RichStyle) {
   ctx.font = font(r.size)
   ctx.textBaseline = 'alphabetic'
   ctx.textAlign = 'left'
@@ -243,7 +252,7 @@ function drawRich(ctx: Ctx, r: Rich, font: (px: number) => string, x: number, y:
 
 type Corner = 'tl' | 'tr' | 'bl' | 'br'
 
-interface TC {
+export interface TC {
   ctx: Ctx
   env: DrawEnv
   W: number
@@ -267,14 +276,14 @@ interface TC {
 }
 
 /** Max headline lines by shape. */
-const lines = (c: TC, wide: number, square: number, tall: number) => (c.wide ? wide : c.tall ? tall : square)
+export const lines = (c: TC, wide: number, square: number, tall: number) => (c.wide ? wide : c.tall ? tall : square)
 
-function fitTitle(c: TC, maxW: number, maxLines: number, maxPx: number, minPx = 30, font = disp, lh = 1.18, maxH = Infinity) {
+export function fitTitle(c: TC, maxW: number, maxLines: number, maxPx: number, minPx = 30, font = disp, lh = 1.18, maxH = Infinity) {
   return richFit(c.ctx, c.title, font, maxW, maxLines, maxPx * c.u * c.scale, minPx * c.u, lh, maxH)
 }
 
 /** The scene (cropped to fill `r`), with the picture punch applied. */
-function picture(c: TC, r: Rect, pic: Picture | null = c.pic) {
+export function picture(c: TC, r: Rect, pic: Picture | null = c.pic) {
   const { ctx } = c
   const L2: Layout = { ...c.env.L, W: c.W, H: c.H, s: Math.min(c.W, c.H) / 1080, k: 1, header: null, footer: null, video: { ...r } }
   const e2: DrawEnv = { ...c.env, L: L2, cfg: { ...c.env.cfg, fit: 'cover', stickers: [] } }
@@ -296,7 +305,7 @@ function picture(c: TC, r: Rect, pic: Picture | null = c.pic) {
 }
 
 /** A picture cropped to fill `r` (faces sit high in portrait photos). */
-function cover(ctx: Ctx, pic: Picture | null, r: Rect) {
+export function cover(ctx: Ctx, pic: Picture | null, r: Rect) {
   ctx.save()
   ctx.beginPath()
   ctx.rect(r.x, r.y, r.w, r.h)
@@ -311,7 +320,7 @@ function cover(ctx: Ctx, pic: Picture | null, r: Rect) {
   ctx.restore()
 }
 
-function circle(c: TC, pic: Picture | null, cx: number, cy: number, r: number, ring = c.pal.accent) {
+export function circle(c: TC, pic: Picture | null, cx: number, cy: number, r: number, ring = c.pal.accent) {
   const { ctx } = c
   ctx.save()
   ctx.beginPath()
@@ -331,7 +340,7 @@ function circle(c: TC, pic: Picture | null, cx: number, cy: number, r: number, r
   ctx.stroke()
 }
 
-function shade(c: TC, from: number, to: number, color: string, a0: number, a1: number) {
+export function shade(c: TC, from: number, to: number, color: string, a0: number, a1: number) {
   const g = c.ctx.createLinearGradient(0, from, 0, to)
   g.addColorStop(0, rgba(color, a0))
   g.addColorStop(1, rgba(color, a1))
@@ -339,7 +348,7 @@ function shade(c: TC, from: number, to: number, color: string, a0: number, a1: n
   c.ctx.fillRect(0, Math.min(from, to), c.W, Math.abs(to - from))
 }
 
-function pill(c: TC, text: string, x: number, y: number, fill: string, px = 34, align: 'left' | 'center' | 'right' = 'left') {
+export function pill(c: TC, text: string, x: number, y: number, fill: string, px = 34, align: 'left' | 'center' | 'right' = 'left') {
   if (!text) return { w: 0, h: 0 }
   const { ctx, u } = c
   ctx.font = body(700, px * u)
@@ -354,7 +363,7 @@ function pill(c: TC, text: string, x: number, y: number, fill: string, px = 34, 
   return { w, h }
 }
 
-function smallText(c: TC, text: string, x: number, y: number, color: string, px = 30, align: 'left' | 'center' | 'right' = 'left', w = 600) {
+export function smallText(c: TC, text: string, x: number, y: number, color: string, px = 30, align: 'left' | 'center' | 'right' = 'left', w = 600) {
   if (!text) return
   const { ctx } = c
   ctx.font = body(w, px * c.u)
@@ -365,7 +374,7 @@ function smallText(c: TC, text: string, x: number, y: number, color: string, px 
   ctx.textAlign = 'left'
 }
 
-function star(ctx: Ctx, cx: number, cy: number, r: number, points: number, inner: number, rot = 0) {
+export function star(ctx: Ctx, cx: number, cy: number, r: number, points: number, inner: number, rot = 0) {
   ctx.beginPath()
   for (let i = 0; i < points * 2; i++) {
     const a = rot + (i * Math.PI) / points - Math.PI / 2
@@ -408,7 +417,7 @@ function burst(ctx: Ctx, cx: number, cy: number, r: number, fill: string, text: 
 }
 
 /** Thick curved arrow from a to b (head at b). */
-function bigArrow(ctx: Ctx, ax: number, ay: number, bx: number, by: number, color: string, width: number, bend = 0.25) {
+export function bigArrow(ctx: Ctx, ax: number, ay: number, bx: number, by: number, color: string, width: number, bend = 0.25) {
   const mx = (ax + bx) / 2 - (by - ay) * bend
   const my = (ay + by) / 2 + (bx - ax) * bend
   const ang = Math.atan2(by - my, bx - mx)
@@ -443,7 +452,7 @@ function bigArrow(ctx: Ctx, ax: number, ay: number, bx: number, by: number, colo
   ctx.restore()
 }
 
-function hGrad(c: TC, x0: number, x1: number, a: string, b: string) {
+export function hGrad(c: TC, x0: number, x1: number, a: string, b: string) {
   const g = c.ctx.createLinearGradient(x0, 0, x1, 0)
   g.addColorStop(0, a)
   g.addColorStop(1, b)
@@ -472,9 +481,10 @@ function drawLogo(c: TC, corner: Corner, plate: boolean, inset: number) {
 // The designs
 // ---------------------------------------------------------------------------
 
-const FULL = (c: TC): Rect => ({ x: 0, y: 0, w: c.W, h: c.H })
+export const FULL = (c: TC): Rect => ({ x: 0, y: 0, w: c.W, h: c.H })
 
 const DESIGNS: Record<ThumbTemplate, (c: TC) => void> = {
+  ...DESIGNS_71,
   // ---- মিহা নীল ----
   'nil-bar': (c) => {
     const { ctx, W, H, u, pad, pal } = c

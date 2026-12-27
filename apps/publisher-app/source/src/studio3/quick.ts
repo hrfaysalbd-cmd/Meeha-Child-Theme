@@ -210,8 +210,8 @@ export async function makeQuick(s: Studio, o: QuickPlan) {
     const i = p.tracks.findIndex((x) => x.id === main.id)
     const over = p.tracks[i - 1]
     const free = over?.kind === 'visual' && !over.locked && !over.hidden && !p.clips.some((c) => c.track === over.id && c.start < end && c.start + c.dur > at0)
-    const row = free ? over : { ...main, id: uid(), name: 'ছায়া', magnet: false, locked: false, hidden: false, muted: false }
-    return { ...p, tracks: free ? p.tracks : [...p.tracks.slice(0, i), row, ...p.tracks.slice(i)], clips: [...p.clips, { ...shade, track: row.id }] }
+    const under = free ? over : { ...main, id: uid(), name: 'ছায়া', magnet: false, locked: false, hidden: false, muted: false }
+    return { ...p, tracks: free ? p.tracks : [...p.tracks.slice(0, i), under, ...p.tracks.slice(i)], clips: [...p.clips, { ...shade, track: under.id }] }
   })
   if (o.light) {
     try {

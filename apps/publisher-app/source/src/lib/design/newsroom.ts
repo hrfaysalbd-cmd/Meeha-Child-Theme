@@ -17,7 +17,6 @@ const glance: Template = {
   about: 'একটি খবরের ৩–৬টি মূল কথা, নম্বর দেওয়া — শেয়ার হয় বেশি',
   sizes: SZ,
   pal: 'nil',
-  isNew: true,
   fields: [
     { key: 'kicker', label: 'ওপরের লেখা', type: 'text', half: true },
     { key: 'date', label: 'তারিখ', type: 'date', half: true },
@@ -61,7 +60,6 @@ const stats: Template = {
   about: 'এক কার্ডে ১–৩টি বড় সংখ্যা, প্রত্যেকটির নিচে ছোট ব্যাখ্যা, সূত্রসহ',
   sizes: SZ,
   pal: 'teal',
-  isNew: true,
   fields: [
     { key: 'title', label: 'শিরোনাম', type: 'textarea', rows: 2, mark: true },
     { key: 'rows', label: 'প্রতি লাইনে: সংখ্যা | ব্যাখ্যা', type: 'textarea', rows: 4 },
@@ -139,7 +137,6 @@ const correction: Template = {
   about: 'ভুল হলে সৎভাবে জানানো: কী ভুল ছিল, ঠিক তথ্য কী — আস্থা বাড়ায়',
   sizes: ['sq', 'pt', 'og'],
   pal: 'kalo',
-  isNew: true,
   fields: [
     { key: 'date', label: 'তারিখ', type: 'date', half: true },
     { key: 'ref', label: 'কোন খবর', type: 'text', half: true, placeholder: 'খবরের শিরোনাম' },
@@ -184,7 +181,6 @@ const factcheck: Template = {
   about: 'দাবি, ছবি আর বড় সিলে রায় (মিথ্যা / বিভ্রান্তিকর / সত্য) — ছোট ব্যাখ্যাসহ',
   sizes: SZ,
   pal: 'begun',
-  isNew: true,
   fields: [
     { key: 'claim', label: 'দাবি (যা ছড়িয়েছে)', type: 'textarea', rows: 3 },
     { key: 'verdict', label: 'রায়', type: 'select', half: true, options: Object.entries(VERDICTS).map(([value, [label]]) => ({ value, label })) },

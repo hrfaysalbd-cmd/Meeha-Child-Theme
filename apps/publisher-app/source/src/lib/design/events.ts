@@ -366,7 +366,6 @@ const speaker: Template = {
   about: 'বড় ছবি, নাম, পদবি, ভূমিকা (প্রধান অতিথি, আলোচক) আর ইভেন্টের নাম',
   sizes: KIT,
   pal: 'nil',
-  isNew: true,
   fields: [
     { key: 'role_tag', label: 'ভূমিকা', type: 'text', half: true, placeholder: 'প্রধান অতিথি' },
     { key: 'event', label: 'ইভেন্ট', type: 'text', half: true },
@@ -417,7 +416,6 @@ const countdown: Template = {
   about: 'বিশাল সংখ্যায় “আর ৩ দিন” — তারিখ দিলে নিজে থেকেই দিন গোনে',
   sizes: ['sq', 'pt', 'story'],
   pal: 'komla',
-  isNew: true,
   fields: [
     { key: 'event', label: 'ইভেন্ট', type: 'textarea', rows: 2, mark: true },
     { key: 'date', label: 'ইভেন্টের তারিখ', type: 'date', half: true, help: 'আজ থেকে দিন গুনে নিজে বসে।' },
@@ -460,7 +458,6 @@ const schedule: Template = {
   about: 'সময় ধরে ধরে পর্ব — প্রতি লাইনে “সময় | পর্ব | কে”',
   sizes: ['pt', 'a4p', 'story', 'sq'],
   pal: 'nil',
-  isNew: true,
   fields: [
     { key: 'title', label: 'শিরোনাম', type: 'text', half: true },
     { key: 'event', label: 'ইভেন্ট', type: 'text', half: true },

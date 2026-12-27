@@ -527,6 +527,27 @@ export type ThumbTemplate =
   | 'glasscard'
   | 'polaroid'
   | 'bluebox'
+  // r71
+  | 'sunburst'
+  | 'halftone'
+  | 'lens'
+  | 'strips'
+  | 'tape'
+  | 'duotone'
+  | 'overlap'
+  | 'clash'
+  | 'message'
+  | 'search'
+  | 'datepage'
+  | 'pricetag'
+  | 'mapview'
+  | 'scribble'
+  | 'board'
+  | 'film'
+  | 'studio'
+  | 'echo'
+  | 'colorpop'
+  | 'gold'
 
 /** Round 26: the thumbnail's shape. 'video' = the video's own shape. */
 export type ThumbSize = '16:9' | '9:16' | '1:1' | '4:5' | 'video'
@@ -1099,9 +1120,10 @@ export function graphicAspect(kind: GraphicKind) {
 
 export const STICKER_COLORS = ['#EF4444', '#FACC15', '#22C55E', '#FFFFFF', '#025AB2']
 
-export type ThumbGroup = 'fresh' | 'nil' | 'news' | 'breaking' | 'face' | 'impact' | 'topic'
+export type ThumbGroup = 'bold' | 'fresh' | 'nil' | 'news' | 'breaking' | 'face' | 'impact' | 'topic'
 export const THUMB_GROUPS: { id: ThumbGroup; name: string; hint: string }[] = [
-  { id: 'fresh', name: 'নতুন নকশা', hint: 'পত্রিকা, আগে ও এখন, সিসিটিভি, গোপন নথি…' },
+  { id: 'bold', name: 'নতুন ২০: নজরকাড়া', hint: 'আলোর ঝলক, আতশি কাচ, টেপ, সার্চ বার, দামের ট্যাগ…' },
+  { id: 'fresh', name: 'ভিন্ন ধাঁচের নকশা', hint: 'পত্রিকা, আগে ও এখন, সিসিটিভি, গোপন নথি…' },
   { id: 'nil', name: 'মিহা নীল', hint: 'ফটোকার্ডের নীল-সোনালি নকশা' },
   { id: 'news', name: 'সংবাদ', hint: 'সাধারণ খবরের থাম্বনেইল' },
   { id: 'breaking', name: 'ব্রেকিং ও লাইভ', hint: 'জরুরি, সরাসরি, এক্সক্লুসিভ' },
@@ -1111,6 +1133,26 @@ export const THUMB_GROUPS: { id: ThumbGroup; name: string; hint: string }[] = [
 ]
 
 export const THUMB_TEMPLATES: { id: ThumbTemplate; name: string; hint: string; group: ThumbGroup; isNew?: boolean }[] = [
+  { id: 'sunburst', name: 'আলোর ঝলক', hint: 'পেছনে রশ্মি, গোল ছবি, মোটা দাগের লেখা', group: 'bold', isNew: true },
+  { id: 'halftone', name: 'ছাপা পোস্টার', hint: 'ফোঁটা ফোঁটা রঙে পুরোনো পোস্টারের ছবি', group: 'bold', isNew: true },
+  { id: 'lens', name: 'আতশি কাচ', hint: 'আসল জায়গাটি কাচের নিচে বড় করে', group: 'bold', isNew: true },
+  { id: 'strips', name: 'তিন ফালি ছবি', hint: 'তিনটি হেলানো ফালিতে ছবি, নিচে শিরোনাম', group: 'bold', isNew: true },
+  { id: 'tape', name: 'টেপে লেখা', hint: 'প্রতিটি লাইন আলাদা টেপে সাঁটা', group: 'bold', isNew: true },
+  { id: 'duotone', name: 'দুই রঙের ছবি', hint: 'ছবি দুই রঙে, পর্দাজোড়া শিরোনাম', group: 'bold', isNew: true },
+  { id: 'overlap', name: 'ছবির ওপর বাক্স', hint: 'সাদা জমিন, ছবির কিনারে শিরোনামের বাক্স', group: 'bold', isNew: true },
+  { id: 'clash', name: 'বিদ্যুতের ফাটল', hint: 'দুই পক্ষের মাঝে বিদ্যুৎ চমক', group: 'bold', isNew: true },
+  { id: 'message', name: 'নতুন বার্তা', hint: 'শিরোনাম আসে মেসেজের মতো', group: 'bold', isNew: true },
+  { id: 'search', name: 'সার্চ বার', hint: 'সবাই যা খুঁজছেন: শিরোনাম সার্চের ঘরে', group: 'bold', isNew: true },
+  { id: 'datepage', name: 'ক্যালেন্ডারের পাতা', hint: 'ব্যাজে তারিখ লিখুন, যেমন “১৬ ডিসেম্বর”', group: 'bold', isNew: true },
+  { id: 'pricetag', name: 'দামের ট্যাগ', hint: 'ব্যাজে দাম লিখুন, ট্যাগে ঝুলবে', group: 'bold', isNew: true },
+  { id: 'mapview', name: 'মানচিত্রে ছবি', hint: 'প্রতীকী মানচিত্র, পিনের ভেতরে ঘটনার ছবি', group: 'bold', isNew: true },
+  { id: 'scribble', name: 'কলমের দাগ', hint: 'আসল জায়গায় গোল দাগ, তীর ও আন্ডারলাইন', group: 'bold', isNew: true },
+  { id: 'board', name: 'ব্ল্যাকবোর্ড', hint: 'চকের লেখা: সহজ ব্যাখ্যা, শিক্ষা', group: 'bold', isNew: true },
+  { id: 'film', name: 'ফিল্মের রিল', hint: 'ভিডিওর কয়েক মুহূর্ত ফিল্মে', group: 'bold', isNew: true },
+  { id: 'studio', name: 'নিউজ স্টুডিও', hint: 'টিভি স্টুডিওর বড় পর্দায় ছবি', group: 'bold', isNew: true },
+  { id: 'echo', name: 'শব্দের প্রতিধ্বনি', hint: 'ব্যাজের শব্দ পেছনে বারবার, সামনে ছবি', group: 'bold', isNew: true },
+  { id: 'colorpop', name: 'শুধু আসলটি রঙিন', hint: 'চারপাশ সাদাকালো, মাঝের ছবি রঙিন', group: 'bold', isNew: true },
+  { id: 'gold', name: 'কালো-সোনালি', hint: 'দিনের বড় খবর, বিশেষ প্রতিবেদন', group: 'bold', isNew: true },
   { id: 'stack', name: 'ধাপে ধাপে লাইন', hint: 'প্রতিটি লাইন আলাদা রঙের বারে', group: 'fresh' },
   { id: 'beforeafter', name: 'আগে ও এখন', hint: 'দুই ছবি পাশাপাশি; ছোট লাইনে “আগে | এখন” লিখে বদলানো যায়', group: 'fresh' },
   { id: 'newspaper', name: 'পত্রিকার পাতা', hint: 'পত্রিকার নাম, তারিখ, সাদাকালো ছবি', group: 'fresh' },
@@ -1123,12 +1165,12 @@ export const THUMB_TEMPLATES: { id: ThumbTemplate; name: string; hint: string; g
   { id: 'spotlight', name: 'আলোর বৃত্ত', hint: 'সব অন্ধকার, এক জায়গায় আলো', group: 'fresh' },
   { id: 'file', name: 'গোপন নথি', hint: 'ফাইলে আটকানো ছবি, লাল সিল', group: 'fresh' },
   { id: 'mourning', name: 'শোক', hint: 'সাদাকালো, সংযত, নাম ও সাল', group: 'fresh' },
-  { id: 'bigword', name: 'এক শব্দে চমক', hint: 'ব্যাজের শব্দটি বিশাল করে, নিচে শিরোনাম', group: 'fresh', isNew: true },
-  { id: 'phone', name: 'মোবাইলের পর্দা', hint: 'ছবিটি ফোনের ভেতরে: ভাইরাল ভিডিও, স্ক্রিনশট', group: 'fresh', isNew: true },
-  { id: 'ribbon', name: 'কোণাকুনি ফিতা', hint: 'কোণে লাল ফিতায় ব্যাজ, নিচে মোটা শিরোনাম', group: 'fresh', isNew: true },
-  { id: 'glasscard', name: 'কাচের কার্ড', hint: 'ঝাপসা কাচের ওপর শিরোনাম, আধুনিক সাজ', group: 'fresh', isNew: true },
-  { id: 'polaroid', name: 'ছবির অ্যালবাম', hint: 'দুটি ছাপা ছবি, মানবিক ও স্মৃতির গল্প', group: 'fresh', isNew: true },
-  { id: 'bluebox', name: 'নীল বাক্স', hint: 'এক পাশে রঙিন বাক্সে শিরোনাম, পাশে পরিষ্কার ছবি', group: 'fresh', isNew: true },
+  { id: 'bigword', name: 'এক শব্দে চমক', hint: 'ব্যাজের শব্দটি বিশাল করে, নিচে শিরোনাম', group: 'fresh' },
+  { id: 'phone', name: 'মোবাইলের পর্দা', hint: 'ছবিটি ফোনের ভেতরে: ভাইরাল ভিডিও, স্ক্রিনশট', group: 'fresh' },
+  { id: 'ribbon', name: 'কোণাকুনি ফিতা', hint: 'কোণে লাল ফিতায় ব্যাজ, নিচে মোটা শিরোনাম', group: 'fresh' },
+  { id: 'glasscard', name: 'কাচের কার্ড', hint: 'ঝাপসা কাচের ওপর শিরোনাম, আধুনিক সাজ', group: 'fresh' },
+  { id: 'polaroid', name: 'ছবির অ্যালবাম', hint: 'দুটি ছাপা ছবি, মানবিক ও স্মৃতির গল্প', group: 'fresh' },
+  { id: 'bluebox', name: 'নীল বাক্স', hint: 'এক পাশে রঙিন বাক্সে শিরোনাম, পাশে পরিষ্কার ছবি', group: 'fresh' },
   { id: 'nil-bar', name: 'নীল পট্টি', hint: 'নিচে নেভি পট্টি, সোনালি দাগ', group: 'nil' },
   { id: 'nil-split', name: 'নীল ভাগ', hint: 'একপাশে ছবি, অন্যপাশে লেখা', group: 'nil' },
   { id: 'nil-frame', name: 'নীল ফ্রেম', hint: 'ছবি ফ্রেমে, সোনালি কোণ', group: 'nil' },

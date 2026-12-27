@@ -803,7 +803,7 @@ function FieldsPanel({ tpl, doc, setVal, commit, setMsg }: { tpl: Template; doc:
 
   return (
     <>
-      {(tpl.cat === 'thumb' || tpl.cat === 'social' || tpl.cat === 'newsroom') && (
+      {(tpl.cat === 'thumb' || tpl.cat === 'social' || tpl.cat === 'newsroom' || tpl.cat === 'style') && (
         <div className="rounded-xl bg-sky-50 p-2.5 space-y-1.5">
           <p className="text-[12px] text-sky-900 font-semibold">⚡ পোস্ট থেকে নিজে ভরুন</p>
           <div className="flex gap-1.5">

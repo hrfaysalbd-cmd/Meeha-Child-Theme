@@ -172,7 +172,6 @@ const navy: Template = {
   about: 'বাঁয়ে নীল পাটা, ফিতা ও সোনালি পদক — আধুনিক ও দাপ্তরিক',
   sizes: ['a4l'],
   pal: 'nil',
-  isNew: true,
   fields: FIELDS,
   defaults: (org) => defaults(org as unknown as Values),
   draw(v, c) {
@@ -221,7 +220,6 @@ const modern: Template = {
   about: 'সাদা পাতা, কোণে নীল-লাল তির্যক — কর্মশালা ও ডে-লং ইভেন্ট',
   sizes: ['a4l'],
   pal: 'nil',
-  isNew: true,
   fields: FIELDS,
   defaults: (org) => ({ ...defaults(org as unknown as Values), kind: 'training' }),
   draw(v, c) {
@@ -291,7 +289,6 @@ const award: Template = {
   about: 'কালো পাতা, সোনালি পদকে স্থান (১ম/২য়/৩য়) — প্রতিযোগিতা ও পুরস্কার',
   sizes: ['a4l'],
   pal: 'sonali',
-  isNew: true,
   fields: FIELDS,
   defaults: (org) => ({ ...defaults(org as unknown as Values), kind: 'winner', role: '১ম স্থান', event: 'মিহা তরুণ প্রতিবেদক প্রতিযোগিতা' }),
   draw(v, c) {
