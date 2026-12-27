@@ -1,6 +1,6 @@
 /** r68 — "প্রিসেট": the user's own set-ups, one press each, and the box that saves one. */
 import { useEffect, useMemo, useState } from 'react'
-import { applyPreset, BY_HAND, capture, PARTS, partsIn, presetsOf, sample, usePresets, type PartId, type Preset } from '../presets'
+import { applyPreset, BY_HAND, capture, PARTS, partsIn, presetsOf, sample, setAutoPreset, useAutoPreset, usePresets, type PartId, type Preset } from '../presets'
 import { canvasOf } from '../model'
 import { useStudio, type Studio } from '../store'
 import { IBtn, Ic, Modal, Txt } from './bits'
@@ -48,6 +48,7 @@ function PresetCard({ s, x, busy, onUse }: { s: Studio; x: Preset; busy: boolean
   const [more, setMore] = useState<'' | 'name' | 'kill' | 'update'>('')
   const [name, setName] = useState(x.name)
   const store = presetsOf(s.root)
+  const auto = useAutoPreset() === x.id
   const say = (e: unknown) => s.notify({ text: e instanceof Error && !(e instanceof DOMException) ? e.message : tr('প্রিসেট সেভ হয়নি। ফোল্ডারে জায়গা ও অনুমতি আছে কি না দেখুন।'), bad: true })
   const look = useMemo(() => sample(x, 'শিরোনাম এখানে বসবে'), [x])
   return (
@@ -59,6 +60,7 @@ function PresetCard({ s, x, busy, onUse }: { s: Studio; x: Preset; busy: boolean
       </button>
       <div className="file-act">
         <small>{tr(canvasOf(x.canvas).name)}</small>
+        <IBtn n="star" s={14} fill={auto} label={auto ? tr('{0}: নতুন ভিডিওতে আর নিজে বসবে না', x.name) : tr('{0}: প্রতিটি নতুন ভিডিওতে নিজে বসুক', x.name)} aria-pressed={auto} onClick={() => (setAutoPreset(auto ? '' : x.id), s.notify({ text: auto ? tr('নতুন ভিডিওতে আর কোনো প্রিসেট নিজে বসবে না।') : tr('এখন থেকে প্রতিটি নতুন ভিডিও “{0}” সাজে শুরু হবে।', x.name) }))} data-testid="preset-auto" />
         <IBtn n="text" s={14} label={tr('{0}: নাম বদলান', x.name)} onClick={() => (setName(x.name), setMore('name'))} />
         <IBtn n="renew" s={14} label={tr('{0}: এখনকার সাজ দিয়ে হালনাগাদ', x.name)} onClick={() => setMore('update')} data-testid="preset-update" />
         <IBtn n="trash" s={14} label={tr('{0}: মুছুন', x.name)} onClick={() => setMore('kill')} data-testid="preset-kill" />

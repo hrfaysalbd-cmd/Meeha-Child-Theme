@@ -79,6 +79,10 @@ import CardPreview from '../components/photocard/CardPreview'
 import QuotePicker from '../components/photocard/QuotePicker'
 import QuoteKit, { type AutoCard } from '../components/photocard/QuoteKit'
 import MadeCards from '../components/photocard/MadeCards'
+import QuickBar, { type QuickText } from '../components/photocard/QuickBar'
+import MiniCard from '../components/photocard/MiniCard'
+import { autoMark } from '../lib/photocard/autoMark'
+import { dropDraft, readDraft, readFavs, writeDraft, writeFavs, type CardDraft } from '../lib/photocard/draft'
 import StylePanel from '../components/photocard/StylePanel'
 import LayerPanel from '../components/photocard/LayerPanel'
 import AdPanel, { AdGallery } from '../components/photocard/AdPanel'
@@ -433,12 +437,15 @@ export default function PhotocardStudio() {
     for (const id of NEW_PRESETS[type] || []) if (!presets[id] && MC.templates[type]?.presets[id]) presets[id] = MC.templates[type].presets[id]
     // Round 25: the blue set comes with the renderer, even when the site's theme is older.
     for (const [id, label] of Object.entries(MC.templates[type]?.presets || {})) if (!presets[id] && MC.isNil?.(id)) presets[id] = label
+    // Round 70: and so do the newest designs.
+    const fresh = MC.newDesigns?.[type] || []
+    for (const id of fresh) if (!presets[id] && MC.templates[type]?.presets[id]) presets[id] = MC.templates[type].presets[id]
     // Round 46: the উক্তি কার্ড come with the renderer too.
     if (type === 'quote') for (const id of Object.keys(MC.quoteDesigns || {})) if (!presets[id]) presets[id] = MC.quoteDesigns![id].label
     const out: DesignRow[] = Object.entries(presets).map(([p, label]) => ({
       key: `b:${p}`,
       label,
-      isNew: (NEW_PRESETS[type] || []).includes(p) || (type === 'quote' && !!MC.quoteDesigns?.[p]),
+      isNew: MC.newDesigns ? fresh.includes(p) : (NEW_PRESETS[type] || []).includes(p) || (type === 'quote' && !!MC.quoteDesigns?.[p]),
       tag: MC.isDeco(type, p) ? 'রেডিমেড' : undefined,
       group: MC.groupOf ? MC.groupOf(type, p) : undefined,
     }))
@@ -815,6 +822,79 @@ export default function PhotocardStudio() {
     return () => window.removeEventListener('keydown', k)
   }, [undo, redo])
   useEffect(() => setSelLayer(null), [type])
+
+  // ---------------------------------------------------------------- round 70: quick edits, favourites, draft
+  const [favs, setFavs] = useState(readFavs)
+  const [textOpen, setTextOpen] = useState(false)
+  const [draft, setDraft] = useState<CardDraft | null>(() => (params.get('post') || params.get('quote') ? null : readDraft()))
+  const previewRef = useRef<HTMLDivElement>(null)
+  const toggleFav = (key: string) => {
+    const cur = favs[type] || []
+    const next = { ...favs, [type]: cur.includes(key) ? cur.filter((k) => k !== key) : [...cur, key] }
+    setFavs(next)
+    writeFavs(next)
+  }
+  /** The one way a design is chosen, whoever asks: the grid, the arrows, the surprise. */
+  const chooseDesign = useCallback(
+    (k: string) => {
+      if (!MC || !k || k === designKey) return
+      snapshot('design')
+      setDesign((d) => ({ ...d, [type]: k }))
+      const id = k.startsWith('b:') ? k.slice(2) : ''
+      if (type === 'quote' && id && MC.quoteFrames[id]) setQuoteFrame(id)
+      if (type === 'day' && id && !MC.isNil?.(id) && !MC.isDeco('day', id)) setDayTheme(id)
+    },
+    [MC, designKey, type, snapshot],
+  )
+  const stepDesign = useCallback(
+    (d: 1 | -1) => {
+      if (!rows.length) return
+      const i = rows.findIndex((r) => r.key === designKey)
+      chooseDesign(rows[(i + d + rows.length) % rows.length].key)
+    },
+    [rows, designKey, chooseDesign],
+  )
+  function surprise() {
+    if (!MC) return
+    const need = (r: DesignRow) => (r.key.startsWith('b:') && MC.collageNeed ? MC.collageNeed(type, r.key.slice(2)) : 0)
+    // a collage only when there are photos for it; never someone's uploaded frame
+    const pool = rows.filter((r) => r.key !== designKey && r.group !== 'own' && need(r) <= Math.max(1, photos.length))
+    if (pool.length) chooseDesign(pool[Math.floor(Math.random() * pool.length)].key)
+  }
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null
+      if (e.ctrlKey || e.metaKey || e.altKey || (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable))) return
+      if (e.key === '[') stepDesign(-1)
+      else if (e.key === ']') stepDesign(1)
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [stepDesign])
+
+  // The work so far is kept once something was changed (never just by opening the page).
+  const baseline = useRef('')
+  useEffect(() => {
+    if (!cfg) return
+    const now = JSON.stringify([fields, looks])
+    if (!baseline.current) {
+      baseline.current = now
+      return
+    }
+    if (baseline.current === now) return
+    const t = setTimeout(() => writeDraft({ at: Date.now(), type, size, fields, design, looks, post: source?.id || 0, title: cardTitle(type, fields[type]).replace(/\*\*/g, '').slice(0, 90) }), 900)
+    return () => clearTimeout(t)
+  }, [cfg, fields, looks, design, type, size, source])
+  async function restoreDraft(d: CardDraft) {
+    setDraft(null)
+    if (d.post) await pickPost(d.post)
+    setType(d.type)
+    setSize(d.size)
+    setFields((prev) => ({ ...prev, ...d.fields }))
+    setDesign(d.design)
+    setLooks(d.looks as Partial<Record<CardType, Look>>)
+    setStatus({ kind: 'ok', text: 'আগের কাজ ফিরে এসেছে। ডিভাইস থেকে দেওয়া ছবি থাকলে আবার দিন।' })
+  }
   const houseThumbs = useHouseThumbs(MC)
 
   async function runSmart() {
@@ -1211,6 +1291,16 @@ export default function PhotocardStudio() {
   if (bootErr) return <ErrorRetry error={bootErr} onRetry={() => setBootTry((n) => n + 1)} />
   if (!cfg || !MC) return <Spinner className="mt-10" />
 
+  const setText = (k: string, v: string) => setFields((prev) => ({ ...prev, [type]: { ...prev[type], [k]: v } }))
+  const quickTexts: QuickText[] = FIELDS[type]
+    .filter((x) => x.kind === 'textarea' || x.k === 'title' || x.k === 'name' || x.k === 'speaker')
+    .slice(0, 2)
+    .map((x) => ({ key: x.k, label: x.label, value: String(fields[type][x.k] ?? ''), mark: !!x.mark, max: x.max }))
+  const quickMark = (k: string) => {
+    const r = autoMark(String(fields[type][k] ?? ''))
+    if (r === null) setStatus({ kind: 'info', text: 'রঙিন করার মতো সংখ্যা, উদ্ধৃতি বা জোরালো শব্দ পাওয়া যায়নি। অংশটি বেছে নিজে রঙিন করুন।' })
+    else setText(k, r)
+  }
   const setField = (k: string, v: string | boolean) => setFields((prev) => ({ ...prev, [type]: { ...prev[type], [k]: v } }))
   const f = fields[type]
   const sizeInfo = SIZE_LABELS[size]
@@ -1246,6 +1336,27 @@ export default function PhotocardStudio() {
         <Banner kind="info">
           সাইটের থিমে ফটোকার্ড স্টুডিওর সেটিংস পাওয়া যায়নি, তাই বিল্ট-ইন নকশা দিয়ে চলছে (নিজের ফ্রেম, বিজ্ঞাপন স্ট্রিপ ও বিভাগ এখানে আসবে না)। মিহা নিউজ থিম চালু আছে কিনা দেখুন।
         </Banner>
+      )}
+
+      {draft && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 mb-4 text-[13px] text-amber-950" data-testid="pc-draft">
+          <span className="min-w-0 flex-1 basis-52">
+            আগের অসমাপ্ত কার্ড আছে{draft.title ? <>: <b>{draft.title}</b></> : '।'}
+          </span>
+          <button type="button" onClick={() => void restoreDraft(draft)} className="rounded-lg bg-amber-500 text-white font-semibold px-3 py-1.5" data-testid="pc-draft-open">
+            ফিরিয়ে আনুন
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              dropDraft()
+              setDraft(null)
+            }}
+            className="px-1 py-1.5 text-amber-800"
+          >
+            বাদ দিন
+          </button>
+        </div>
       )}
 
       {/* Card type */}
@@ -1298,7 +1409,9 @@ export default function PhotocardStudio() {
                 )
               })}
             </div>
+            <div ref={previewRef}>
             <CardPreview
+              onEditText={() => setTextOpen(true)}
               card={card}
               busy={renderBusy}
               error={renderErr}
@@ -1314,6 +1427,26 @@ export default function PhotocardStudio() {
               onEmptyTile={() => setEmptyPick(true)}
               story={story}
               meta={`${sizeInfo?.hint || ''}${adOn && !adWhy ? ' · বিজ্ঞাপনসহ' : ''}`}
+            />
+            </div>
+            <QuickBar
+              name={rows.find((r) => r.key === designKey)?.label || ''}
+              at={rows.findIndex((r) => r.key === designKey) + 1}
+              count={rows.length}
+              onStep={stepDesign}
+              onRandom={surprise}
+              fav={(favs[type] || []).includes(designKey)}
+              onFav={() => toggleFav(designKey)}
+              scale={look.style.titleScale}
+              onScale={(v) => patchStyle({ titleScale: v })}
+              palettes={isNilDesign ? MC.palettes || {} : {}}
+              palette={look.style.palette}
+              onPalette={(p) => patchStyle({ palette: p })}
+              texts={quickTexts}
+              onText={setText}
+              onAutoMark={quickMark}
+              open={textOpen}
+              setOpen={setTextOpen}
             />
             <div className="flex items-center justify-center gap-2 mt-2">
               <button type="button" onClick={undo} disabled={!hist.current.past.length} className="inline-flex items-center gap-1 rounded-lg border border-neutral-200 px-2.5 py-1 text-[12px] text-neutral-700 disabled:opacity-40" title="আগের অবস্থায় (Ctrl+Z)">
@@ -1485,13 +1618,9 @@ export default function PhotocardStudio() {
             <DesignGrid
               rows={rows}
               selected={designKey}
-              onSelect={(k) => {
-                if (k !== designKey) snapshot()
-                setDesign((d) => ({ ...d, [type]: k }))
-                const id = k.startsWith('b:') ? k.slice(2) : ''
-                if (type === 'quote' && id && MC.quoteFrames[id]) setQuoteFrame(id)
-                if (type === 'day' && id && !MC.isNil?.(id) && !MC.isDeco('day', id)) setDayTheme(id)
-              }}
+              onSelect={chooseDesign}
+              favs={favs[type] || []}
+              onFav={toggleFav}
               groupLabels={MC.groupLabels}
               scope={type}
               draw={drawThumb}
@@ -1771,6 +1900,8 @@ export default function PhotocardStudio() {
           </Card>
         </div>
       </div>
+
+      <MiniCard card={card} target={previewRef} />
 
       {emptyPick && (
         <Modal title="কোলাজের ঘরে ছবি দিন" onClose={() => setEmptyPick(false)}>

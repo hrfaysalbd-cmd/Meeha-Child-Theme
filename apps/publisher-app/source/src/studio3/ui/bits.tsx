@@ -10,6 +10,7 @@ import { digits as loc, getLang, setLang, tr } from '../i18n'
 const PATHS: Record<string, string> = {
   renew: 'M20 11a8 8 0 0 0-14.500-4L4 8.500M4 4v4.500h4.500M4 13a8 8 0 0 0 14.500 4l1.500-1.500M20 20v-4.500h-4.500',
   preset: 'M4 4h16v5H4zM4 13h7v7H4zM15 13h5M15 16.5h5M15 20h5',
+  star: 'M12 3.500l2.600 5.300 5.900.900-4.200 4.100 1 5.800-5.300-2.800-5.300 2.800 1-5.800-4.200-4.100 5.900-.900z',
   save: 'M12 4v10M8 10l4 4 4-4M5 19h14',
   trima: 'M9 4v16M13 8h7v8h-7M4 8h2M4 16h2',
   trimb: 'M15 4v16M11 8H4v8h7M18 8h2M18 16h2',

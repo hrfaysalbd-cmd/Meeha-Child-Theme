@@ -3,6 +3,7 @@
  * বিজ্ঞাপন, ক্যাপশন, আকার ও অডিও. Each panel edits one part of the
  * EditConfig through `set` (an immutable updater), nothing else.
  */
+import { setAdCards } from '../../lib/videoEdit/adCards'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   CAPTION_POSITIONS,
@@ -870,7 +871,7 @@ export function AdsPanel({
                     ) : null}
                   </div>
                 </div>
-                <SwitchRow label="“বিজ্ঞাপন বিরতি” ও “সংবাদে ফিরছি” কার্ড" checked={a.bumper} onChange={(v) => update(i, { bumper: v })} />
+                <SwitchRow label="“বিজ্ঞাপন বিরতি” ও “সংবাদে ফিরছি” কার্ড" checked={a.bumper} onChange={(v) => (setAdCards(v), update(i, { bumper: v }))} />
                 {outside && <p className="text-[11.5px] text-amber-700">এই সময়টা কাটছাঁটের বাইরে বা একদম শুরু/শেষে — বিজ্ঞাপনটি বসবে না।</p>}
               </div>
             )

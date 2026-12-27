@@ -9,18 +9,19 @@
  * browser (autosave + saved designs); nothing is uploaded except the
  * certificate numbers.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as RPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type PointerEvent as RPointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BrandApi } from '../brand/api'
 import { canvasBlob, exportPages, pdfFromPages, rasterize, saveBlob, type Format } from '../brand/export'
 import { fileToDataUrl, fitSvg, useBrandFonts } from '../brand/ui'
 import { ORG_FALLBACK, bnDigits, uid, withOrg, type BrandAssets, type OrgInfo } from '../brand/util'
 import { Banner, Button, Card, PageHeader, Spinner, inputClass } from '../components/ui'
-import { PhotocardApi } from '../lib/api'
+import MediaGallery from '../components/MediaGallery'
+import { PhotocardApi, type LibraryImage } from '../lib/api'
 import { CATEGORIES, TEMPLATES, byCategory, templateOf } from '../lib/design'
 import { CertsApi } from '../lib/design/api'
 import { parsePeople } from '../lib/design/certs'
-import { BADGES, SHAPES, renderPage, renderSvg, type DField, type Layer, type Template } from '../lib/design/engine'
+import { BADGES, SHAPES, TEXT_STYLES, TONES, renderPage, renderSvg, type DField, type Layer, type Template } from '../lib/design/engine'
 import { PALS, SIZES, bigNumber, lastMilestone, nextMilestone, on, type Values } from '../lib/design/kit'
 import { makeZip } from '../lib/photocard/zip'
 import { ViApi } from '../lib/viewInsights'
@@ -40,6 +41,16 @@ interface Saved extends Doc {
 
 const LS_SAVED = 'meeha-design:saved'
 const LS_DRAFT = 'meeha-design:draft'
+// r70
+const LS_FAVS = 'meeha-design:favs'
+const LS_RECENT = 'meeha-design:recent'
+const LS_CLIP = 'meeha-design:clip'
+
+/** A picture of the site's gallery as a data URL (the export needs it inside the design). */
+async function libraryPic(img: LibraryImage): Promise<string> {
+  const b = await PhotocardApi.imageById(img.id, 'full')
+  return fileToDataUrl(new File([b], 'gallery', { type: b.type || 'image/jpeg' }), 1800, b.type === 'image/png' ? 'image/png' : 'image/jpeg')
+}
 
 function readLS<T>(k: string, d: T): T {
   try {
@@ -126,7 +137,15 @@ function Thumb({ t, org, assets }: { t: Template; org: OrgInfo; assets: BrandAss
 function Gallery({ org, assets, err, cat, setCat, open }: { org: OrgInfo; assets: BrandAssets; err: string; cat: string; setCat: (c: string) => void; open: (t: string, s?: string) => void }) {
   const [saved, setSaved] = useState<Saved[]>(() => readLS<Saved[]>(LS_SAVED, []))
   const [q, setQ] = useState('')
-  const list = (cat === 'all' ? TEMPLATES : byCategory(cat)).filter((t) => !q || `${t.name} ${t.about}`.includes(q))
+  const [favs, setFavs] = useState<string[]>(() => readLS<string[]>(LS_FAVS, []))
+  const recent = readLS<string[]>(LS_RECENT, [])
+  const pool = cat === 'fav' ? TEMPLATES.filter((t) => favs.includes(t.key)) : cat === 'recent' ? recent.flatMap((k) => templateOf(k) ?? []) : cat === 'all' ? TEMPLATES : byCategory(cat)
+  const list = pool.filter((t) => !q.trim() || `${t.name} ${t.about}`.toLowerCase().includes(q.trim().toLowerCase()))
+  const flip = (k: string) => {
+    const n = favs.includes(k) ? favs.filter((x) => x !== k) : [k, ...favs]
+    writeLS(LS_FAVS, n)
+    setFavs(n)
+  }
   const draft = readLS<Doc | null>(LS_DRAFT, null)
   const dt = draft ? templateOf(draft.tpl) : null
   return (
@@ -140,7 +159,7 @@ function Gallery({ org, assets, err, cat, setCat, open }: { org: OrgInfo; assets
         </Card>
       )}
       <div className="flex flex-wrap gap-2">
-        {[{ key: 'all', name: 'সব', icon: '✨' }, ...CATEGORIES].map((c) => (
+        {[{ key: 'all', name: 'সব', icon: '✨' }, ...(favs.length || cat === 'fav' ? [{ key: 'fav', name: 'পছন্দের', icon: '★' }] : []), ...(recent.length ? [{ key: 'recent', name: 'সম্প্রতি', icon: '🕘' }] : []), ...CATEGORIES].map((c) => (
           <button key={c.key} type="button" onClick={() => setCat(c.key)} className={`px-3 py-1.5 rounded-full text-[13px] font-semibold border ${cat === c.key ? 'bg-brand-600 text-white border-brand-600' : 'bg-white border-neutral-200 text-neutral-700'}`}>
             {c.icon} {c.name}
           </button>
@@ -150,7 +169,8 @@ function Gallery({ org, assets, err, cat, setCat, open }: { org: OrgInfo; assets
       {cat !== 'all' && <p className="text-[13px] text-neutral-500 -mt-2">{CATEGORIES.find((c) => c.key === cat)?.about}</p>}
       <div className="grid gap-4 grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
         {list.map((t) => (
-          <button key={t.key} type="button" onClick={() => open(t.key)} className="text-left bg-white rounded-2xl border border-neutral-200 hover:border-brand-400 hover:shadow-md transition p-2.5" data-testid={`tpl-${t.key}`}>
+          <div key={t.key} className="relative">
+          <button type="button" onClick={() => open(t.key)} className="w-full h-full text-left bg-white rounded-2xl border border-neutral-200 hover:border-brand-400 hover:shadow-md transition p-2.5" data-testid={`tpl-${t.key}`}>
             <Thumb t={t} org={org} assets={assets} />
             <div className="mt-2 flex items-center gap-2">
               <b className="text-[14px]">{t.name}</b>
@@ -159,8 +179,13 @@ function Gallery({ org, assets, err, cat, setCat, open }: { org: OrgInfo; assets
             <p className="text-[12px] text-neutral-500 leading-snug mt-0.5">{t.about}</p>
             <p className="text-[11px] text-neutral-400 mt-1">{t.sizes.map((s) => SIZES[s]?.label).filter(Boolean).join(' · ')}</p>
           </button>
+          <button type="button" aria-pressed={favs.includes(t.key)} aria-label={favs.includes(t.key) ? `পছন্দ থেকে সরান: ${t.name}` : `পছন্দে রাখুন: ${t.name}`} onClick={() => flip(t.key)} className={`absolute top-4 right-4 w-8 h-8 rounded-full shadow text-[16px] leading-none ${favs.includes(t.key) ? 'bg-amber-400 text-white' : 'bg-white/90 text-neutral-400 hover:text-amber-500'}`}>
+            {favs.includes(t.key) ? '★' : '☆'}
+          </button>
+          </div>
         ))}
       </div>
+      {!list.length && <p className="py-8 text-center text-[13.5px] text-neutral-500">{cat === 'fav' && !q ? 'এখনো কিছু পছন্দে নেই। যেকোনো ডিজাইনের কোণের ☆ চাপুন।' : 'এই নামে কোনো ডিজাইন নেই।'}</p>}
       {saved.length > 0 && (
         <Card className="p-4">
           <h3 className="font-bold mb-2">সেভ করা ডিজাইন (এই ব্রাউজারে)</h3>
@@ -218,6 +243,9 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
   const [guide, setGuide] = useState(true)
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(null)
   const [busy, setBusy] = useState('')
+  useEffect(() => {
+    writeLS(LS_RECENT, [tpl.key, ...readLS<string[]>(LS_RECENT, []).filter((k) => k !== tpl.key)].slice(0, 8))
+  }, [tpl])
 
   /** a change that can be undone */
   const commit = useCallback((fn: (d: Doc) => Doc) => {
@@ -281,6 +309,16 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
     commit((d) => ({ ...d, layers: [...d.layers, n] }))
     setSel(n.id)
   }
+  /** Copy here, paste in this or another design. */
+  const copyLayer = (id: string) => {
+    const l = doc.layers.find((x) => x.id === id)
+    if (l) setMsg(writeLS(LS_CLIP, l) ? { kind: 'info', text: 'লেয়ার কপি হয়েছে। অন্য ডিজাইনেও বসাতে পারবেন (Ctrl+V বা “পেস্ট”)।' } : { kind: 'error', text: 'ছবিটি বড়, তাই কপি করে রাখা গেল না।' })
+  }
+  const pasteLayer = () => {
+    const l = readLS<Layer | null>(LS_CLIP, null)
+    if (l?.kind) addLayer({ ...l, x: Math.min(0.9, l.x + 0.02), y: Math.min(0.9, l.y + 0.02), locked: false, hidden: false })
+    else setMsg({ kind: 'info', text: 'আগে কোনো লেয়ার কপি করুন।' })
+  }
   const moveZ = (id: string, dir: 1 | -1) =>
     commit((d) => {
       const i = d.layers.findIndex((l) => l.id === id)
@@ -307,6 +345,12 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
       } else if (sel && mod && e.key.toLowerCase() === 'd') {
         e.preventDefault()
         dupLayer(sel)
+      } else if (sel && mod && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()) {
+        e.preventDefault()
+        copyLayer(sel)
+      } else if (mod && e.key.toLowerCase() === 'v') {
+        e.preventDefault()
+        pasteLayer()
       } else if (sel && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault()
         delLayer(sel)
@@ -360,6 +404,20 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
       await exportPages([p], fmt, `${fileName(tpl, doc.values)}-${size.key}`, p.dpi)
     } catch (e) {
       if (!msg) setMsg({ kind: 'error', text: e instanceof Error ? e.message : 'ডাউনলোড করা যায়নি।' })
+    } finally {
+      setBusy('')
+    }
+  }
+  async function copyPng() {
+    setBusy('copy')
+    setMsg(null)
+    try {
+      // the promise goes in at once: some browsers only allow the clipboard during the press itself
+      const blob = pagesFor([doc.size]).then(async ([p]) => canvasBlob(await rasterize(p, p.dpi, ''), 'image/png'))
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
+      setMsg({ kind: 'success', text: 'ছবি কপি হয়েছে। ফেসবুক, মেসেঞ্জার বা ওয়ার্ডে পেস্ট করুন।' })
+    } catch {
+      setMsg({ kind: 'error', text: 'এই ব্রাউজারে ছবি কপি করা গেল না। PNG নামিয়ে নিন।' })
     } finally {
       setBusy('')
     }
@@ -420,8 +478,9 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         {/* ------------------------------------------------ preview */}
-        <div className="space-y-3 min-w-0">
-          <div className="flex flex-wrap gap-1.5">
+        {/* on a phone the picture stays in sight while the panel under it is used */}
+        <div className="min-w-0 max-lg:contents lg:space-y-3">
+          <div className="flex gap-1.5 min-w-0 overflow-x-auto lg:flex-wrap pb-1 [&>button]:shrink-0">
             {tpl.sizes.map((s) => (
               <button key={s} type="button" title={SIZES[s]?.hint} onClick={() => commit((d) => ({ ...d, size: s }))} className={`px-2.5 py-1 rounded-lg text-[12.5px] border ${doc.size === s ? 'bg-neutral-900 text-white border-neutral-900' : 'bg-white border-neutral-200'}`}>
                 {SIZES[s]?.label}
@@ -436,13 +495,16 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
               </label>
             )}
           </p>
-          <Stage svg={svg} ratio={size.w / size.h} layers={doc.layers} sel={sel} setSel={setSel} live={(id, p) => updLayer(id, p, false)} begin={() => commit((d) => d)} />
+          <Stage svg={svg} ratio={size.w / size.h} layers={doc.layers} sel={sel} setSel={setSel} live={(id, p) => updLayer(id, p, false)} begin={() => commit((d) => d)} onEdit={() => setTab('layers')} />
           <div className="flex flex-wrap gap-2 items-center">
             {(['png', 'jpg', 'pdf'] as Format[]).map((f) => (
               <button key={f} type="button" disabled={!!busy} onClick={() => doExport(f)} className={`px-3.5 py-2 rounded-xl text-[13px] font-semibold border disabled:opacity-60 ${f === (size.print ? 'pdf' : 'png') ? 'bg-brand-600 text-white border-brand-600' : 'bg-white border-neutral-200'}`}>
                 {busy === f ? 'তৈরি হচ্ছে…' : `⬇ ${f.toUpperCase()}`}
               </button>
             ))}
+            <button type="button" disabled={!!busy} onClick={copyPng} className="px-3.5 py-2 rounded-xl text-[13px] font-semibold border bg-white border-neutral-200 disabled:opacity-60" data-testid="copy-png">
+              {busy === 'copy' ? 'কপি হচ্ছে…' : 'ছবি কপি'}
+            </button>
             {tpl.sizes.length > 1 && (
               <button type="button" disabled={!!busy} onClick={exportAll} className="px-3.5 py-2 rounded-xl text-[13px] font-semibold border bg-emerald-600 text-white border-emerald-600 disabled:opacity-60">
                 {busy === 'zip' ? 'সব মাপ বানানো হচ্ছে…' : `⬇ সব ${bnDigits(tpl.sizes.length)}টি মাপ একসাথে (ZIP)`}
@@ -471,7 +533,7 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
           <div className="p-4 space-y-4 max-h-[78vh] overflow-y-auto">
             {tab === 'fields' && <FieldsPanel tpl={tpl} doc={doc} setVal={setVal} commit={commit} setMsg={setMsg} />}
             {tab === 'add' && <AddPanel addLayer={addLayer} org={org} />}
-            {tab === 'layers' && <LayersPanel doc={doc} sel={sel} setSel={setSel} layer={selLayer} upd={updLayer} del={delLayer} dup={dupLayer} moveZ={moveZ} />}
+            {tab === 'layers' && <LayersPanel doc={doc} sel={sel} setSel={setSel} layer={selLayer} upd={updLayer} del={delLayer} dup={dupLayer} moveZ={moveZ} copy={copyLayer} paste={pasteLayer} commit={commit} />}
             {tab === 'batch' && <BatchPanel tpl={tpl} doc={doc} org={org} assets={assets} issue={issue} setMsg={setMsg} />}
           </div>
         </Card>
@@ -484,13 +546,14 @@ function Editor({ tpl, org, assets, savedId, onBack }: { tpl: Template; org: Org
 // Stage: the preview with draggable layer boxes on top
 // ---------------------------------------------------------------------------
 
-function Stage({ svg, ratio, layers, sel, setSel, live, begin }: { svg: string; ratio: number; layers: Layer[]; sel: string | null; setSel: (id: string | null) => void; live: (id: string, p: Partial<Layer>) => void; begin: () => void }) {
+function Stage({ svg, ratio, layers, sel, setSel, live, begin, onEdit }: { svg: string; ratio: number; layers: Layer[]; sel: string | null; setSel: (id: string | null) => void; live: (id: string, p: Partial<Layer>) => void; begin: () => void; onEdit: () => void }) {
   const box = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ id: string; mode: 'move' | 'size'; sx: number; sy: number; l: Layer } | null>(null)
-  const [snap, setSnap] = useState<{ v: boolean; h: boolean }>({ v: false, h: false })
+  const drag = useRef<{ id: string; mode: 'move' | 'size' | 'turn'; sx: number; sy: number; l: Layer } | null>(null)
+  /** Lines the layer is held by: fractions across and down. */
+  const [snap, setSnap] = useState<{ v: number | null; h: number | null }>({ v: null, h: null })
   const html = useMemo(() => fitSvg(svg), [svg])
 
-  function down(e: RPointerEvent, l: Layer, mode: 'move' | 'size') {
+  function down(e: RPointerEvent, l: Layer, mode: 'move' | 'size' | 'turn') {
     e.stopPropagation()
     setSel(l.id)
     if (l.locked) return
@@ -507,12 +570,31 @@ function Stage({ svg, ratio, layers, sel, setSel, live, begin }: { svg: string; 
     if (d.mode === 'move') {
       let x = d.l.x + dx
       let y = d.l.y + dy
-      const sv = Math.abs(x + d.l.w / 2 - 0.5) < 0.012
-      const sh = Math.abs(y + d.l.h / 2 - 0.5) < 0.012
-      if (sv) x = 0.5 - d.l.w / 2
-      if (sh) y = 0.5 - d.l.h / 2
-      setSnap({ v: sv, h: sh })
+      // r70: the middle, the margins, and the edges and middles of the other layers (Alt = free)
+      const others = layers.filter((o) => o.id !== d.id && !o.hidden)
+      const hold = (at: number, len: number, lines: number[], px: number): [number, number | null] => {
+        let best: [number, number, number] | null = null
+        for (const line of lines)
+          for (const part of [len / 2, 0, len]) {
+            const gap = Math.abs(at + part - line)
+            if (gap < 7 / px && (!best || gap < best[0])) best = [gap, line - part, line]
+          }
+        return best && !e.altKey ? [best[1], best[2]] : [at, null]
+      }
+      const m = 0.04
+      const [nx, v] = hold(x, d.l.w, [0.5, m, 1 - m, 0, 1, ...others.flatMap((o) => [o.x, o.x + o.w / 2, o.x + o.w])], r.width)
+      const [ny, h] = hold(y, d.l.h, [0.5, m * ratio, 1 - m * ratio, 0, 1, ...others.flatMap((o) => [o.y, o.y + o.h / 2, o.y + o.h])], r.height)
+      x = nx
+      y = ny
+      setSnap({ v, h })
       live(d.id, { x, y })
+    } else if (d.mode === 'turn') {
+      const cx = r.left + (d.l.x + d.l.w / 2) * r.width
+      const cy = r.top + (d.l.y + d.l.h / 2) * r.height
+      let a = Math.round((Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI + 90)
+      if (a > 180) a -= 360
+      const near = Math.round(a / 45) * 45
+      live(d.id, { rot: !e.altKey && Math.abs(a - near) <= 4 ? near : a })
     } else {
       const keep = d.l.kind === 'logo' || d.l.kind === 'qr' || d.l.kind === 'image'
       let w = Math.max(0.03, d.l.w + dx)
@@ -527,24 +609,33 @@ function Stage({ svg, ratio, layers, sel, setSel, live, begin }: { svg: string; 
   }
   function up() {
     drag.current = null
-    setSnap({ v: false, h: false })
+    setSnap({ v: null, h: null })
   }
 
   return (
-    <div className="bg-[repeating-conic-gradient(#e5e7eb_0_25%,#f8fafc_0_50%)] [background-size:20px_20px] rounded-2xl p-3 flex justify-center">
-      <div ref={box} className="relative w-full select-none touch-none shadow-xl" style={{ maxWidth: ratio < 0.8 ? `${Math.round(ratio * 78)}vh` : undefined, aspectRatio: String(ratio) }} onPointerDown={() => setSel(null)} onPointerMove={move} onPointerUp={up} data-testid="design-stage">
+    <div className="bg-[repeating-conic-gradient(#e5e7eb_0_25%,#f8fafc_0_50%)] [background-size:20px_20px] rounded-2xl p-3 flex justify-center min-w-0 overflow-x-clip max-lg:sticky max-lg:top-16 max-lg:z-20 max-lg:p-2 max-lg:shadow-lg">
+      <div ref={box} className="relative w-full select-none touch-none shadow-xl max-w-[var(--sm)] lg:max-w-[var(--lg)]" style={{ '--sm': `${Math.round(ratio * 40)}vh`, '--lg': ratio < 0.8 ? `${Math.round(ratio * 78)}vh` : 'none', aspectRatio: String(ratio) } as CSSProperties} onPointerDown={() => setSel(null)} onPointerMove={move} onPointerUp={up} data-testid="design-stage">
         <div className="absolute inset-0 [&_svg]:w-full [&_svg]:h-full" dangerouslySetInnerHTML={{ __html: html }} />
-        {snap.v && <div className="absolute top-0 bottom-0 left-1/2 w-px bg-fuchsia-500 pointer-events-none" />}
-        {snap.h && <div className="absolute left-0 right-0 top-1/2 h-px bg-fuchsia-500 pointer-events-none" />}
+        {snap.v !== null && <div className="absolute top-0 bottom-0 w-px bg-fuchsia-500 pointer-events-none" style={{ left: `${snap.v * 100}%` }} />}
+        {snap.h !== null && <div className="absolute left-0 right-0 h-px bg-fuchsia-500 pointer-events-none" style={{ top: `${snap.h * 100}%` }} />}
         {layers.map((l) =>
           l.hidden ? null : (
             <div
               key={l.id}
               onPointerDown={(e) => down(e, l, 'move')}
+              onDoubleClick={onEdit}
+              data-testid="stage-layer"
               className={`absolute ${l.locked ? 'cursor-default' : 'cursor-move'} ${sel === l.id ? 'outline outline-2 outline-sky-500' : 'hover:outline hover:outline-1 hover:outline-sky-300'}`}
               style={{ left: `${l.x * 100}%`, top: `${l.y * 100}%`, width: `${l.w * 100}%`, height: `${l.h * 100}%`, transform: l.rot ? `rotate(${l.rot}deg)` : undefined }}
             >
-              {sel === l.id && !l.locked && <div onPointerDown={(e) => down(e, l, 'size')} className="absolute -right-2 -bottom-2 w-4 h-4 rounded-full bg-white border-2 border-sky-500 cursor-nwse-resize" />}
+              {sel === l.id && !l.locked && (
+                <>
+                  <div onPointerDown={(e) => down(e, l, 'size')} className="absolute -right-2 -bottom-2 w-4 h-4 rounded-full bg-white border-2 border-sky-500 cursor-nwse-resize after:absolute after:-inset-3 after:content-['']" />
+                  <div onPointerDown={(e) => down(e, l, 'turn')} title="ঘোরান" data-testid="turn" className={`absolute left-1/2 -ml-2.5 w-5 h-5 rounded-full bg-sky-500 border-2 border-white text-white grid place-items-center text-[12px] leading-none cursor-grab after:absolute after:-inset-2 after:content-[''] ${l.y < 0.09 ? '-bottom-8' : '-top-8'}`}>
+                    ↻
+                  </div>
+                </>
+              )}
             </div>
           ),
         )}
@@ -587,6 +678,7 @@ function MarkText({ f, value, onChange }: { f: DField; value: string; onChange: 
 function ImageField({ f, value, onChange, setMsg }: { f: DField; value: string; onChange: (v: string) => void; setMsg: (m: { kind: 'error' | 'success' | 'info'; text: string } | null) => void }) {
   const [busy, setBusy] = useState('')
   const [post, setPost] = useState('')
+  const [lib, setLib] = useState(false)
   async function pick(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -626,12 +718,27 @@ function ImageField({ f, value, onChange, setMsg }: { f: DField; value: string; 
   }
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {value ? <img src={value} alt="" className="w-14 h-14 object-cover rounded-lg border bg-[repeating-conic-gradient(#e5e7eb_0_25%,#fff_0_50%)] [background-size:10px_10px]" /> : <div className="w-14 h-14 rounded-lg border border-dashed grid place-items-center text-neutral-400 text-[11px]">ছবি নেই</div>}
         <label className="px-2.5 py-1.5 rounded-lg border text-[12.5px] cursor-pointer bg-white">
           ছবি দিন
           <input type="file" accept="image/*" className="hidden" onChange={pick} />
         </label>
+        <button type="button" disabled={!!busy} onClick={() => setLib(true)} className="px-2.5 py-1.5 rounded-lg border text-[12.5px] bg-white">
+          {busy === 'lib' ? 'আনা হচ্ছে…' : 'গ্যালারি'}
+        </button>
+        {lib && (
+          <MediaGallery
+            onClose={() => setLib(false)}
+            onSelect={(img) => {
+              setLib(false)
+              setBusy('lib')
+              libraryPic(img)
+                .then(onChange, () => setMsg({ kind: 'error', text: 'গ্যালারির ছবিটি আনা যায়নি।' }))
+                .finally(() => setBusy(''))
+            }}
+          />
+        )}
         {value && f.cutout && (
           <button type="button" disabled={!!busy} onClick={cut} className="px-2.5 py-1.5 rounded-lg text-[12.5px] bg-violet-600 text-white disabled:opacity-60">
             {busy === 'cut' ? 'মোছা হচ্ছে…' : '✂ পেছন মুছুন'}
@@ -773,12 +880,15 @@ function FieldsPanel({ tpl, doc, setVal, commit, setMsg }: { tpl: Template; doc:
 
 function AddPanel({ addLayer, org }: { addLayer: (l: Omit<Layer, 'id'>) => void; org: OrgInfo }) {
   const [qrText, setQrText] = useState(`https://${(org.website || 'meeha.news').replace(/^https?:\/\//, '')}`)
+  const [lib, setLib] = useState(false)
+  const [err, setErr] = useState('')
+  const putPic = (src: string) => addLayer({ kind: 'image', x: 0.35, y: 0.3, w: 0.3, h: 0.3, src })
   async function pic(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
     const src = await fileToDataUrl(file, 1400, file.type === 'image/png' ? 'image/png' : 'image/jpeg')
-    addLayer({ kind: 'image', x: 0.35, y: 0.3, w: 0.3, h: 0.3, src })
+    putPic(src)
   }
   return (
     <>
@@ -787,6 +897,15 @@ function AddPanel({ addLayer, org }: { addLayer: (l: Omit<Layer, 'id'>) => void;
         <div className="flex flex-wrap gap-1.5">
           <Button size="sm" variant="secondary" onClick={() => addLayer({ kind: 'text', x: 0.1, y: 0.4, w: 0.8, h: 0.12, text: 'নতুন লেখা — **রঙিন শব্দ**', color: '#FFFFFF', color2: '#FFC20E', weight: 700, font: 'bn', align: 'middle' })}>+ বড় লেখা</Button>
           <Button size="sm" variant="secondary" onClick={() => addLayer({ kind: 'text', x: 0.1, y: 0.8, w: 0.8, h: 0.05, text: 'ছোট লেখা', color: '#FFFFFF', weight: 500, font: 'bn', align: 'start' })}>+ ছোট লেখা</Button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mt-2" data-testid="text-styles">
+          {TEXT_STYLES.map((s) => (
+            <button key={s.label} type="button" title={s.label} onClick={() => addLayer({ ...s.layer, kind: 'text', x: 0.5 - s.layer.w / 2, y: 0.42 })} className="h-12 rounded-lg bg-slate-500 grid place-items-center px-2 overflow-hidden">
+              <span className="px-2 py-0.5 rounded text-[13px] font-bold truncate max-w-full" style={{ background: s.layer.plate, color: s.layer.color, WebkitTextStroke: s.layer.outline ? `3px ${s.layer.outline}` : undefined, paintOrder: 'stroke fill', textShadow: s.layer.shadow ? '2px 2px 2px rgba(0,0,0,.6)' : undefined }}>
+                {s.label}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
       <div>
@@ -819,13 +938,25 @@ function AddPanel({ addLayer, org }: { addLayer: (l: Omit<Layer, 'id'>) => void;
             + ছবি/লোগো (PNG)
             <input type="file" accept="image/*" className="hidden" onChange={pic} />
           </label>
+          <Button size="sm" variant="secondary" onClick={() => setLib(true)}>+ গ্যালারির ছবি</Button>
         </div>
+        {err && <p className="text-[12px] text-red-600 mt-1">{err}</p>}
+        {lib && (
+          <MediaGallery
+            onClose={() => setLib(false)}
+            onSelect={(img) => {
+              setLib(false)
+              setErr('')
+              libraryPic(img).then(putPic, () => setErr('গ্যালারির ছবিটি আনা যায়নি।'))
+            }}
+          />
+        )}
         <div className="flex gap-1.5 mt-2">
           <input className={`${inputClass} !py-1 text-[12.5px]`} value={qrText} onChange={(e) => setQrText(e.target.value)} placeholder="QR-এ কোন লিংক" />
           <Button size="sm" variant="secondary" onClick={() => addLayer({ kind: 'qr', x: 0.78, y: 0.72, w: 0.16, h: 0.16, src: qrText, color: '#0b1324', color2: '#FFFFFF' })}>+ QR</Button>
         </div>
       </div>
-      <p className="text-[11.5px] text-neutral-400">যোগ করার পর প্রিভিউতে টেনে সরান, কোণের গোল বিন্দু ধরে বড়-ছোট করুন (Shift চেপে রাখলে মাপের অনুপাত ঠিক থাকে)। মাঝ বরাবর এলে গোলাপি দাগ দেখাবে। Delete = মুছুন, Ctrl+D = কপি, তীর-চাবি = সামান্য সরান।</p>
+      <p className="text-[11.5px] text-neutral-400">যোগ করার পর প্রিভিউতে টেনে সরান, কোণের গোল বিন্দু ধরে বড়-ছোট করুন (Shift চেপে রাখলে মাপের অনুপাত ঠিক থাকে)। মাঝ, কিনারা বা অন্য লেয়ারের সমান হলে গোলাপি দাগ ধরে রাখে (Alt চাপলে ধরে না)। ↻ ধরে ঘোরান। Delete = মুছুন, Ctrl+D = আরেকটি, Ctrl+C / Ctrl+V = কপি ও পেস্ট, তীর-চাবি = সামান্য সরান।</p>
     </>
   )
 }
@@ -836,8 +967,15 @@ function AddPanel({ addLayer, org }: { addLayer: (l: Omit<Layer, 'id'>) => void;
 
 const KIND_LABEL: Record<string, string> = { text: 'লেখা', badge: 'ব্যাজ', shape: 'শেপ', image: 'ছবি', logo: 'লোগো', qr: 'QR' }
 
-function LayersPanel({ doc, sel, setSel, layer, upd, del, dup, moveZ }: { doc: Doc; sel: string | null; setSel: (id: string | null) => void; layer: Layer | null; upd: (id: string, p: Partial<Layer>, hist?: boolean) => void; del: (id: string) => void; dup: (id: string) => void; moveZ: (id: string, d: 1 | -1) => void }) {
-  if (!doc.layers.length) return <p className="text-[13px] text-neutral-500">এখনো কোনো লেয়ার নেই। “+ যোগ করুন” থেকে লেখা, ব্যাজ, শেপ, লোগো বা QR দিন।</p>
+function LayersPanel({ doc, sel, setSel, layer, upd, del, dup, moveZ, copy, paste, commit }: { doc: Doc; sel: string | null; setSel: (id: string | null) => void; layer: Layer | null; upd: (id: string, p: Partial<Layer>, hist?: boolean) => void; del: (id: string) => void; dup: (id: string) => void; moveZ: (id: string, d: 1 | -1) => void; copy: (id: string) => void; paste: () => void; commit: (fn: (d: Doc) => Doc) => void }) {
+  if (!doc.layers.length)
+    return (
+      <>
+        <p className="text-[13px] text-neutral-500">এখনো কোনো লেয়ার নেই। “+ যোগ করুন” থেকে লেখা, ব্যাজ, শেপ, লোগো বা QR দিন।</p>
+        <Button size="sm" variant="secondary" onClick={paste}>কপি করা লেয়ার পেস্ট</Button>
+      </>
+    )
+  const slide = { onPointerDown: () => commit((d) => d) }
   return (
     <>
       <ul className="space-y-1">
@@ -861,11 +999,28 @@ function LayersPanel({ doc, sel, setSel, layer, upd, del, dup, moveZ }: { doc: D
           <div className="flex flex-wrap gap-1.5">
             <Button size="sm" variant="secondary" onClick={() => moveZ(layer.id, 1)}>▲ ওপরে</Button>
             <Button size="sm" variant="secondary" onClick={() => moveZ(layer.id, -1)}>▼ নিচে</Button>
-            <Button size="sm" variant="secondary" onClick={() => dup(layer.id)}>কপি</Button>
-            <Button size="sm" variant="secondary" onClick={() => upd(layer.id, { x: 0.5 - layer.w / 2 })}>মাঝে</Button>
+            <Button size="sm" variant="secondary" onClick={() => dup(layer.id)}>আরেকটি</Button>
+            <Button size="sm" variant="secondary" onClick={() => copy(layer.id)}>কপি</Button>
+            <Button size="sm" variant="secondary" onClick={paste}>পেস্ট</Button>
             <button type="button" onClick={() => del(layer.id)} className="px-3 py-2 rounded-xl text-[13px] font-semibold text-red-600 border border-red-200">
               মুছুন
             </button>
+          </div>
+          <div className="grid grid-cols-6 gap-1 text-[11.5px]" role="group" aria-label="পাতায় জায়গা">
+            {(
+              [
+                ['বাঁয়ে', { x: 0.04 }],
+                ['মাঝে', { x: 0.5 - layer.w / 2 }],
+                ['ডানে', { x: 0.96 - layer.w }],
+                ['ওপরে', { y: 0.04 }],
+                ['মাঝ বরাবর', { y: 0.5 - layer.h / 2 }],
+                ['নিচে', { y: 0.96 - layer.h }],
+              ] as [string, Partial<Layer>][]
+            ).map(([l, p]) => (
+              <button key={l} type="button" onClick={() => upd(layer.id, p)} className="rounded-lg border border-neutral-200 bg-white px-1 py-1.5 leading-tight">
+                {l}
+              </button>
+            ))}
           </div>
           {(layer.kind === 'text' || layer.kind === 'badge') && (
             <>
@@ -889,6 +1044,39 @@ function LayersPanel({ doc, sel, setSel, layer, upd, del, dup, moveZ }: { doc: D
               </div>
             </>
           )}
+          {layer.kind === 'text' && (
+            <div className="flex flex-wrap items-center gap-3 text-[12.5px]">
+              {(
+                [
+                  ['plate', 'ফলক', '#C4161C'],
+                  ['outline', 'ঘেরা দাগ', '#0B0B0E'],
+                ] as ['plate' | 'outline', string, string][]
+              ).map(([k, l, c]) => (
+                <label key={k} className="flex items-center gap-1">
+                  <input type="checkbox" checked={!!layer[k]} onChange={(e) => upd(layer.id, { [k]: e.target.checked ? c : undefined })} /> {l}
+                  {layer[k] && <input type="color" aria-label={`${l} রং`} value={layer[k]} onChange={(e) => upd(layer.id, { [k]: e.target.value })} />}
+                </label>
+              ))}
+            </div>
+          )}
+          {layer.kind === 'image' && (
+            <div className="grid grid-cols-2 gap-2">
+              <select aria-label="ছবির আকৃতি" className={inputClass} value={layer.mask ?? ''} onChange={(e) => upd(layer.id, { mask: (e.target.value || undefined) as Layer['mask'] })}>
+                <option value="">পুরো ছবি</option>
+                <option value="round">গোল কোণ</option>
+                <option value="circle">গোল</option>
+                <option value="hex">ষড়ভুজ</option>
+              </select>
+              <select aria-label="ছবির রং" className={inputClass} value={layer.tone ?? ''} onChange={(e) => upd(layer.id, { tone: (e.target.value || undefined) as Layer['tone'] })}>
+                <option value="">স্বাভাবিক রং</option>
+                {TONES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {layer.kind === 'qr' && <input className={inputClass} value={layer.src ?? ''} onChange={(e) => upd(layer.id, { src: e.target.value })} />}
           <div className="flex flex-wrap items-center gap-3 text-[12.5px]">
             {layer.kind !== 'image' && (
@@ -901,6 +1089,11 @@ function LayersPanel({ doc, sel, setSel, layer, upd, del, dup, moveZ }: { doc: D
                 {layer.kind === 'text' ? 'রঙিন শব্দ' : layer.kind === 'qr' ? 'পেছন' : 'লেখা'} <input type="color" value={layer.color2 || '#FFC20E'} onChange={(e) => upd(layer.id, { color2: e.target.value })} />
               </label>
             )}
+            {((layer.kind === 'text' && !layer.plate) || layer.kind === 'shape' || (layer.kind === 'image' && layer.mask)) && (
+              <label className="flex items-center gap-1">
+                <input type="checkbox" checked={!!layer.shadow} onChange={(e) => upd(layer.id, { shadow: e.target.checked })} /> ছায়া
+              </label>
+            )}
             {(layer.kind === 'shape' || layer.kind === 'image') && (
               <label className="flex items-center gap-1">
                 <input type="checkbox" checked={!!layer.flip} onChange={(e) => upd(layer.id, { flip: e.target.checked })} /> উল্টান
@@ -909,11 +1102,11 @@ function LayersPanel({ doc, sel, setSel, layer, upd, del, dup, moveZ }: { doc: D
           </div>
           <label className="block text-[12px]">
             ঘোরান ({layer.rot ?? 0}°)
-            <input type="range" min={-180} max={180} value={layer.rot ?? 0} onChange={(e) => upd(layer.id, { rot: Number(e.target.value) }, false)} className="w-full" />
+            <input type="range" {...slide} min={-180} max={180} value={layer.rot ?? 0} onChange={(e) => upd(layer.id, { rot: Number(e.target.value) }, false)} className="w-full" />
           </label>
           <label className="block text-[12px]">
             স্বচ্ছতা ({Math.round((layer.opacity ?? 1) * 100)}%)
-            <input type="range" min={10} max={100} value={Math.round((layer.opacity ?? 1) * 100)} onChange={(e) => upd(layer.id, { opacity: Number(e.target.value) / 100 }, false)} className="w-full" />
+            <input type="range" {...slide} min={10} max={100} value={Math.round((layer.opacity ?? 1) * 100)} onChange={(e) => upd(layer.id, { opacity: Number(e.target.value) / 100 }, false)} className="w-full" />
           </label>
         </div>
       )}

@@ -87,7 +87,37 @@ export interface Layer {
   /** image data URL / QR text */
   src?: string
   flip?: boolean
+  // ---- r70 ----
+  /** text: a plate behind the words */
+  plate?: string
+  /** text: an outline round the letters */
+  outline?: string
+  /** text, badge, shape, image: a soft shadow */
+  shadow?: boolean
+  /** image: cut to a shape (fills the box) */
+  mask?: 'round' | 'circle' | 'hex'
+  /** image: colour treatment */
+  tone?: Tone
 }
+
+export type Tone = 'bw' | 'bright' | 'warm' | 'cool' | 'strong'
+export const TONES: { id: Tone; label: string; m: string }[] = [
+  { id: 'bw', label: 'সাদা-কালো', m: '.3 .59 .11 0 0 .3 .59 .11 0 0 .3 .59 .11 0 0 0 0 0 1 0' },
+  { id: 'bright', label: 'উজ্জ্বল', m: '1.15 0 0 0 .04 0 1.15 0 0 .04 0 0 1.15 0 .04 0 0 0 1 0' },
+  { id: 'warm', label: 'উষ্ণ', m: '1.1 .04 0 0 .02 0 1.02 0 0 .01 0 0 .86 0 0 0 0 0 1 0' },
+  { id: 'cool', label: 'শীতল', m: '.88 0 0 0 0 0 1 0 0 .01 0 .04 1.12 0 .02 0 0 0 1 0' },
+  { id: 'strong', label: 'গাঢ়', m: '1.35 0 0 0 -.16 0 1.35 0 0 -.16 0 0 1.35 0 -.16 0 0 0 1 0' },
+]
+
+/** r70 — ready title styles: one tap adds a well-dressed line. */
+export const TEXT_STYLES: { label: string; layer: Omit<Layer, 'id' | 'kind' | 'x' | 'y'> }[] = [
+  { label: 'হলুদ ফলক', layer: { w: 0.8, h: 0.13, text: 'বড় শিরোনাম', color: '#1B1400', color2: '#C4161C', plate: '#FFC20E', weight: 700, font: 'bn', align: 'middle' } },
+  { label: 'লাল ফলক', layer: { w: 0.8, h: 0.13, text: 'বড় শিরোনাম', color: '#FFFFFF', color2: '#FFE08A', plate: '#C4161C', weight: 700, font: 'bn', align: 'middle' } },
+  { label: 'কালো দাগ ঘেরা', layer: { w: 0.8, h: 0.15, text: 'বড় **শিরোনাম**', color: '#FFFFFF', color2: '#FFD21F', outline: '#0B0B0E', weight: 700, font: 'bn', align: 'middle' } },
+  { label: 'ছায়াসহ সাদা', layer: { w: 0.8, h: 0.14, text: 'বড় **শিরোনাম**', color: '#FFFFFF', color2: '#FFC20E', shadow: true, weight: 700, font: 'serif', align: 'start' } },
+  { label: 'নীল ডিসপ্লে', layer: { w: 0.8, h: 0.15, text: 'বড় শিরোনাম', color: '#FFFFFF', color2: '#9BE1FF', plate: '#025AB2', weight: 700, font: 'display', align: 'middle' } },
+  { label: 'সাদা ফলকে নাম', layer: { w: 0.5, h: 0.07, text: 'নাম ও পরিচয়', color: '#0B2746', color2: '#025AB2', plate: '#FFFFFF', weight: 600, font: 'bn', align: 'start' } },
+]
 
 /** Ready shapes, each in a 100 × 100 box. f = filled, s = outline. */
 export const SHAPES: Record<string, { label: string; d: string; mode: 'f' | 's' }> = {
@@ -112,6 +142,15 @@ export const SHAPES: Record<string, { label: string; d: string; mode: 'f' | 's' 
   corner: { label: 'কোণের ফ্রেম', mode: 's', d: 'M4 30V4h26M70 4h26v26M96 70v26H70M30 96H4V70' },
   chevrons: { label: 'ডাবল তীর', mode: 'f', d: 'M6 10h22l30 40-30 40H6l30-40zm40 0h22l30 40-30 40H46l30-40z' },
   play: { label: 'প্লে বাটন', mode: 'f', d: 'M50 2a48 48 0 1 0 0 96 48 48 0 0 0 0-96zM38 28l34 22-34 22z' },
+  tri: { label: 'ত্রিভুজ', mode: 'f', d: 'M50 6l46 86H4z' },
+  half: { label: 'অর্ধবৃত্ত', mode: 'f', d: 'M2 74a48 48 0 0 1 96 0z' },
+  line: { label: 'সোজা দাগ', mode: 's', d: 'M4 50h92' },
+  updown: { label: 'দুই দিকের তীর', mode: 's', d: 'M4 50h92M22 32 4 50l18 18M78 32l18 18-18 18' },
+  frame: { label: 'ফাঁকা বাক্স', mode: 's', d: 'M6 6h88v88H6z' },
+  slant: { label: 'বাঁকা ফলক', mode: 'f', d: 'M16 18h84L84 82H0z' },
+  drop: { label: 'পানির ফোঁটা', mode: 'f', d: 'M50 2c18 26 34 42 34 62a34 34 0 0 1-68 0C16 44 32 28 50 2z' },
+  trend: { label: 'বাড়ছে', mode: 's', d: 'M4 84l28-30 20 16L94 18M64 16h32v32' },
+  fall: { label: 'কমছে', mode: 's', d: 'M4 16l28 30 20-16 42 52M64 84h32V52' },
   quote: { label: 'উদ্ধৃতিচিহ্ন', mode: 'f', d: 'M8 60c0-24 10-40 30-48l4 8c-10 6-14 14-14 22h12v34H8zm50 0c0-24 10-40 30-48l4 8c-10 6-14 14-14 22h12v34H58z' },
 }
 
@@ -141,7 +180,13 @@ export function layerSvg(l: Layer, c: DCtx): string {
   let body = ''
   switch (l.kind) {
     case 'text': {
-      body = tb(l.text || 'লেখা', x, y, w, h, { max: h, min: Math.min(h, 10 * c.s), color: l.color || '#FFFFFF', hi: l.color2 || '#FFC20E', fam: fontOf(l.font), weight: l.weight ?? 700, align: l.align ?? 'start', valign: 'middle', lh: 1.22 }).svg
+      const pad = l.plate ? Math.min(h * 0.16, w * 0.05) : 0
+      const words = (color: string, hi: string, dx = 0) => tb(l.text || 'লেখা', x + pad + dx, y + pad * 0.6 + dx, w - pad * 2, h - pad * 1.2, { max: h, min: Math.min(h, 10 * c.s), color, hi, fam: fontOf(l.font), weight: l.weight ?? 700, align: l.align ?? 'start', valign: 'middle', lh: 1.22 }).svg
+      const [ink, hi] = [l.color || '#FFFFFF', l.color2 || '#FFC20E']
+      const plate = l.plate ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(h * 0.08).toFixed(1)}" fill="${l.plate}"/>` : ''
+      const shade = l.shadow && !l.plate ? `<g opacity=".5">${words('#000000', '#000000', Math.max(2, h * 0.025))}</g>` : ''
+      const line = l.outline ? `<g stroke="${l.outline}" stroke-width="${(h * 0.09).toFixed(1)}" stroke-linejoin="round" fill="${l.outline}">${words(l.outline, l.outline)}</g>` : ''
+      body = plate + shade + line + words(ink, hi)
       break
     }
     case 'badge': {
@@ -158,10 +203,21 @@ export function layerSvg(l: Layer, c: DCtx): string {
         s.mode === 'f'
           ? `<path transform="${t}" d="${s.d}" fill="${l.color || '#FFC20E'}"/>`
           : `<path transform="${t}" d="${s.d}" fill="none" stroke="${l.color || '#FFC20E'}" stroke-width="${Math.max(3, Math.min(w, h) * 0.08).toFixed(1)}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/>`
+      if (l.shadow) body = `<g transform="translate(${Math.min(w, h) * 0.03} ${Math.min(w, h) * 0.04})" opacity=".35">${body.replace(/(fill|stroke)="#[0-9a-fA-F]+"/g, '$1="#000000"')}</g>${body}`
       break
     }
     case 'image': {
-      if (l.src) body = `<image href="${esc(l.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"${l.flip ? ` transform="translate(${2 * cx} 0) scale(-1 1)"` : ''}/>`
+      if (l.src) {
+        const f = TONES.find((t) => t.id === l.tone)
+        const r = Math.min(w, h)
+        const cut =
+          l.mask === 'circle' ? `<circle cx="${cx}" cy="${cy}" r="${r / 2}"/>` : l.mask === 'hex' ? `<path transform="translate(${cx - r / 2} ${cy - r / 2}) scale(${r / 100})" d="${SHAPES.hex.d}"/>` : l.mask === 'round' ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r * 0.1}"/>` : ''
+        const defs = `${cut ? `<clipPath id="lm-${l.id}">${cut}</clipPath>` : ''}${f ? `<filter id="lf-${l.id}" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${f.m}"/></filter>` : ''}`
+        const pic = `<image href="${esc(l.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid ${cut ? 'slice' : 'meet'}"${f ? ` filter="url(#lf-${l.id})"` : ''}${l.flip ? ` transform="translate(${2 * cx} 0) scale(-1 1)"` : ''}/>`
+        body = `${defs ? `<defs>${defs}</defs>` : ''}${cut ? `<g clip-path="url(#lm-${l.id})">${pic}</g>` : pic}`
+        // without a cut the picture may be see-through, so its box casts no shadow
+        if (l.shadow && cut) body = `<g transform="translate(${r * 0.02} ${r * 0.03})" opacity=".35">${cut}</g>${body}`
+      }
       break
     }
     case 'logo': {

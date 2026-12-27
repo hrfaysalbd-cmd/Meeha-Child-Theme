@@ -1,8 +1,8 @@
 /** r66 — making the finished video, and what comes after: download, upload it yourself, paste the link. */
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AdminVideosApi } from '../../lib/api'
-import { missingUsed, projectEnd, type Clip } from '../model'
-import { estimateBytes, exportCapability, type Options } from '../render'
+import { CANVASES, canvasOf, missingUsed, projectEnd, type CanvasId, type Clip } from '../model'
+import { estimateBytes, exportCapability, stillAt, type Options } from '../render'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, fileSize, Ic, Modal, Seg } from './bits'
 import { LostList } from './Missing'
@@ -28,6 +28,7 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
   const missing = useStudio(s, (x) => x.missing)
   const render = useStudio(s, (x) => x.render)
   const [o, setO] = useState(saved)
+  const [also, setAlso] = useState<CanvasId[]>([])
   const lost = missingUsed(project, missing)
   const cap = exportCapability()
   const blank = unfilled(project.clips)
@@ -51,6 +52,7 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
         <div className="exp-run" data-testid="export-running">
           <b>{bn(Math.floor((render.p.stage === 'loudness' ? render.p.ratio * 0.08 : render.p.stage === 'render' ? 0.08 + render.p.ratio * 0.9 : render.p.stage === 'finish' ? 0.99 : 0) * 100))}%</b>
           <progress max={1} value={render.p.stage === 'loudness' ? render.p.ratio * 0.08 : render.p.stage === 'render' ? 0.08 + render.p.ratio * 0.9 : render.p.stage === 'finish' ? 0.99 : 0} />
+          {render.part && <p>{tr('{0}টি মাপের মধ্যে {1} নম্বর', bn(render.part[1]), bn(render.part[0]))}</p>}
           <p>{render.p.stage === 'prepare' ? tr('ফাইল খোলা হচ্ছে') : render.p.stage === 'loudness' ? tr('শব্দের মাত্রা মাপা হচ্ছে') : render.p.stage === 'finish' ? tr('ফাইল গুছিয়ে রাখা হচ্ছে') : render.p.eta ? tr('আর প্রায় {0} লাগবে', left(render.p.eta)) : tr('ভিডিও তৈরি হচ্ছে')}</p>
           <p className="hint">{tr('এই ট্যাব খোলা রাখুন। অন্য ট্যাবে কাজ করতে পারেন।')}</p>
           <button type="button" className="btn" onClick={() => s.cancelRender()}>{tr('থামান')}</button>
@@ -110,8 +112,9 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
                 ]}
                 onChange={(size) => change({ size })}
               />
-              <p className="hint">{tr('{0} মিনিটের ভিডিও, বড়জোর প্রায় {1}। {2}', clock(total), fileSize(estimateBytes(project, o)), s.mode === 'folder' ? tr('আপনার কম্পিউটারেই তৈরি হয়ে প্রজেক্টের “renders” ফোল্ডারে থাকবে, সার্ভারে যাবে না।') : tr('এই ডিভাইসেই তৈরি হবে, সার্ভারে যাবে না। শেষে ডাউনলোড করে নেবেন।'))}</p>
-              <button type="button" className="btn pri full big" disabled={!total || !cap.ok} onClick={() => void s.render(o)} data-testid="export-start">{tr('ভিডিও তৈরি শুরু করুন')}</button>
+              <Also s={s} on={also} set={setAlso} />
+              <p className="hint">{tr('{0} মিনিটের ভিডিও, বড়জোর প্রায় {1}। {2}', clock(total), fileSize([project.canvas, ...also].reduce((n, canvas) => n + estimateBytes({ ...project, canvas }, o), 0)), s.mode === 'folder' ? tr('আপনার কম্পিউটারেই তৈরি হয়ে প্রজেক্টের “renders” ফোল্ডারে থাকবে, সার্ভারে যাবে না।') : tr('এই ডিভাইসেই তৈরি হবে, সার্ভারে যাবে না। শেষে ডাউনলোড করে নেবেন।'))}</p>
+              <button type="button" className="btn pri full big" disabled={!total || !cap.ok} onClick={() => void s.render({ ...o, also })} data-testid="export-start">{also.length ? tr('{0}টি মাপে ভিডিও তৈরি করুন', bn(also.length + 1)) : tr('ভিডিও তৈরি শুরু করুন')}</button>
             </>
           )}
         </>
@@ -134,10 +137,57 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
           )}
           <a className="btn pri full big" href={render.url} download={render.r.path.split('/').pop()} data-testid="export-download">
             <Ic n="download" s={18} />{' '}{tr('ডাউনলোড করুন')}</a>
+          {render.more.map((x) => (
+            <a key={x.canvas} className="btn full" href={x.url} download={x.r.path.split('/').pop()} data-testid="export-more">
+              <Ic n="download" s={16} />{' '}{tr('{0} মাপেরটি নামান', tr(canvasOf(x.canvas).name))} ({fileSize(x.r.file.size)})</a>
+          ))}
           <AfterUpload s={s} />
         </>
       )}
     </Modal>
+  )
+}
+
+/** r70 — the same edit in other shapes in one go, each shown first as it will come out. */
+function Also({ s, on, set }: { s: Studio; on: CanvasId[]; set: (l: CanvasId[]) => void }) {
+  const project = useStudio(s, (x) => x.project)
+  return (
+    <div className="f">
+      <div className="f-top">{tr('একসাথে আরও মাপে')}</div>
+      <div className="chips">
+        {CANVASES.filter((c) => c.id !== project.canvas).map((c) => (
+          <button key={c.id} type="button" className={`btn sm ${on.includes(c.id) ? 'pri' : ''}`} aria-pressed={on.includes(c.id)} data-testid={`also-${c.id}`} onClick={() => set(on.includes(c.id) ? on.filter((x) => x !== c.id) : [...on, c.id])}>
+            {on.includes(c.id) && <Ic n="check" s={13} />} {tr(c.name)}
+          </button>
+        ))}
+      </div>
+      {on.length > 0 && (
+        <>
+          <div className="also">
+            {on.map((c) => (
+              <AlsoPic key={c} s={s} canvas={c} />
+            ))}
+          </div>
+          <p className="hint">{tr('একটির পর একটি তৈরি হয়, তাই সময় বেশি লাগে। হাতে সরানো লেখা বা লোগো অন্য মাপে ঠিক জায়গায় আছে কি না ছবিতে দেখে নিন।')}</p>
+        </>
+      )}
+    </div>
+  )
+}
+function AlsoPic({ s, canvas }: { s: Studio; canvas: CanvasId }) {
+  const box = useRef<HTMLElement>(null)
+  useEffect(() => {
+    let live = true
+    void stillAt({ ...s.p, canvas }, s.bank, s.shared.kit, Math.min(s.player.time, Math.max(0, projectEnd(s.p) - 0.1)), 240)
+      .then((c) => live && box.current?.querySelector('span')?.replaceChildren(c))
+      .catch(() => undefined)
+    return () => void (live = false)
+  }, [s, canvas])
+  return (
+    <figure ref={box}>
+      <span />
+      <figcaption>{tr(canvasOf(canvas).name)}</figcaption>
+    </figure>
   )
 }
 

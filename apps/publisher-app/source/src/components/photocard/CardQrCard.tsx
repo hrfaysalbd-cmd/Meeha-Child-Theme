@@ -65,7 +65,7 @@ export default function CardQrCard({ canEdit }: { canEdit: boolean }) {
               value={size}
               disabled={!canEdit || !st}
               onChange={(e) => setSize(+e.target.value)}
-              className="flex-1"
+              className="flex-1 min-w-0"
               aria-label="QR কোডের মাপ"
             />
             <label className="flex items-center gap-1 text-[13px] text-neutral-700 shrink-0">

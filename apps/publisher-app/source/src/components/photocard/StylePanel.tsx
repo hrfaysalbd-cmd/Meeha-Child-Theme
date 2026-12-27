@@ -8,7 +8,8 @@ import { bnNumber, inputClass } from '../ui'
 import { IconDeviceFloppy, IconTrash } from '../Icon'
 import { BORDERS, STYLE_PRESETS, type CardStyle, type LogoPos, type MyPreset, type StylePreset } from '../../lib/photocard/style'
 
-const PAL_COLORS: Record<string, [string, string, string]> = {
+// eslint-disable-next-line react-refresh/only-export-components
+export const PAL_COLORS: Record<string, [string, string, string]> = {
   royal: ['#0B2A6B', '#1546B8', '#FFC20E'],
   navy: ['#06122F', '#0D2C6E', '#FFC20E'],
   teal: ['#042F44', '#0A6C8C', '#FFD166'],
@@ -153,7 +154,7 @@ export default function StylePanel({
           <button type="button" aria-label="শিরোনাম ছোট" onClick={() => onChange({ titleScale: Math.max(0.6, Math.round((style.titleScale - 0.05) * 100) / 100) })} className="w-8 h-8 rounded-lg border border-neutral-200 text-[13px] font-bold">
             অ−
           </button>
-          <input type="range" min={60} max={150} step={5} value={Math.round(style.titleScale * 100)} onChange={(e) => onChange({ titleScale: Number(e.target.value) / 100 })} className="flex-1" aria-label="শিরোনামের মাপ" />
+          <input type="range" min={60} max={150} step={5} value={Math.round(style.titleScale * 100)} onChange={(e) => onChange({ titleScale: Number(e.target.value) / 100 })} className="flex-1 min-w-0" aria-label="শিরোনামের মাপ" />
           <button type="button" aria-label="শিরোনাম বড়" onClick={() => onChange({ titleScale: Math.min(1.5, Math.round((style.titleScale + 0.05) * 100) / 100) })} className="w-8 h-8 rounded-lg border border-neutral-200 text-[16px] font-bold">
             অ+
           </button>
@@ -181,7 +182,7 @@ export default function StylePanel({
               <LogoCell key={v} v={v} l={l} on={style.logoPos === v} onPick={() => onChange({ logoPos: v })} />
             ))}
           </div>
-          <div className="flex-1 space-y-1.5">
+          <div className="flex-1 min-w-0 space-y-1.5">
             <div className="flex flex-wrap gap-1.5">
               <button type="button" className={chip(style.logoPos === 'auto')} onClick={() => onChange({ logoPos: 'auto' })}>
                 নকশার নিজের জায়গায়
@@ -192,7 +193,7 @@ export default function StylePanel({
             </div>
             <label className="flex items-center gap-2 text-[12px] text-neutral-600">
               <span className="w-12 text-neutral-500">মাপ</span>
-              <input type="range" min={50} max={180} step={5} value={Math.round(style.logoScale * 100)} onChange={(e) => onChange({ logoScale: Number(e.target.value) / 100 })} className="flex-1" disabled={style.logoPos === 'hide'} />
+              <input type="range" min={50} max={180} step={5} value={Math.round(style.logoScale * 100)} onChange={(e) => onChange({ logoScale: Number(e.target.value) / 100 })} className="flex-1 min-w-0" disabled={style.logoPos === 'hide'} />
               <output className="w-10 text-right">{bnNumber(Math.round(style.logoScale * 100))}%</output>
             </label>
             <label className="flex items-center gap-1.5 text-[12px] text-neutral-600">

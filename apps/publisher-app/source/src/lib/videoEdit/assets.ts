@@ -135,6 +135,15 @@ export async function loadImage(src: string | Blob): Promise<ImageBitmap> {
   return createImageBitmap(blob)
 }
 
+/** The canvas as a picture that brings its own PNG along. */
+async function lasting(c: HTMLCanvasElement): Promise<HTMLImageElement> {
+  const blob = await new Promise<Blob>((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('png'))), 'image/png'))
+  const img = new Image()
+  img.src = URL.createObjectURL(blob)
+  await img.decode()
+  return img
+}
+
 /** Builds the LogoAsset from the bundled PNG, or from a custom logo blob. */
 export async function loadLogo(custom?: Blob | null): Promise<LogoAsset> {
   const img = await loadImage(custom ?? `${KIT}meeha-logo.png`)
@@ -147,11 +156,12 @@ export async function loadLogo(custom?: Blob | null): Promise<LogoAsset> {
   // animated mark-then-wordmark; anything else is treated as one piece.
   const markW = b.firstGap > 0 ? b.firstGap - b.x0 : w
   const splittable = markW > h * 0.6 && markW < h * 1.6 && b.gapEnd > 0
-  // r50 (field report: "the logo is blank on the second render"): keep the logo as ImageBitmaps,
-  // not as loose <canvas> elements — Chrome can drop a canvas's pixels when the graphics
-  // process resets under a long hardware encode, and the next render then drew an empty logo.
+  // r50 + r70 (field reports: "the logo is blank on the second render", "… after a preset is put on
+  // another video"): pixels that live only in the graphics card (canvases, and bitmaps made from them)
+  // are lost when Chrome's graphics process restarts, as it can under a long render. An <img> keeps
+  // its own PNG and is decoded again whenever it is needed.
   const white = tint(color, w, h, '#ffffff')
-  const [colorBmp, whiteBmp] = await Promise.all([createImageBitmap(color), createImageBitmap(white)]).catch(() => [color, white] as const)
+  const [colorBmp, whiteBmp] = await Promise.all([lasting(color), lasting(white)]).catch(() => [color, white] as const)
   return {
     color: colorBmp,
     white: whiteBmp,

@@ -40,6 +40,7 @@ import { Player } from './player'
 import { renderProject, RenderCancelled, type Options, type Progress, type Rendered } from './render'
 import { copyIn, createProject, fileAt, freeName, lockProject, openProject, readFile, removeFile, saveOpenCopy, saveProject, searchLost, writeFile, type Dir, type StoreMode } from './storage'
 import { tr } from './i18n'
+import { keepVersion } from './versions'
 
 export interface Job {
   id: string
@@ -51,7 +52,7 @@ export interface Notice {
   bad?: boolean
   action?: { label: string; run: () => void }
 }
-export type RenderState = { kind: 'idle' } | { kind: 'run'; p: Progress } | { kind: 'done'; r: Rendered; url: string } | { kind: 'error'; text: string }
+export type RenderState = { kind: 'idle' } | { kind: 'run'; p: Progress; part?: [number, number] } | { kind: 'done'; r: Rendered; url: string; more: { r: Rendered; url: string; canvas: CanvasId }[] } | { kind: 'error'; text: string }
 
 export interface State {
   project: Project
@@ -139,6 +140,7 @@ export class Studio {
     await s.look()
     const lost = missingUsed(s.state.project, s.state.missing)
     if (lost.length) await s.findLost()
+    void keepVersion(dir, project, '', true).catch(() => null)
     s.prepare()
     void s.checkHd()
     document.addEventListener('visibilitychange', s.onVisible)
@@ -216,6 +218,12 @@ export class Studio {
     const now = new Map(this.p.media.map((m) => [m.id, m]))
     this.apply({ ...p, media: p.media.map((m) => now.get(m.id) ?? m) })
     void this.look().then(() => this.prepare())
+  }
+  /** Everything done since `before` was the project becomes a single undo step. */
+  asOneStep(before: Project) {
+    const i = this.past.indexOf(before)
+    if (i >= 0) this.past.length = i + 1
+    this.lastKey = ''
   }
   endGesture() {
     this.lastKey = ''
@@ -737,11 +745,28 @@ export class Studio {
     const stop = new AbortController()
     this.renderStop = stop
     this.set({ render: { kind: 'run', p: { stage: 'prepare', ratio: 0, eta: null } } })
+    const made: { r: Rendered; url: string; canvas: CanvasId }[] = []
     try {
       await this.look(true)
-      const r = await renderProject(this.p, this.bank, this.shared.kit, o, (p) => this.set({ render: { kind: 'run', p } }), stop.signal)
-      this.set({ render: { kind: 'done', r, url: URL.createObjectURL(r.file) } })
+      const p0 = this.p
+      const shapes = [p0.canvas, ...(o.also ?? []).filter((c) => c !== p0.canvas)]
+      for (const [i, canvas] of shapes.entries()) {
+        const part: [number, number] | undefined = shapes.length > 1 ? [i + 1, shapes.length] : undefined
+        // r70: the same edit on other canvases, one file after another, each named by its shape
+        const q = i ? { ...p0, canvas, name: `${p0.name} ${canvas.replace(':', 'x')}` } : p0
+        const r = await renderProject(q, this.bank, this.shared.kit, o, (p) => this.set({ render: { kind: 'run', p, part } }), stop.signal)
+        made.push({ r, url: URL.createObjectURL(r.file), canvas })
+      }
+      const [first, ...more] = made
+      this.set({ render: { kind: 'done', r: first.r, url: first.url, more } })
     } catch (e) {
+      // the shapes that were ready are not lost
+      const [first, ...more] = made
+      if (first) {
+        this.set({ render: { kind: 'done', r: first.r, url: first.url, more } })
+        this.notify({ text: stop.signal.aborted || e instanceof RenderCancelled ? tr('থামানো হয়েছে। যে মাপগুলো আগেই তৈরি হয়েছিল সেগুলো আছে।') : tr('সব মাপ তৈরি হয়নি: {0}', say(e)), bad: !stop.signal.aborted })
+        return
+      }
       this.set({ render: stop.signal.aborted || e instanceof RenderCancelled ? { kind: 'idle' } : { kind: 'error', text: say(e) } })
     }
   }
@@ -749,7 +774,7 @@ export class Studio {
     this.renderStop?.abort()
   }
   clearRender() {
-    if (this.state.render.kind === 'done') URL.revokeObjectURL(this.state.render.url)
+    if (this.state.render.kind === 'done') for (const x of [this.state.render, ...this.state.render.more]) URL.revokeObjectURL(x.url)
     if (this.state.render.kind !== 'run') this.set({ render: { kind: 'idle' } })
   }
 

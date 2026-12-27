@@ -108,6 +108,8 @@ export interface Preset {
 // ---- taking the set-up out of a project ----
 
 const SPREAD: Clip['type'][] = ['frame', 'brand', 'ad', 'progress', 'music']
+/** These stand for the whole video; one that stopped early in the video it was saved from must not stop early in the next. */
+const WHOLE: Clip['type'][] = ['frame', 'brand', 'progress']
 const LAYER: Clip['type'][] = ['text', 'shape', 'graphic', 'info', 'image', 'video', 'sfx']
 const isIntro = (c: Clip) => c.type === 'scene' && INTROS.some((x) => x.id === c.scene?.id)
 const isAdFooter = (c: Clip) => !!c.frame && c.frame.footer.startsWith('ad')
@@ -154,6 +156,9 @@ function placeOf(p: Project, c: Clip, part: PartId): Place {
   const body = bodyEnd(p) || Math.max(GUESS, ...p.clips.map(clipEnd))
   const end = c.type === 'music' ? Math.max(body, mainEnd(p)) : body
   const e = clipEnd(c)
+  if (WHOLE.includes(c.type)) return { at: 'span', from: c.start < 3 ? r2(c.start) : 0, short: end - e > 0.1 && end - e < 3 ? r2(end - e) : 0 }
+  // an advertisement sold for some seconds keeps its seconds
+  if (c.type === 'ad' && end - e > 3) return { at: 'start', from: r2(c.start) }
   // one that lies over (nearly) all of it belongs to the whole video
   if (SPREAD.includes(c.type) || (c.type !== 'sfx' && c.dur > body * 0.8)) return { at: 'span', from: r2(c.start), short: r2(Math.max(0, end - e) < 0.1 || e > end ? 0 : end - e) }
   if (c.start > body / 2 && body - e < 8) return { at: 'tail', before: r2(body - c.start) }
@@ -216,6 +221,11 @@ function lay(p: Project, list: { clip: Clip; row: number }[]): Project {
   for (const row of [...new Set(list.map((x) => x.row))].sort((a, b) => a - b)) {
     const group = list.filter((x) => x.row === row).map((x) => x.clip)
     let at = -1
+    // the logo, the watermark and an ad must not end up behind a picture the user laid over the video
+    if (group.some((c) => c.type === 'brand' || c.type === 'ad')) {
+      const cover = q.tracks.findIndex((t) => t.kind === 'visual' && q.clips.some((c) => c.track === t.id && (c.type === 'video' || c.type === 'image') && c.w > 0.8 && c.h > 0.8))
+      if (cover >= 0) floor = Math.min(floor, cover)
+    }
     for (let i = floor - 1; i >= 0 && at < 0; i--) {
       const t = q.tracks[i]
       if (t.kind === 'visual' && !t.magnet && !t.locked && !t.hidden && group.every((c) => free(t.id, c))) at = i
@@ -299,8 +309,10 @@ export function putPreset(p: Project, x: Preset, ids: Record<string, string>): P
     const c = made(y)
     if (!c) continue
     if (w.at === 'span') {
-      const end = (c.type === 'music' ? all : body) - w.short
-      c.start = snapFrame(w.from < end - 1 ? w.from : 0)
+      // presets saved before r70 may carry a long "short": the logo then lasted a second in a shorter video
+      const whole = WHOLE.includes(c.type)
+      const end = (c.type === 'music' ? all : body) - (whole && w.short >= 3 ? 0 : w.short)
+      c.start = snapFrame(w.from < end - 1 && !(whole && w.from >= 3) ? w.from : 0)
       c.dur = snapFrame(Math.max(1, end - c.start))
     } else if (w.at === 'tail') {
       c.start = snapFrame(Math.max(0, body - w.before))
@@ -487,6 +499,34 @@ export class PresetStore {
   async remove(x: Preset) {
     await this.keep({ ...x, gone: true, parts: [], clips: [], files: {}, thumb: undefined, updated: Date.now() })
   }
+}
+
+// r70: one preset may be starred to dress every new video by itself (this device's choice)
+const AUTO = 'meeha-studio3:auto-preset'
+let auto = ''
+try {
+  auto = localStorage.getItem(AUTO) ?? ''
+} catch {
+  // private mode: none
+}
+const autoSubs = new Set<() => void>()
+export const autoPreset = () => auto
+export function setAutoPreset(id: string) {
+  auto = id
+  try {
+    localStorage.setItem(AUTO, id)
+  } catch {
+    // lasts for this visit
+  }
+  autoSubs.forEach((f) => f())
+}
+export const useAutoPreset = () => useSyncExternalStore((f) => (autoSubs.add(f), () => void autoSubs.delete(f)), autoPreset)
+/** The starred preset, once the list is read. */
+export async function loadAutoPreset(root: Dir): Promise<Preset | undefined> {
+  if (!auto) return undefined
+  const s = presetsOf(root)
+  await s.load().catch(() => undefined)
+  return s.get().find((x) => x.id === auto)
 }
 
 const stores = new WeakMap<Dir, PresetStore>()

@@ -3,6 +3,7 @@ import { AdminPostsApi, CarouselApi, downloadMediaFile, type AdminPost } from '.
 import { AnalysisCancelled, reframeTrack, waveformPeaks, type Waveform } from '../lib/videoEdit/analyse'
 import { AUTOCUT_DEFAULTS, findSilences, type AutoCutSensitivity } from '../lib/videoEdit/autocut'
 import { LIMITS, type BleepSound, type SubLine } from '../lib/videoEdit/config'
+import { adCards } from '../lib/videoEdit/adCards'
 import { grabFrame } from '../lib/videoEdit/thumb'
 import { frameAt, srcTime, videoArea } from './compose'
 import { decodeImage, PEAKS_PER_SEC } from './media'
@@ -38,7 +39,8 @@ import {
 } from './model'
 import type { Studio } from './store'
 import { GRAPHIC_THINGS, templateClips, TEMPLATES, type Template } from './ui/things'
-import { tr } from './i18n'
+import { digits, tr } from './i18n'
+import { keepVersion } from './versions'
 
 export type Span = [number, number]
 
@@ -218,14 +220,96 @@ export function adBreak(s: Studio, what: { media: MediaItem } | { house: string 
   const T = snapFrame(s.player.time)
   const scene = (id: string) => newClip('scene', { dur: sceneDur(id), scene: { id, text: '', sfx: true } })
   const ad = 'house' in what ? scene(`house-${what.house}`) : newClip(what.media.kind === 'image' ? 'image' : 'video', { media: what.media.id, dur: what.media.kind === 'image' ? 6 : Math.max(0.3, Math.floor(what.media.duration * FPS) / FPS), fit: 'contain' })
-  const add = [scene('ad-in'), ad, scene('ad-out')]
-  const at = T + add[0].dur
+  // r70: the two cards only when they are switched on
+  const add = adCards() ? [scene('ad-in'), ad, scene('ad-out')] : [ad]
+  const at = T + (add.length > 1 ? add[0].dur : 0)
   const tag = newClip('text', { start: at, dur: ad.dur, x: 0.03, y: 0.04, w: 0.22, h: 0.06, animIn: 'fade', animOut: 'fade', text: { ...DEFAULT_TEXT, text: 'বিজ্ঞাপন', size: 0.034, bgOn: true, bg: '#000000', radius: 0.15, shadow: false } })
   const timer = { ...GRAPHIC_THINGS.find((t) => t.key === 'graphic-timer')!.make(10, s.p), start: at, dur: ad.dur }
   timer.graphic = { ...timer.graphic!, text: 'পরে খবর', value: Math.ceil(ad.dur) }
   s.edit((p) => put(insertAt(p, T, add), 'media' in what ? [tag, timer] : [tag]))
   s.select([ad.id])
   s.notify({ text: tr('বিজ্ঞাপন বিরতি বসেছে। খবর এর পরে আবার চলবে।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+}
+
+const isAdCard = (c: Clip) => c.type === 'scene' && (c.scene?.id === 'ad-in' || c.scene?.id === 'ad-out')
+export const adCardsIn = (p: Project) => p.clips.filter(isAdCard).length
+/** Takes the cards out of the breaks already made; the ads stay and everything after moves up. */
+export function dropAdCards(s: Studio) {
+  const gone = s.p.clips.filter(isAdCard)
+  if (!gone.length) return
+  s.edit((p) => cutRanges(p, joinRanges(gone.map((c) => [c.start, clipEnd(c)] as Span))))
+  s.notify({ text: tr('বিরতির কার্ডগুলো বাদ গেছে, বিজ্ঞাপন আছে।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+}
+
+// ---- r70: jump cuts and the whole tidy-up ----
+
+/** Where one take was cut and goes on, every second piece is a little closer: the jump looks like a second camera. */
+export function hideJumps(p: Project, zoom = 1.12): { project: Project; n: number } {
+  const row = main(p)
+  const near = new Set<string>()
+  let n = 0
+  for (let i = 1; i < row.length; i++) {
+    const [a, b] = [row[i - 1], row[i]]
+    const jump = a.type === 'video' && b.type === 'video' && a.media === b.media && b.trans === 'none' && Math.abs(b.start - clipEnd(a)) < 0.05 && Math.abs(b.in - (a.in + a.dur * a.speed)) > 0.08
+    if (!jump) continue
+    n++
+    if (!near.has(a.id)) near.add(b.id)
+  }
+  return { n, project: n ? { ...p, clips: p.clips.map((c) => (near.has(c.id) && c.zoom < 1.05 ? { ...c, zoom } : c)) } : p }
+}
+
+export interface TidyOptions {
+  quiet: boolean
+  jumps: boolean
+  colour: boolean
+  level: boolean
+}
+/** One press: pauses out, jumps hidden, light and voices evened. One undo step, and the edit before it is kept as a version. */
+export async function tidyUp(s: Studio, o: TidyOptions, at: (r: number) => void, signal: AbortSignal) {
+  const before = s.p
+  if (!main(before).some((c) => c.type === 'video' || c.type === 'image')) throw new Error(tr('আগে মূল সারিতে একটি ভিডিও দিন।'))
+  await keepVersion(s.dir, before, tr('নিজে গোছানোর আগে'), true).catch(() => null)
+  const did: string[] = []
+  const skipped: string[] = []
+  const number = (n: number) => digits(String(Math.round(n * 10) / 10))
+  if (o.quiet) {
+    try {
+      const cuts = await silences(s, 'medium', 0.7, (r) => at(r * 0.6), signal)
+      if (cuts.length) {
+        const len = projectEnd(s.p)
+        s.edit((p) => cutRanges(p, cuts))
+        did.push(tr('{0} সেকেন্ড ফাঁক বাদ', number(len - projectEnd(s.p))))
+      }
+    } catch (e) {
+      if (signal.aborted) throw e
+      skipped.push(tr('ফাঁক কাটা'))
+    }
+  }
+  if (o.jumps) {
+    const r = hideJumps(s.p)
+    if (r.n) {
+      s.edit(() => r.project)
+      did.push(tr('{0}টি জাম্প কাট ঢাকা', number(r.n)))
+    }
+  }
+  at(0.7)
+  if (o.colour) {
+    try {
+      await autoColour(s, main(s.p).map((c) => c.id))
+      did.push(tr('আলো ও রং'))
+    } catch {
+      skipped.push(tr('আলো ও রং'))
+    }
+  }
+  if (o.level) {
+    if (levelVoices(s)) did.push(tr('কণ্ঠের মাত্রা'))
+    else skipped.push(tr('কণ্ঠের মাত্রা'))
+  }
+  at(1)
+  s.asOneStep(before)
+  s.mark([])
+  const rest = skipped.length ? ` ${tr('করা যায়নি: {0}।', skipped.join(', '))}` : ''
+  s.notify(did.length ? { text: `${tr('গোছানো হয়েছে: {0}।', did.join(', '))}${rest}`, action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } } : { text: `${tr('বদলানোর মতো কিছু পাওয়া যায়নি।')}${rest}` })
 }
 
 /** A wide video on a tall canvas: the picture goes along with the people in it. */

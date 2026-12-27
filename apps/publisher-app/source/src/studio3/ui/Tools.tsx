@@ -3,22 +3,27 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { BLEEP_SOUNDS, type BleepSound } from '../../lib/videoEdit/config'
 import type { AutoCutSensitivity } from '../../lib/videoEdit/autocut'
 import { HOUSE_ADS } from '../../lib/videoEdit/houseads'
-import { adBreak, addBleep, cutTimes, followPeople, freeze, levelVoices, makeHook, replay, silences, slideshow, SPLITS, splitScreen, type Span, type SplitId } from '../actions'
+import { setAdCards, useAdCards } from '../../lib/videoEdit/adCards'
+import { adBreak, adCardsIn, addBleep, cutTimes, dropAdCards, followPeople, hideJumps, freeze, levelVoices, makeHook, replay, silences, slideshow, SPLITS, splitScreen, tidyUp, type Span, type SplitId, type TidyOptions } from '../actions'
 import { ALL_TRANS, cutRanges, projectEnd, type TransId } from '../model'
 import { useStudio, type Studio } from '../store'
 import { Gallery } from './Gallery'
 import { bn, clock, FilePick, IBtn, Ic, Pick, Range, Seg, TimeIn, Toggle, Txt } from './bits'
-import { tr } from '../i18n'
+import { digits, getLang, tr } from '../i18n'
+import { dropVersion, keepVersion, listVersions, type Version } from '../versions'
 
-export type ToolId = 'cut' | 'hook' | 'bleep' | 'quiet' | 'slides' | 'split' | 'level' | 'freeze' | 'replay' | 'ad' | 'follow'
+export type ToolId = 'tidy' | 'jumps' | 'versions' | 'cut' | 'hook' | 'bleep' | 'quiet' | 'slides' | 'split' | 'level' | 'freeze' | 'replay' | 'ad' | 'follow'
 export const TOOLS: { id: ToolId; name: string; hint: string; isNew?: boolean }[] = [
+  { id: 'tidy', name: 'এক চাপে গোছান', hint: 'ফাঁক কাটা, জাম্প কাট ঢাকা, আলো ও কণ্ঠ ঠিক করা একসাথে', isNew: true },
   { id: 'cut', name: 'সময় লিখে কাটা', hint: 'ভুল অংশ বাদ, বা শুধু ভালো অংশ রাখা' },
   { id: 'hook', name: 'হুক: সেরা মুহূর্ত সবার আগে', hint: 'শুরুর ৩ থেকে ১০ সেকেন্ডে দর্শক ধরে রাখুন' },
   { id: 'bleep', name: 'গালি বা নাম ঢাকা', hint: 'শব্দের ওপর টিভির মতো বিপ' },
   { id: 'quiet', name: 'নীরব অংশ কাটা', hint: 'কথার মাঝের ফাঁক নিজে খুঁজে বাদ দেয়' },
-  { id: 'slides', name: 'ছবির স্লাইডশো', hint: 'কয়েকটি ছবি বেছে দিন, নড়াচড়া ও ট্রানজিশনসহ বসবে', isNew: true },
-  { id: 'split', name: 'এক পর্দায় দুই থেকে চার ভিডিও', hint: 'মুখোমুখি বক্তব্য, আগে-পরে, লাইভ আলোচনা', isNew: true },
-  { id: 'level', name: 'কণ্ঠ সমান করা', hint: 'কেউ আস্তে, কেউ জোরে: সবাইকে কাছাকাছি মাত্রায় আনে', isNew: true },
+  { id: 'jumps', name: 'জাম্প কাট ঢাকা', hint: 'কাটার জায়গায় ছবি একটু কাছে আসে, যেন দ্বিতীয় ক্যামেরা', isNew: true },
+  { id: 'versions', name: 'আগের সংস্করণ', hint: 'কাজের আগের অবস্থা রাখা ও ফিরিয়ে আনা', isNew: true },
+  { id: 'slides', name: 'ছবির স্লাইডশো', hint: 'কয়েকটি ছবি বেছে দিন, নড়াচড়া ও ট্রানজিশনসহ বসবে' },
+  { id: 'split', name: 'এক পর্দায় দুই থেকে চার ভিডিও', hint: 'মুখোমুখি বক্তব্য, আগে-পরে, লাইভ আলোচনা' },
+  { id: 'level', name: 'কণ্ঠ সমান করা', hint: 'কেউ আস্তে, কেউ জোরে: সবাইকে কাছাকাছি মাত্রায় আনে' },
   { id: 'freeze', name: 'দৃশ্য থামিয়ে রাখা', hint: 'এক মুহূর্ত ধরে রেখে গোল দাগ বা তীর দিন' },
   { id: 'replay', name: 'স্লো-মোশন রিপ্লে', hint: 'গোল, ধাক্কা বা দুর্ঘটনার মুহূর্ত আবার, ধীরে' },
   { id: 'ad', name: 'বিজ্ঞাপন বিরতি', hint: 'লাল দাগের জায়গায় বিজ্ঞাপন, তারপর আবার খবর' },
@@ -28,12 +33,15 @@ type Row = [number | null, number | null]
 const spans = (rows: Row[]): Span[] => rows.flatMap(([a, b]) => (a !== null && b !== null && Math.abs(b - a) > 0.05 ? [[Math.min(a, b), Math.max(a, b)] as Span] : []))
 
 export function Tools({ s, open, onDone }: { s: Studio; open: { id: ToolId; n: number } | null; onDone: () => void }) {
-  const [on, setOn] = useState<ToolId>(open?.id ?? 'cut')
+  const [on, setOn] = useState<ToolId>(open?.id ?? 'tidy')
   useEffect(() => {
     if (open) setOn(open.id)
   }, [open])
   useEffect(() => () => s.mark([]), [s])
   const body: Record<ToolId, ReactNode> = {
+    tidy: <Tidy s={s} />,
+    jumps: <Jumps s={s} />,
+    versions: <Versions s={s} />,
     cut: <Cut s={s} />,
     hook: <Hook s={s} onDone={onDone} />,
     bleep: <Bleep s={s} />,
@@ -312,9 +320,15 @@ function Ad({ s, onDone }: { s: Studio; onDone: () => void }) {
   const media = useStudio(s, (x) => x.project.media)
   const [id, setId] = useState('')
   const m = media.find((x) => x.id === id)
+  const cards = useAdCards()
+  const old = useStudio(s, (x) => adCardsIn(x.project))
   return (
     <>
-      <p className="hint">{tr('লাল দাগের জায়গায় “বিজ্ঞাপন বিরতি” কার্ড, বিজ্ঞাপন ও “ফিরে এলাম” কার্ড বসে। কত সেকেন্ড বাকি তা কোণায় দেখায়।')}</p>
+      <p className="hint">{tr('লাল দাগের জায়গায় বিজ্ঞাপন বসে, তারপর খবর আবার চলে। কত সেকেন্ড বাকি তা কোণায় দেখায়।')}</p>
+      <Toggle label={tr('বিরতির আগে-পরে কার্ড')} hint={tr('“বিজ্ঞাপন বিরতি” ও “সংবাদে ফিরছি”')} value={cards} onChange={setAdCards} />
+      {!cards && old > 0 && (
+        <button type="button" className="btn full" data-testid="drop-cards" onClick={() => dropAdCards(s)}>{tr('আগে বসানো {0}টি কার্ড বাদ দিন', bn(old))}</button>
+      )}
       <FilePick ads s={s} label={tr('বিজ্ঞাপনের ভিডিও বা ছবি')} kinds={['video', 'image']} value={id} onChange={setId} />
       <button type="button" className="btn pri full" disabled={!m} data-testid="ad-break" onClick={() => m && (adBreak(s, { media: m }), onDone())}>{tr('লাল দাগে বিরতি বসান')}</button>
       <div className="f">
@@ -327,6 +341,105 @@ function Ad({ s, onDone }: { s: Studio; onDone: () => void }) {
           ))}
         </div>
       </div>
+    </>
+  )
+}
+
+function Tidy({ s }: { s: Studio }) {
+  const [o, setO] = useState<TidyOptions>({ quiet: true, jumps: true, colour: true, level: true })
+  const [busy, setBusy] = useState(false)
+  const set = (d: Partial<TidyOptions>) => setO({ ...o, ...d })
+  return (
+    <>
+      <p className="hint">{tr('কাঁচা ভিডিও দিয়ে একবার চাপুন। পছন্দ না হলে এক চাপে আগের অবস্থায় ফেরা যায়।')}</p>
+      <Toggle label={tr('নীরব ফাঁক বাদ')} value={o.quiet} onChange={(quiet) => set({ quiet })} />
+      <Toggle label={tr('জাম্প কাট ঢাকা')} value={o.jumps} onChange={(jumps) => set({ jumps })} />
+      <Toggle label={tr('আলো ও রং ঠিক')} value={o.colour} onChange={(colour) => set({ colour })} />
+      <Toggle label={tr('কণ্ঠ সমান মাত্রায়')} value={o.level} onChange={(level) => set({ level })} />
+      <button
+        type="button"
+        className="btn pri full"
+        data-testid="tidy"
+        disabled={busy || !Object.values(o).some(Boolean)}
+        onClick={() => {
+          setBusy(true)
+          void s.work(tr('ভিডিও গোছানো হচ্ছে'), (at, signal) => tidyUp(s, o, at, signal)).finally(() => setBusy(false))
+        }}
+      >
+        {busy ? tr('গোছানো হচ্ছে…') : tr('গুছিয়ে দিন')}
+      </button>
+    </>
+  )
+}
+
+function Jumps({ s }: { s: Studio }) {
+  const [zoom, setZoom] = useState(1.12)
+  const n = useStudio(s, (x) => hideJumps(x.project).n)
+  return (
+    <>
+      <p className="hint">{n ? tr('{0}টি জোড়ায় একই ভিডিও কেটে জোড়া লেগেছে।', bn(n)) : tr('একই ভিডিওর মাঝখান কেটে বাদ দেওয়া কোনো জোড়া এখন নেই। আগে কাটুন, তারপর এখানে আসুন।')}</p>
+      <Range label={tr('কতটা কাছে')} value={zoom} min={1.06} max={1.3} step={0.02} show={(v) => `${bn(Math.round(v * 100))}%`} onChange={setZoom} reset={1.12} />
+      <button
+        type="button"
+        className="btn pri full"
+        disabled={!n}
+        data-testid="jumps"
+        onClick={() => {
+          s.edit((p) => hideJumps(p, zoom).project)
+          s.notify({ text: tr('জোড়াগুলো ঢাকা হয়েছে।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+        }}
+      >{tr('জোড়াগুলো ঢেকে দিন')}</button>
+    </>
+  )
+}
+
+function Versions({ s }: { s: Studio }) {
+  const [list, setList] = useState<Version[] | null>(null)
+  const [name, setName] = useState('')
+  useEffect(() => {
+    let on = true
+    void listVersions(s.dir).then((l) => on && setList(l))
+    return () => void (on = false)
+  }, [s])
+  const bad = () => s.notify({ text: tr('সংস্করণ রাখা গেল না। ফোল্ডারে জায়গা ও অনুমতি আছে কি না দেখুন।'), bad: true })
+  const when = (t: number) => new Date(t).toLocaleString(getLang() === 'en' ? 'en-GB' : 'bn-BD', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+  return (
+    <>
+      <p className="hint">{tr('প্রজেক্ট খুললে আগের অবস্থা নিজে রাখা হয়। বড় বদলের আগে নিজেও নাম দিয়ে রাখতে পারেন। ভিডিও ফাইল নকল হয় না।')}</p>
+      <Txt label={tr('নাম')} value={name} onChange={setName} />
+      <button
+        type="button"
+        className="btn pri full"
+        data-testid="version-save"
+        onClick={() =>
+          void keepVersion(s.dir, s.p, name.trim() || s.p.name, false).then((l) => {
+            if (l) setList(l)
+            setName('')
+            s.notify({ text: l ? tr('এই অবস্থাটি রাখা হয়েছে।') : tr('টাইমলাইনে এখনো কিছু নেই।') })
+          }, bad)
+        }
+      >{tr('এখনকার অবস্থা রাখুন')}</button>
+      {list && !list.length && <p className="hint">{tr('এখনো কোনো আগের সংস্করণ নেই।')}</p>}
+      <ul className="vers" data-testid="versions">
+        {list?.map((v) => (
+          <li key={v.at}>
+            <span>
+              <b>{v.name || tr('খোলার সময়')}</b>
+              <small>{when(v.at)} · {digits(clock(projectEnd(v.project)))}</small>
+            </span>
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                // files added since stay in the project
+                s.edit((p) => ({ ...v.project, id: p.id, name: p.name, media: [...p.media, ...v.project.media.filter((m) => !p.media.some((x) => x.id === m.id))] }))
+                s.notify({ text: tr('আগের অবস্থা ফিরে এসেছে।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+              }}
+            >{tr('এতে ফিরুন')}</button>
+            <IBtn n="trash" s={14} label={tr('{0}: মুছুন', v.name || when(v.at))} onClick={() => void dropVersion(s.dir, v.at).then(setList, bad)} />
+          </li>
+        ))}
+      </ul>
     </>
   )
 }

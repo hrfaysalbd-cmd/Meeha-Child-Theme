@@ -4,7 +4,8 @@ import { AdsApi, describeError, MediaApi, VideoKitApi } from '../../lib/api'
 import { adBreak } from '../actions'
 import { mainEnd, newClip, projectEnd, type MediaItem, type MediaKind } from '../model'
 import type { Studio } from '../store'
-import { clock, Ic, Modal } from './bits'
+import { clock, Ic, Modal, Toggle } from './bits'
+import { setAdCards, useAdCards } from '../../lib/videoEdit/adCards'
 import { newAd, newFrame, titleOf } from './things'
 import { tr } from '../i18n'
 
@@ -99,6 +100,7 @@ export function Gallery({ s, kinds = ['image', 'video'], ads = true, onPick, onC
   const [src, setSrc] = useState<Source>(ads ? tabs[0].id : (tabs.find((x) => !x.id.startsWith('ad-')) ?? tabs[0]).id)
   const [q, setQ] = useState('')
   const [on, setOn] = useState<Item | null>(null)
+  const cards = useAdCards()
   const [busy, setBusy] = useState(false)
   const g = useGallery(src, q)
   useEffect(() => setOn(null), [src, q])
@@ -161,6 +163,7 @@ export function Gallery({ s, kinds = ['image', 'video'], ads = true, onPick, onC
           </div>
         </div>
       )}
+      {on && !onPick && <Toggle label={tr('বিরতির আগে-পরে কার্ড')} hint={tr('“বিজ্ঞাপন বিরতি” ও “সংবাদে ফিরছি”')} value={cards} onChange={setAdCards} />}
       <p className="hint">{tr('ফাইলটি একবার আপনার প্রজেক্টের ফোল্ডারে নামে, পরে ইন্টারনেট ছাড়াও চলে। গ্যালারির কিছু বদলায় না।')}</p>
     </Modal>
   )

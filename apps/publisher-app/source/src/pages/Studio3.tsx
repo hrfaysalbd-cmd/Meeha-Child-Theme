@@ -8,7 +8,7 @@ import { useSearchParams } from 'react-router-dom'
 import { AdminVideosApi, ApiError, describeError, type Video } from '../lib/api'
 import { listProjects, type Dir, type ProjectInfo, type StoreMode } from '../studio3/storage'
 import { loadShared, projectFromVideo, sourceFiles, Studio, type Shared } from '../studio3/store'
-import { applyPreset, type Preset } from '../studio3/presets'
+import { applyPreset, loadAutoPreset, type Preset } from '../studio3/presets'
 import { Editor } from '../studio3/ui/Editor'
 import { FolderGate, Home, Wait } from '../studio3/ui/Home'
 import '../studio3/ui/studio.css'
@@ -84,9 +84,10 @@ function Room({ root, mode, onChange, light, onLight }: { root: Dir; mode: Store
       <FromVideo
         id={video}
         root={root}
-        onOpen={(f) => {
+        onOpen={(f, made) => {
           setQ({}, { replace: true })
-          void go(f)
+          // r70: a video that has just come in is dressed with the starred preset
+          void (made ? loadAutoPreset(root) : Promise.resolve(undefined)).then((x) => go(f, x))
         }}
         onHome={() => setQ({}, { replace: true })}
       />
@@ -104,7 +105,7 @@ function Room({ root, mode, onChange, light, onLight }: { root: Dir; mode: Store
 }
 
 /** Downloads the correspondent's files; if this news was opened before, offers that project first. */
-function FromVideo({ id, root, onOpen, onHome }: { id: number; root: Dir; onOpen: (folder: string) => void; onHome: () => void }) {
+function FromVideo({ id, root, onOpen, onHome }: { id: number; root: Dir; onOpen: (folder: string, made: boolean) => void; onHome: () => void }) {
   const [old, setOld] = useState<{ v: Video; p: ProjectInfo } | null>(null)
   const [step, setStep] = useState<{ text: string; ratio?: number }>({ text: tr('ভিডিও নিউজ খোঁজা হচ্ছে') })
   const [error, setError] = useState('')
@@ -120,7 +121,7 @@ function FromVideo({ id, root, onOpen, onHome }: { id: number; root: Dir; onOpen
       stop.current = c
       try {
         const f = await projectFromVideo(root, v, (text, ratio) => !c.signal.aborted && setStep({ text: `${text} · ${v.title}`, ratio }), c.signal)
-        if (!c.signal.aborted) done.current(f)
+        if (!c.signal.aborted) done.current(f, true)
       } catch (e) {
         if (!c.signal.aborted) setError(e instanceof DOMException && e.name === 'QuotaExceededError' ? tr('ডিস্কে জায়গা নেই। জায়গা খালি করে আবার চেষ্টা করুন।') : why(e))
       }
@@ -168,7 +169,7 @@ function FromVideo({ id, root, onOpen, onHome }: { id: number; root: Dir; onOpen
         <div className="gate-in">
           <h1>{tr('এই ভিডিওর কাজ আগেই শুরু হয়েছে')}</h1>
           <p>{tr('“{0}” প্রজেক্টটি আপনার ফোল্ডারে আছে।', old.p.name)}</p>
-          <button type="button" className="btn pri big" onClick={() => onOpen(old.p.folder)}>{tr('আগের কাজ খুলুন')}</button>
+          <button type="button" className="btn pri big" onClick={() => onOpen(old.p.folder, false)}>{tr('আগের কাজ খুলুন')}</button>
           <button type="button" className="btn" onClick={() => void make(old.v)}>{tr('নতুন করে শুরু করুন')}</button>
         </div>
       </div>

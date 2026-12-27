@@ -20,6 +20,7 @@ import { smartFocus } from '../lib/photocard/smartFocus'
 import { pickQuoteDesigns } from '../lib/photocard/quoteAuto'
 import { makeZip, saveBlob } from '../lib/photocard/zip'
 import { handStills } from '../lib/videoEdit/handoff'
+import { Thumb } from '../components/photocard/DesignGrid'
 import { Banner, Button, Card, PageHeader, Spinner, bnNumber, inputClass } from '../components/ui'
 import { IconArrowLeft, IconChevronRight, IconCopy, IconDeviceFloppy, IconDownload, IconFileZip, IconMovie, IconPlus, IconQuote, IconSearch, IconTrash } from '../components/Icon'
 
@@ -31,6 +32,19 @@ const STYLES: { id: string; label: string }[] = [
   { id: 'sada', label: 'সাদা ও নীল' },
   { id: 'kalo', label: 'কালো ও হলুদ' },
   { id: 'quote', label: 'উক্তি কার্ডের নকশা (প্রতিটিতে মানানসই)' },
+]
+/** Round 70 — ten more looks (theme 2.9.3). The names are the ones the card renderer gives them. */
+const NEW_STYLES: { id: string; label: string }[] = [
+  { id: 'akash', label: 'ভোরের আকাশ' },
+  { id: 'banglar', label: 'লাল-সবুজ' },
+  { id: 'nokshi', label: 'নকশিকাঁথা' },
+  { id: 'khata', label: 'খাতার পাতা' },
+  { id: 'begun', label: 'বেগুনি আভা' },
+  { id: 'komola', label: 'কমলা পোস্টার' },
+  { id: 'kachh', label: 'সাদা কার্ড' },
+  { id: 'mati', label: 'মাটির রং' },
+  { id: 'neon', label: 'নিয়ন রাত' },
+  { id: 'sobuj', label: 'চায়ের বাগান' },
 ]
 const SIZES = [
   { id: '1080x1350', label: 'পোর্ট্রেট ১০৮০×১৩৫০ (ফিডে সবচেয়ে বড়)' },
@@ -320,6 +334,23 @@ export default function CarouselStudio() {
       return out
     },
     [MC, filled, room, withCover, withEnd, style, palette, meta, cta, photoOf, qrOn],
+  )
+
+  /** Small picture of a look: a line of this very carousel, so the choice is made on the real words. */
+  const sampleText = filled[0] ? filled[0].text.slice(0, 150) : 'যে কথাটি পাঠকের **মনে থাকবে**, সেটিই এখানে বড় করে বসবে।'
+  const [sample, setSample] = useState(sampleText)
+  useEffect(() => {
+    const t = setTimeout(() => setSample(sampleText), 700)
+    return () => clearTimeout(t)
+  }, [sampleText])
+  const drawStyle = useCallback(
+    async (id: string) => {
+      if (!MC) return null
+      const o = { size: '1080x1350', ...(palette ? { palette } : {}) }
+      if (id === 'quote') return MC.render('quote', { text: sample, speaker: meta.author || 'বক্তার নাম', type_label: meta.kicker }, { preset: 'ukstage', ...o })
+      return MC.render('carousel', { kind: 'line', n: 2, total: 6, text: sample, kicker: meta.kicker, author: meta.author || 'লেখকের নাম', cta }, { preset: id, ...o })
+    },
+    [MC, sample, palette, meta.author, meta.kicker, cta],
   )
 
   async function build() {
@@ -693,17 +724,23 @@ export default function CarouselStudio() {
                 ))}
               </select>
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="block">
-                <span className="text-neutral-600">নকশা</span>
-                <select value={style} onChange={(e) => setStyle(e.target.value)} className={inputClass} data-testid="cr-style">
-                  {STYLES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+            <div role="radiogroup" aria-label="নকশা" data-testid="cr-style">
+              <span className="text-neutral-600">নকশা</span>
+              <ul className="mt-1 grid grid-cols-4 gap-2 max-h-[420px] overflow-y-auto pr-1">
+                {[...NEW_STYLES, ...STYLES].map((s) => (
+                  <li key={s.id}>
+                    <button type="button" role="radio" aria-checked={style === s.id} onClick={() => setStyle(s.id)} data-testid={`cr-style-${s.id}`} className={`w-full rounded-lg overflow-hidden border-2 text-left ${style === s.id ? 'border-brand-600' : 'border-neutral-200 hover:border-neutral-300'}`}>
+                      {MC && <Thumb rowKey={s.id} version={`${sample}|${palette}|${meta.author}|${meta.kicker}`} draw={drawStyle} ratio={1.25} />}
+                      <span className="block px-1.5 py-1 text-[11px] leading-tight text-neutral-700">
+                        {NEW_STYLES.includes(s) && <b className="text-amber-700">নতুন </b>}
+                        {s.label}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
               <label className="block">
                 <span className="text-neutral-600">রং</span>
                 <select value={palette} onChange={(e) => setPalette(e.target.value)} className={inputClass} disabled={style !== 'nil' && style !== 'quote'}>

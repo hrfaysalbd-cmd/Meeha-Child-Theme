@@ -21,6 +21,8 @@ const BPP: Record<SizeChoice, number> = { small: 0.05, balanced: 0.085, high: 0.
 export interface Options {
   short: 720 | 1080
   size: SizeChoice
+  /** r70: the same edit on these canvases as well. */
+  also?: Project['canvas'][]
 }
 export interface Progress {
   stage: 'prepare' | 'loudness' | 'render' | 'finish'

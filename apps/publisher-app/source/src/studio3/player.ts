@@ -174,6 +174,8 @@ export class Player {
   /** `width`: how many screen pixels the preview is wide (it is painted no larger than that). */
   attach(canvas: HTMLCanvasElement | null, width = 960) {
     this.canvas = canvas
+    // the graphics card was reset: paint again as soon as the canvas is back
+    if (canvas) canvas.oncontextrestored = () => this.draw()
     if (!canvas) return
     const { w, h } = canvasOf(this.p.canvas)
     const k = Math.min(1, Math.max(320, width) / w, 1280 / Math.max(w, h))

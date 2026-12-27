@@ -1,9 +1,9 @@
 /** r66 — the studio's first screen: choose the folder, then a project. */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { StudioProjectsApi, type StudioBackup } from '../../lib/api'
 import { CANVASES, newProject, normalizeProject, type CanvasId } from '../model'
 import { allowFolder, browserFolder, canUseBrowserStore, canUseFolder, createProject, deleteProject, listProjects, pickFolder, rememberedFolder, type Dir, type ProjectInfo, type StoreMode } from '../storage'
-import { PRESET_PID, usePresets, type Preset } from '../presets'
+import { autoPreset, PRESET_PID, usePresets, type Preset } from '../presets'
 import { clock, IBtn, Ic, LangBtn, Modal } from './bits'
 import { getLang, tr } from '../i18n'
 
@@ -249,6 +249,15 @@ function NewDialog({ root, onClose, onMake, busy }: { root: Dir; onClose: () => 
   const presets = usePresets(root)
   const [pre, setPre] = useState('')
   const preset = presets.find((x) => x.id === pre)
+  // r70: the starred preset is already chosen
+  const offered = useRef(false)
+  useEffect(() => {
+    const x = presets.find((y) => y.id === autoPreset())
+    if (!x || offered.current) return
+    offered.current = true
+    setPre(x.id)
+    if (x.parts.includes('canvas')) setCanvas(x.canvas)
+  }, [presets])
   return (
     <Modal title={tr('নতুন ভিডিও')} onClose={onClose}>
       <form
