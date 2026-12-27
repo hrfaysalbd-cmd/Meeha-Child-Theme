@@ -483,8 +483,7 @@ function drawLogo(c: TC, corner: Corner, plate: boolean, inset: number) {
 
 export const FULL = (c: TC): Rect => ({ x: 0, y: 0, w: c.W, h: c.H })
 
-const DESIGNS: Record<ThumbTemplate, (c: TC) => void> = {
-  ...DESIGNS_71,
+const DESIGNS: Record<Exclude<ThumbTemplate, keyof typeof DESIGNS_71>, (c: TC) => void> = {
   // ---- মিহা নীল ----
   'nil-bar': (c) => {
     const { ctx, W, H, u, pad, pal } = c
@@ -2446,7 +2445,9 @@ export function drawThumbnail(ctx: Ctx, env: DrawEnv, pic: Picture | null, face:
   }
   ctx.save()
   ctx.clearRect(0, 0, W, H)
-  ;(DESIGNS[template] ?? DESIGNS['nil-bar'])(c)
+  // looked up here, not merged above: thumb71 borrows this file's tools, so it may load after it
+  const draw = (DESIGNS_71 as Partial<Record<ThumbTemplate, (c: TC) => void>>)[template] ?? (DESIGNS as Partial<Record<ThumbTemplate, (c: TC) => void>>)[template] ?? DESIGNS['nil-bar']
+  draw(c)
   ctx.restore()
   if (t.logo !== 'off') {
     const corner = t.logo === 'auto' ? c.logo.corner : t.logo
