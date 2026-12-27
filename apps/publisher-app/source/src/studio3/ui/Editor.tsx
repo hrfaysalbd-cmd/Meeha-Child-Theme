@@ -55,7 +55,7 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   useEffect(() => {
     document.title = tr('{0} · ভিডিও স্টুডিও', project.name)
   }, [project.name])
-  // r72: the carousel and photocard studios, in other tabs, may add to the project that is open here
+  // r75: the carousel and photocard studios, in other tabs, may add to the project that is open here
   useEffect(() => {
     const here = () => c.say({ t: 'here', id: s.p.id, name: s.p.name })
     const c = channel((m) => {

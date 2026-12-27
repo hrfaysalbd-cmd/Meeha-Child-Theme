@@ -423,7 +423,7 @@
 .st3 .slot:hover > .star, .st3 .slot > .star:focus-visible { opacity: 1; }
 @media (hover: none), (max-width: 900px) { .st3 .slot > .star { opacity: 0.85; } }
 
-/* r72: sets of slides sent from the carousel and photocard studios */
+/* r75: sets of slides sent from the carousel and photocard studios */
 .st3 .cardsets { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 14px; }
 .st3 .cardsets .cs-top { display: flex; align-items: center; gap: 8px; }
 .st3 .cardsets .cs-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

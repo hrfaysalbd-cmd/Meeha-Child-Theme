@@ -2333,7 +2333,7 @@ export const EN: Record<string, string> = {
   'চারপাশ সাদাকালো, মাঝের ছবি রঙিন': 'Black and white all round, colour in the middle',
   'কালো-সোনালি': 'Black and gold',
   'দিনের বড় খবর, বিশেষ প্রতিবেদন': 'The day\'s big story, special reports',
-  // r72
+  // r75
   'ক্যারোসেল ও ফটোকার্ড': 'Carousels and photocards',
   'ক্যারোসেল ও ফটোকার্ড থেকে নিন': 'Take from carousels and photocards',
   'এখনো কিছু পাঠানো হয়নি। ক্যারোসেল বা ফটোকার্ড স্টুডিওতে “ভিডিও স্টুডিওতে নিন” চাপলে এখানে জমা হবে।': 'Nothing sent yet. Press “ভিডিও স্টুডিওতে নিন” in the carousel or photocard studio and it will be kept here.',

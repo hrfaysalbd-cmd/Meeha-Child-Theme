@@ -1,5 +1,5 @@
 /**
- * r72 (Hafiz) — finished slides and cards go to the video studio in one press.
+ * r75 (Hafiz) — finished slides and cards go to the video studio in one press.
  *
  * The studio lives in a tab of its own, so the pictures wait in this browser (IndexedDB) and the two tabs
  * talk over a BroadcastChannel. Nothing is uploaded. The last few sets stay, to be used again from the

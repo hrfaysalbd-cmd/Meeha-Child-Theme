@@ -1,4 +1,4 @@
-/** r72 — "ভিডিও স্টুডিওতে নিন": the finished slides or card, straight onto the timeline of the video studio. */
+/** r75 — "ভিডিও স্টুডিওতে নিন": the finished slides or card, straight onto the timeline of the video studio. */
 import { useState } from 'react'
 import { channel, saveSet, useOpenProjects, type CardCanvas, type CardItem, type CardSet } from '../lib/studioInbox'
 import { Button } from './ui'

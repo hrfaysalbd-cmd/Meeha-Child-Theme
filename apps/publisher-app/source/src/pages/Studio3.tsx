@@ -1,7 +1,7 @@
 /**
  * r66 (Hafiz) — ভিডিও স্টুডিও: a full-page editor of its own, opened in a new tab.
  *   /studio            the projects in the user's folder
- *   /studio?cards=ID   slides or a card sent from the carousel or photocard studio (r72)
+ *   /studio?cards=ID   slides or a card sent from the carousel or photocard studio (r75)
  *   /studio?video=ID   "Edit in Studio": downloads that video news' files and opens them as a project
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -121,7 +121,7 @@ function Room({ root, mode, onChange, light, onLight }: { root: Dir; mode: Store
   )
 }
 
-/** r72: the slides may still be being drawn in the tab they were sent from. */
+/** r75: the slides may still be being drawn in the tab they were sent from. */
 function FromCards({ id, at, root, onOpen, onHome }: { id: string; at: number; root: Dir; onOpen: (folder: string) => void; onHome: () => void }) {
   const [text, setText] = useState(tr('ছবিগুলো আসছে'))
   const [error, setError] = useState('')

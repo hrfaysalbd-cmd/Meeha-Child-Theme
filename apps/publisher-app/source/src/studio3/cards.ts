@@ -1,4 +1,4 @@
-/** r72 — slides and cards from the carousel and photocard studios, in a new project or in the open one. */
+/** r75 — slides and cards from the carousel and photocard studios, in a new project or in the open one. */
 import type { CardSet } from '../lib/studioInbox'
 import { digits, tr } from './i18n'
 import { probe } from './media'

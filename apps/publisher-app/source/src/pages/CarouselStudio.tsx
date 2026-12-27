@@ -6,7 +6,7 @@
  *   or takes the lines the server suggests from the article (highlight box, quotes, marked and bold text first),
  *   or picks quotes from the site's উক্তি list;
  * - portrait 1080 × 1350 by default, square, or story 9:16; the 9:16 set can go straight to
- *   the video studio to become a reel (r72);
+ *   the video studio to become a reel (r75);
  * - a numbered ZIP, the site's gallery, a ready caption, and (only when asked) the lines saved as উক্তি.
  * Everything is drawn in the browser with the site's own card renderer.
  */
