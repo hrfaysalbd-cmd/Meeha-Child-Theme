@@ -12,19 +12,20 @@ import { useStudio, type Studio } from '../store'
 import { clock, fileSize, IBtn, Ic, bn } from './bits'
 import { AdShelf } from './Gallery'
 import { NewsPane } from './News'
-import { remember } from './Palette'
 import { PresetPane } from './Presets'
 import { CallMaker } from './Call'
 import { Quick } from './Quick'
+import { EVERYDAY, flipFav, remember, useShelf } from './shelf'
 import { Thumb } from './Thumb'
 import { ThumbCards, type ThumbData } from './ThumbTab'
 import { Tools, type ToolId } from './Tools'
 import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MOTION_THINGS, MUSIC_THINGS, READY_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEMPLATES, TEXTS, TRANS, type Carried, type Thing } from './things'
 import { tr } from '../i18n'
 
-export type LibTab = 'media' | 'quick' | 'call' | 'motion' | 'presets' | 'looks' | 'text' | 'graphics' | 'frames' | 'brand' | 'scenes' | 'shapes' | 'sound' | 'trans' | 'subs' | 'tools' | 'news' | 'thumb'
+export type LibTab = 'media' | 'mine' | 'quick' | 'call' | 'motion' | 'presets' | 'looks' | 'text' | 'graphics' | 'frames' | 'brand' | 'scenes' | 'shapes' | 'sound' | 'trans' | 'subs' | 'tools' | 'news' | 'thumb'
 export const LIB_TABS: { id: LibTab; name: string; icon: string }[] = [
   { id: 'media', name: 'মিডিয়া', icon: 'media' },
+  { id: 'mine', name: 'হাতের কাছে', icon: 'star' },
   { id: 'quick', name: 'দ্রুত ভিডিও', icon: 'bolt' },
   { id: 'call', name: 'কল রেকর্ড', icon: 'call' },
   { id: 'presets', name: 'প্রিসেট', icon: 'preset' },
@@ -34,7 +35,7 @@ export const LIB_TABS: { id: LibTab; name: string; icon: string }[] = [
   { id: 'text', name: 'লেখা', icon: 'text' },
   { id: 'graphics', name: 'গ্রাফিক্স', icon: 'chart' },
   { id: 'frames', name: 'ফ্রেম', icon: 'frame' },
-  { id: 'brand', name: 'লোগো-বিজ্ঞাপন', icon: 'brand' },
+  { id: 'brand', name: 'লোগো-বিজ্ঞাপন', icon: 'tag' },
   { id: 'trans', name: 'ট্রানজিশন', icon: 'trans' },
   { id: 'sound', name: 'শব্দ', icon: 'music' },
   { id: 'subs', name: 'সাবটাইটেল', icon: 'subs' },
@@ -119,6 +120,7 @@ export function Library({ s, tab, tool, thumb, onAdded, onPreset, onGallery }: {
   return (
     <div className="lib" data-testid={`lib-${tab}`}>
       {tab === 'media' && <MediaPane s={s} onAdded={onAdded} onGallery={onGallery} />}
+      {tab === 'mine' && <Mine s={s} onAdded={onAdded} />}
       {tab === 'quick' && <Quick s={s} onDone={onAdded} />}
       {tab === 'call' && <CallMaker s={s} onDone={onAdded} />}
       {tab === 'presets' && <PresetPane s={s} onAdded={onAdded} onSave={onPreset} />}
@@ -133,25 +135,7 @@ export function Library({ s, tab, tool, thumb, onAdded, onPreset, onGallery }: {
           <h3>{tr(g)}</h3>
           <div className="cards">
             {TRANS.filter((t) => t.group === g).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="card"
-                draggable
-                onDragStart={(e) => startCarry(e, { trans: t.id })}
-                onDragEnd={endCarry}
-                title={tr(t.hint ?? '')}
-                data-testid={`card-trans-${t.id}`}
-                onClick={() => {
-                  remember(`trans-${t.id}`)
-                  placeTrans(s, t.id)
-                  onAdded()
-                }}
-              >
-                <Thumb trans={t.id} kit={s.shared.kit} canvas={canvas === '16:9' ? canvas : '1:1'} />
-                {t.isNew && <i className="new">{tr('নতুন')}</i>}
-                <span>{tr(t.name)}</span>
-              </button>
+              <TransCard key={t.id} t={t} s={s} onAdded={onAdded} />
             ))}
           </div>
           </section>
@@ -179,8 +163,101 @@ export function Library({ s, tab, tool, thumb, onAdded, onPreset, onGallery }: {
   )
 }
 
+/** A star in the card's corner keeps the thing in the "হাতের কাছে" tab. */
+function Slot({ id, name, children }: { id: string; name: string; children: ReactNode }) {
+  const on = useShelf().favs.includes(id)
+  return (
+    <div className="slot">
+      {children}
+      <Star id={id} name={name} on={on} />
+    </div>
+  )
+}
+function Star({ id, name, on }: { id: string; name: string; on: boolean }) {
+  return (
+    <button type="button" className={`star ${on ? 'on' : ''}`} aria-pressed={on} title={on ? tr('হাতের কাছ থেকে সরান') : tr('হাতের কাছে রাখুন')} aria-label={tr('{0}: হাতের কাছে রাখুন', name)} data-testid={`star-${id}`} onClick={() => flipFav(id)}>
+      <Ic n="star" s={15} fill={on} />
+    </button>
+  )
+}
+
+function TransCard({ t, s, onAdded }: { t: (typeof TRANS)[number]; s: Studio; onAdded: () => void }) {
+  const canvas = useStudio(s, (x) => x.project.canvas)
+  return (
+    <Slot id={`trans-${t.id}`} name={tr(t.name)}>
+      <button
+        type="button"
+        className="card"
+        draggable
+        onDragStart={(e) => startCarry(e, { trans: t.id })}
+        onDragEnd={endCarry}
+        title={tr(t.hint ?? '')}
+        data-testid={`card-trans-${t.id}`}
+        onClick={() => {
+          remember(`trans-${t.id}`)
+          placeTrans(s, t.id)
+          onAdded()
+        }}
+      >
+        <Thumb trans={t.id} kit={s.shared.kit} canvas={canvas === '16:9' ? canvas : '1:1'} />
+        {t.isNew && <i className="new">{tr('নতুন')}</i>}
+        <span>{tr(t.name)}</span>
+      </button>
+    </Slot>
+  )
+}
+
+const ALL: Map<string, Thing> = new Map([...Object.values(LISTS).flat(), ...MUSIC_THINGS, ...SFX_THINGS].map((t) => [t.key, t]))
+
+/** One place for what is starred, what was used last and what every news video needs. */
+function Mine({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+  const { favs, recent } = useShelf()
+  const canvas = useStudio(s, (x) => x.project.canvas)
+  const show = (keys: string[]) =>
+    keys.flatMap((k) => {
+      const t = ALL.get(k)
+      if (t)
+        return (
+          <Card key={k} t={t} s={s} onAdded={onAdded}>
+            {/^(music|sfx)-/.test(k) ? (
+              <div className="pic">
+                <Ic n="music" s={24} />
+              </div>
+            ) : (
+              <Thumb thing={t} kit={s.shared.kit} canvas={canvas} />
+            )}
+          </Card>
+        )
+      const x = TRANS.find((y) => `trans-${y.id}` === k)
+      if (x) return <TransCard key={k} t={x} s={s} onAdded={onAdded} />
+      const l = TEMPLATES.find((y) => `look-${y.id}` === k)
+      return l ? <LookCard key={k} t={l} s={s} onAdded={onAdded} /> : []
+    })
+  const starred = show(favs)
+  const last = show(recent.filter((k) => !favs.includes(k)).slice(0, 12))
+  return (
+    <>
+      <section data-testid="mine-favs">
+        <h3>{tr('পছন্দের')}</h3>
+        {starred.length ? <div className="cards">{starred}</div> : <p className="hint">{tr('যেকোনো ট্যাবে কার্ডের কোণের তারা চাপুন, জিনিসটি এখানে জমা থাকবে।')}</p>}
+      </section>
+      {last.length > 0 && (
+        <section data-testid="mine-last">
+          <h3>{tr('সম্প্রতি ব্যবহৃত')}</h3>
+          <div className="cards">{last}</div>
+        </section>
+      )}
+      <section>
+        <h3>{tr('খবরে রোজ যা লাগে')}</h3>
+        <div className="cards">{show(EVERYDAY.filter((k) => !favs.includes(k)))}</div>
+      </section>
+    </>
+  )
+}
+
 function Card({ t, s, onAdded, children }: { t: Thing; s: Studio; onAdded: () => void; children: ReactNode }) {
   return (
+    <Slot id={t.key} name={tr(t.name)}>
     <button
       type="button"
       className="card"
@@ -199,6 +276,7 @@ function Card({ t, s, onAdded, children }: { t: Thing; s: Studio; onAdded: () =>
       {t.isNew && <i className="new">{tr('নতুন')}</i>}
       <span>{tr(t.name)}</span>
     </button>
+    </Slot>
   )
 }
 
@@ -250,8 +328,31 @@ function TransAll({ s }: { s: Studio }) {
   )
 }
 
-function Looks({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+function LookCard({ t, s, onAdded }: { t: (typeof TEMPLATES)[number]; s: Studio; onAdded: () => void }) {
   const canvas = useStudio(s, (x) => x.project.canvas)
+  return (
+    <Slot id={`look-${t.id}`} name={tr(t.name)}>
+      <button
+        type="button"
+        className="card"
+        title={tr(t.hint ?? '')}
+        data-testid={`look-${t.id}`}
+        onClick={() => {
+          remember(`look-${t.id}`)
+          applyTemplate(s, t)
+          onAdded()
+        }}
+      >
+        <Thumb look={t} kit={s.shared.kit} canvas={canvas} />
+        {t.isNew && <i className="new">{tr('নতুন')}</i>}
+        <span>{tr(t.name)}</span>
+        <small>{tr(t.hint ?? '')}</small>
+      </button>
+    </Slot>
+  )
+}
+
+function Looks({ s, onAdded }: { s: Studio; onAdded: () => void }) {
   return (
     <>
       <p className="hint">{tr('এক চাপে ফ্রেম, লোগো, মিউজিক ও নাম-পরিচয় বসে। আরেকটি বাছলে আগেরটির জায়গা নেয়, আপনার শিরোনাম ও ভিডিও ঠিক থাকে।')}</p>
@@ -260,23 +361,7 @@ function Looks({ s, onAdded }: { s: Studio; onAdded: () => void }) {
           <h3>{tr(g)}</h3>
           <div className="cards">
             {TEMPLATES.filter((t) => t.group === g).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                className="card"
-                title={tr(t.hint ?? '')}
-                data-testid={`look-${t.id}`}
-                onClick={() => {
-                  remember(`look-${t.id}`)
-                  applyTemplate(s, t)
-                  onAdded()
-                }}
-              >
-                <Thumb look={t} kit={s.shared.kit} canvas={canvas} />
-                {t.isNew && <i className="new">{tr('নতুন')}</i>}
-                <span>{tr(t.name)}</span>
-                <small>{tr(t.hint ?? '')}</small>
-              </button>
+              <LookCard key={t.id} t={t} s={s} onAdded={onAdded} />
             ))}
           </div>
         </section>
@@ -452,6 +537,7 @@ let ac: AudioContext | null = null
 let playing: { key: string; stop: () => void } | null = null
 
 function SoundPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
+  const { favs } = useShelf()
   const [q, setQ] = useState('')
   const [fresh, setFresh] = useState(false)
   const [kind, setKind] = useState<'music' | 'sfx'>('music')
@@ -512,6 +598,7 @@ function SoundPane({ s, onAdded }: { s: Studio; onAdded: () => void }) {
               </b>
               <small>{tr(t.hint ?? '')}</small>
             </div>
+            <Star id={t.key} name={tr(t.name)} on={favs.includes(t.key)} />
             <IBtn
               n="plus"
               label={tr('{0} যোগ করুন', tr(t.name))}

@@ -12,6 +12,8 @@ import { tr } from '../i18n'
 
 type Grip = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w' | 'n' | 's' | 'rot'
 
+/** Room under the picture for its own bar (see .stage in studio.css), so the bar never lies on the handles. */
+const BAR = 42
 /** Where a picture's own bar sits, so it never covers the middle of the picture. */
 function PicBar({ s, c, inner, onInner }: { s: Studio; c: Clip; inner: boolean; onInner: (v: boolean) => void }) {
   const full = isFull(c)
@@ -53,7 +55,7 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
   useLayoutEffect(() => {
     const el = wrap.current!
     const fit = () => {
-      const k = Math.min((el.clientWidth - 16) / W, (el.clientHeight - 16) / H)
+      const k = Math.min((el.clientWidth - 16) / W, (el.clientHeight - 16 - BAR) / H)
       setSize({ w: Math.max(40, Math.floor(W * k)), h: Math.max(40, Math.floor(H * k)) })
     }
     fit()

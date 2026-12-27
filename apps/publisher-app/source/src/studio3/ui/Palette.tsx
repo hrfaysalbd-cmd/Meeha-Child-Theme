@@ -7,6 +7,7 @@ import { Ic } from './bits'
 import { LIB_TABS, LISTS, placeThing, placeTrans, type LibTab } from './Library'
 import { MUSIC_THINGS, SFX_THINGS, TEMPLATES, TRANS } from './things'
 import { TOOLS, type ToolId } from './Tools'
+import { recent, remember } from './shelf'
 import { tr } from '../i18n'
 
 export interface Command {
@@ -17,23 +18,6 @@ export interface Command {
   icon: string
   run: () => void
 }
-const KEY = 'meeha-studio3:recent'
-const recent = (): string[] => {
-  try {
-    const l = JSON.parse(localStorage.getItem(KEY) || '[]')
-    return Array.isArray(l) ? l.filter((x) => typeof x === 'string').slice(0, 12) : []
-  } catch {
-    return []
-  }
-}
-export const remember = (key: string) => {
-  try {
-    localStorage.setItem(KEY, JSON.stringify([key, ...recent().filter((x) => x !== key)].slice(0, 12)))
-  } catch {
-    // private mode: nothing is remembered
-  }
-}
-
 export function Palette({ s, onClose, onTool, onPreset, onGallery, onExport }: { s: Studio; onClose: () => void; onTool: (tab: LibTab, tool?: ToolId) => void; onPreset: () => void; onGallery: () => void; onExport: () => void }) {
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)

@@ -614,7 +614,7 @@ function Stage({ svg, ratio, layers, sel, setSel, live, begin, onEdit }: { svg: 
 
   return (
     <div className="bg-[repeating-conic-gradient(#e5e7eb_0_25%,#f8fafc_0_50%)] [background-size:20px_20px] rounded-2xl p-3 flex justify-center min-w-0 overflow-x-clip max-lg:sticky max-lg:top-16 max-lg:z-20 max-lg:p-2 max-lg:shadow-lg">
-      <div ref={box} className="relative w-full select-none touch-none shadow-xl max-w-[var(--sm)] lg:max-w-[var(--lg)]" style={{ '--sm': `${Math.round(ratio * 40)}vh`, '--lg': ratio < 0.8 ? `${Math.round(ratio * 78)}vh` : 'none', aspectRatio: String(ratio) } as CSSProperties} onPointerDown={() => setSel(null)} onPointerMove={move} onPointerUp={up} data-testid="design-stage">
+      <div ref={box} className="relative w-full select-none touch-none shadow-xl max-w-[var(--sm)] lg:max-w-[var(--lg)]" style={{ '--sm': `${Math.round(ratio * 32)}vh`, '--lg': ratio < 0.8 ? `${Math.round(ratio * 78)}vh` : 'none', aspectRatio: String(ratio) } as CSSProperties} onPointerDown={() => setSel(null)} onPointerMove={move} onPointerUp={up} data-testid="design-stage">
         <div className="absolute inset-0 [&_svg]:w-full [&_svg]:h-full" dangerouslySetInnerHTML={{ __html: html }} />
         {snap.v !== null && <div className="absolute top-0 bottom-0 w-px bg-fuchsia-500 pointer-events-none" style={{ left: `${snap.v * 100}%` }} />}
         {snap.h !== null && <div className="absolute left-0 right-0 h-px bg-fuchsia-500 pointer-events-none" style={{ top: `${snap.h * 100}%` }} />}

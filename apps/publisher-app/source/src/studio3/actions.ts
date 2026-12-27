@@ -454,7 +454,7 @@ export async function autoColour(s: Studio, ids: string[]) {
   }
   if (!got.size) throw new Error(tr('আগে একটি ভিডিও বা ছবির ক্লিপ বেছে নিন।'))
   s.edit((p) => ({ ...p, clips: p.clips.map((c) => (got.has(c.id) ? { ...c, look: got.get(c.id)! } : c)) }))
-  s.notify({ text: tr('আলো ও রং ঠিক করা হয়েছে। বেশি মনে হলে “রং ও সাজ” থেকে কমান।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
+  s.notify({ text: tr('আলো ও রং ঠিক করা হয়েছে। বেশি মনে হলে “আলো ও রং” থেকে কমান।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
 }
 
 /** One-tap light: what a news desk asks for most. */

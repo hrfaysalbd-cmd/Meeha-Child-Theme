@@ -127,7 +127,7 @@
 .st3.light .note.good { background: #e6f6ec; border-color: #9ed3b3; color: #0f5230; }
 
 /* picture */
-.st3 .stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; position: relative; }
+.st3 .stage { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; position: relative; padding-bottom: 42px; }
 .st3 .stage.drop::after { content: attr(data-drop); position: absolute; inset: 8px; border: 2px dashed #7fb2ff; border-radius: 10px; display: grid; place-items: end center; padding-bottom: 14px; color: #fff; font-weight: 600; background: rgb(47 111 208 / 0.14); pointer-events: none; }
 .st3 .screen { position: relative; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09), 0 12px 40px rgb(0 0 0 / 0.35); }
 .st3 .screen canvas { display: block; background: #000; }
@@ -416,3 +416,9 @@
 .st3 .marks3 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .st3 .marks3 .btn { min-height: 38px; min-width: 0; overflow: hidden; } .st3 .marks3 .btn:last-child { grid-column: 1 / -1; } .st3 .marks3 i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .st3 .turns { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; } .st3 .turns li { display: grid; grid-template-columns: auto auto 1fr auto; gap: 4px 7px; align-items: center; padding: 5px 7px; border-left: 4px solid; border-radius: 6px; background: var(--bg); } .st3 .turns li.now { background: var(--raise); box-shadow: 0 0 0 1px #6aa4f5; } .st3 .turns time { font-size: 12px; color: var(--soft); } .st3 .turns .who { text-align: left; font-weight: 600; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 30px; } .st3 .turns input { grid-column: 1 / -1; min-width: 0; width: 100%; }
 .st3 .cl.k-call { --k: #6b3fa0; }
+/* r71: a star on every card */
+.st3 .slot { position: relative; min-width: 0; } .st3 .slot > .card { width: 100%; }
+.st3 .star { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 6px; color: var(--soft); } .st3 .star.on { color: #ffc20e; }
+.st3 .slot > .star { position: absolute; right: 4px; top: 4px; background: rgb(10 19 32 / 0.72); color: #fff; opacity: 0; } .st3 .slot > .star.on { color: #ffc20e; opacity: 1; }
+.st3 .slot:hover > .star, .st3 .slot > .star:focus-visible { opacity: 1; }
+@media (hover: none), (max-width: 900px) { .st3 .slot > .star { opacity: 0.85; } }
