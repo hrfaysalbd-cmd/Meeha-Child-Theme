@@ -9,6 +9,10 @@ const TABS: { key: string; label: string }[] = [
   { key: 'quote', label: `${GAME_ICON.quote} কে বলেছে` },
   { key: 'word', label: `${GAME_ICON.word} শব্দ` },
   { key: 'number', label: `${GAME_ICON.number} সংখ্যা` },
+  { key: 'order', label: `${GAME_ICON.order} ক্রম` },
+  { key: 'map', label: `${GAME_ICON.map} মানচিত্র` },
+  { key: 'price', label: `${GAME_ICON.price} দাম` },
+  { key: 'week', label: '📅 এই সপ্তাহ' },
   { key: 'all', label: '⭐ সর্বকালের' },
 ]
 
@@ -22,7 +26,7 @@ export default function Board({ me, districts, onBack, onProfile }: { me: Me | n
     let live = true
     setData(null)
     setErr('')
-    Api.board(tab === 'all' ? { scope: 'all', district } : { game: tab, district })
+    Api.board(tab === 'all' || tab === 'week' ? { scope: tab, district } : { game: tab, district })
       .then((d) => live && setData(d))
       .catch((e: Error) => live && setErr(e.message))
     return () => {

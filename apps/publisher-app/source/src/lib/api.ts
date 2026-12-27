@@ -3676,7 +3676,7 @@ export const ReaderDraftsApi = {
 // r72 — মিহা খেলা গেম ডেস্ক (newsroom-os NROS_Play /admin/play*)
 // ---------------------------------------------------------------------------
 
-export type PlayGameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number'
+export type PlayGameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number' | 'order' | 'map' | 'price'
 export type PlayStatus = 'draft' | 'ready' | 'off'
 
 export interface PlayItem {

@@ -8,6 +8,7 @@ function grid(game: Game): string {
   return game.items
     .map((it) => {
       if (!it.mine?.done) return '⬜'
+      if (game.key === 'order' || game.key === 'price') return it.mine.ok ? '🟩' : it.mine.points >= 50 ? '🟨' : '🟥'
       if (!it.mine.ok) return '🟥'
       if (game.key === 'word' || game.key === 'number') {
         const n = it.mine.guesses.length

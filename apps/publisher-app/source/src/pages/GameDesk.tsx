@@ -10,7 +10,8 @@ import { IconCheck, IconExternalLink, IconPencil, IconPlus, IconRefresh, IconSpa
  * them here. Readers only ever see "ready" items. Answers are checked on the server.
  */
 
-const GAME_ICON: Record<PlayGameKey, string> = { quiz: '❓', truth: '🔍', quote: '💬', word: '🔤', number: '🔢' }
+const GAME_ICON: Record<PlayGameKey, string> = { quiz: '❓', truth: '🔍', quote: '💬', word: '🔤', number: '🔢', order: '🗂️', map: '🗺️', price: '🛒' }
+const DIVISIONS = ['রংপুর', 'রাজশাহী', 'ময়মনসিংহ', 'সিলেট', 'ঢাকা', 'খুলনা', 'বরিশাল', 'চট্টগ্রাম']
 const STATUS_LABEL: Record<PlayStatus, string> = { draft: 'খসড়া', ready: 'চালু', off: 'বন্ধ' }
 const STATUS_TONE: Record<PlayStatus, 'amber' | 'emerald' | 'neutral'> = { draft: 'amber', ready: 'emerald', off: 'neutral' }
 const SOURCE_LABEL: Record<string, string> = { auto: 'স্বয়ংক্রিয়', ai: 'AI', desk: 'ডেস্ক' }
@@ -33,7 +34,14 @@ function summary(it: PlayItem): { title: string; answer: string } {
     case 'word':
       return { title: s(d.clue), answer: s(a.word) }
     case 'number':
+    case 'price':
       return { title: s(d.q), answer: `${bnNumber(s(a.value))} ${s(d.unit)}` }
+    case 'map':
+      return { title: s(d.q), answer: `${s(a.district) ? s(a.district) + ', ' : ''}${s(a.division)} বিভাগ` }
+    case 'order': {
+      const cards = ((a.cards as { title: string; when?: string }[]) ?? []).map((c, i) => `${bnNumber(i + 1)}. ${c.title}`)
+      return { title: ((d.cards as string[]) ?? []).join(' · '), answer: cards.join('  ') }
+    }
   }
 }
 
@@ -363,6 +371,10 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
   const d = item?.data ?? {}
   const a = item?.answer ?? {}
   const [q, setQ] = useState(s(d.q ?? d.quote ?? d.claim ?? d.clue))
+  const [division, setDivision] = useState(s(a.division) || 'ঢাকা')
+  const [district, setDistrict] = useState(s(a.district))
+  const [events, setEvents] = useState<string[]>(((a.cards as { title: string }[]) ?? []).map((c) => c.title).concat(['', '', '', '']).slice(0, 4))
+  const [when, setWhen] = useState(s(d.when))
   const [opts, setOpts] = useState<string[]>(((d.options as string[]) ?? ['', '', '', '']).concat(['', '', '', '']).slice(0, 4))
   const [correct, setCorrect] = useState(Number(a.correct ?? 0))
   const [who, setWho] = useState(s(d.who))
@@ -397,6 +409,15 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
       // keep the tiles (with their decoys) when the word did not change
       data = { clue: q, cat, tiles: word === s(a.word) ? d.tiles : [] }
       answer.word = word
+    } else if (game === 'map') {
+      data = { q }
+      answer = { ...answer, division, district }
+    } else if (game === 'order') {
+      data = { q: q || 'পুরোনো থেকে নতুন সাজান', cards: events.map((e) => e.trim()).filter(Boolean) }
+      answer.cards = a.cards ?? []
+    } else if (game === 'price') {
+      data = { q, unit: unit || 'টাকা', lo, hi, when }
+      answer.value = value
     } else {
       data = { q, unit, lo, hi }
       answer.value = value
@@ -413,12 +434,12 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
   }
 
   const label =
-    game === 'quiz' ? 'প্রশ্ন' : game === 'quote' ? 'উক্তি (বক্তার নাম ছাড়া)' : game === 'truth' ? 'দাবি' : game === 'word' ? 'সূত্র — শব্দের জায়গায় _____ দিন' : 'প্রশ্ন — সংখ্যার জায়গায় ___ দিন'
+    game === 'quiz' ? 'প্রশ্ন' : game === 'quote' ? 'উক্তি (বক্তার নাম ছাড়া)' : game === 'truth' ? 'দাবি' : game === 'word' ? 'সূত্র — শব্দের জায়গায় _____ দিন' : game === 'map' ? 'খবরের শিরোনাম — জায়গার নাম ___ দিয়ে ঢাকুন' : game === 'order' ? 'প্রশ্ন (খালি রাখলে: পুরোনো থেকে নতুন সাজান)' : game === 'price' ? 'প্রশ্ন, যেমন: এক কেজি মোটা চালের দাম কত?' : 'প্রশ্ন — সংখ্যার জায়গায় ___ দিন'
 
   return (
     <Modal title={`${GAME_ICON[game]} ${item ? 'সম্পাদনা' : 'নতুন যোগ'}`} onClose={onClose}>
       {err && <Banner kind="error">{err}</Banner>}
-      <Field label={label} required>
+      <Field label={label} required={game !== 'order'}>
         <textarea className={inputClass + ' min-h-[80px]'} value={q} onChange={(e) => setQ(e.target.value)} />
       </Field>
 
@@ -468,6 +489,51 @@ function ItemModal({ date, game, item, onClose, onSaved }: { date: string; game:
             <input className={inputClass} value={cat} onChange={(e) => setCat(e.target.value)} />
           </Field>
         </>
+      )}
+      {game === 'map' && (
+        <div className="grid grid-cols-2 gap-x-3">
+          <Field label="সঠিক বিভাগ" required>
+            <select className={inputClass} value={division} onChange={(e) => setDivision(e.target.value)}>
+              {DIVISIONS.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="জেলা (উত্তরের পর দেখাবে)">
+            <input className={inputClass} value={district} onChange={(e) => setDistrict(e.target.value)} />
+          </Field>
+        </div>
+      )}
+      {game === 'order' && (
+        <Field label="ঘটনাগুলো — পুরোনো থেকে নতুন ক্রমে লিখুন (৩–৪টি); অ্যাপে এলোমেলো দেখাবে" required>
+          <div className="space-y-2">
+            {events.map((ev, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <span className="w-6 text-center text-[12px] font-semibold text-neutral-500">{bnNumber(i + 1)}</span>
+                <input className={inputClass} value={ev} onChange={(e) => setEvents(events.map((x, j) => (j === i ? e.target.value : x)))} />
+              </div>
+            ))}
+          </div>
+        </Field>
+      )}
+      {game === 'price' && (
+        <div className="grid grid-cols-2 gap-x-3">
+          <Field label="সঠিক দাম" required>
+            <input className={inputClass} value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" />
+          </Field>
+          <Field label="একক (যেমন: টাকা, ৳)">
+            <input className={inputClass} value={unit} onChange={(e) => setUnit(e.target.value)} />
+          </Field>
+          <Field label="কবের দর (যেমন: ২৮ ডিসেম্বর, কারওয়ান বাজার)">
+            <input className={inputClass} value={when} onChange={(e) => setWhen(e.target.value)} />
+          </Field>
+          <Field label="স্লাইডার: সর্বনিম্ন / সর্বোচ্চ (খালি = নিজে ঠিক হবে)">
+            <div className="flex gap-2">
+              <input className={inputClass} value={lo} onChange={(e) => setLo(e.target.value)} inputMode="decimal" />
+              <input className={inputClass} value={hi} onChange={(e) => setHi(e.target.value)} inputMode="decimal" />
+            </div>
+          </Field>
+        </div>
       )}
       {game === 'number' && (
         <div className="grid grid-cols-2 gap-x-3">

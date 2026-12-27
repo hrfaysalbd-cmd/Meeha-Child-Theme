@@ -32,6 +32,9 @@ export const GAME_ICON: Record<GameKey, string> = {
   quote: '💬',
   word: '🔤',
   number: '🔢',
+  order: '🗂️',
+  map: '🗺️',
+  price: '🛒',
 }
 
 export const GAME_COLOR: Record<GameKey, string> = {
@@ -40,6 +43,9 @@ export const GAME_COLOR: Record<GameKey, string> = {
   quote: '#7A4FB5',
   word: '#0E8A5F',
   number: '#C77700',
+  order: '#B5306E',
+  map: '#2E7D32',
+  price: '#9A5B00',
 }
 
 export const GAME_RULES: Record<GameKey, string[]> = {
@@ -48,6 +54,9 @@ export const GAME_RULES: Record<GameKey, string[]> = {
   quote: ['একটি উক্তি, চারটি নাম', 'বলুন কে বলেছেন', 'দ্রুত বললে বেশি পয়েন্ট'],
   word: ['শিরোনাম থেকে একটি শব্দ হারিয়ে গেছে', 'এলোমেলো অক্ষর সাজিয়ে শব্দটি বানান', '৩ বার সুযোগ; ভুল হলে শুরুর অক্ষর দেখাবে'],
   number: ['খবরের সংখ্যাটি লুকানো', 'আন্দাজ করুন; বলে দেব বেশি না কম', '৬ বার সুযোগ; যত কম চেষ্টায়, তত বেশি পয়েন্ট'],
+  order: ['চারটি খবর এলোমেলো', 'যেটা আগে ঘটেছে সেটায় আগে চাপুন — ১, ২, ৩, ৪', 'একবারই সুযোগ; সব ঠিক হলে ১৫০, প্রতিটি ঠিক জায়গায় ২৫'],
+  map: ['খবরের শিরোনাম থেকে জায়গার নাম ঢাকা', 'মানচিত্রে বিভাগটিতে চাপুন', '১৫ সেকেন্ড; দ্রুত বললে বেশি পয়েন্ট'],
+  price: ['বাজারের একটি জিনিসের দাম', 'স্লাইডার টেনে আন্দাজ করুন', 'একবারই সুযোগ; যত কাছে, তত বেশি পয়েন্ট (সর্বোচ্চ ১৫০)'],
 }
 
 export function vibrate(ms: number | number[]) {

@@ -49,6 +49,41 @@ export default function Profile({ me, districts, onBack, onSaved, toast }: { me:
         </div>
       </div>
 
+      {me?.level && (
+        <div className="card level">
+          <div className="level-head">
+            <span className="level-n">ধাপ {bn(me.level.n)}</span>
+            <b>{me.level.name}</b>
+          </div>
+          {me.level.next ? (
+            <>
+              <div className="level-bar">
+                <div style={{ width: `${Math.min(100, ((me.points - me.level.from) / Math.max(1, me.level.next - me.level.from)) * 100)}%` }} />
+              </div>
+              <p className="muted small">
+                “{me.level.next_name}” হতে আর {bn(Math.max(0, me.level.next - me.points))} পয়েন্ট
+              </p>
+            </>
+          ) : (
+            <p className="muted small">সর্বোচ্চ ধাপে পৌঁছেছেন!</p>
+          )}
+        </div>
+      )}
+
+      {me?.badges && (
+        <div className="card">
+          <h3 className="badges-title">ব্যাজ</h3>
+          <div className="badges">
+            {me.badges.map((b) => (
+              <div key={b.key} className="badge" data-got={b.got ? '1' : '0'} title={b.name}>
+                <span>{b.icon}</span>
+                <small>{b.name}</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       <form className="card form" onSubmit={save}>
         <label>
           <span>ডাকনাম (সেরা তালিকায় দেখাবে)</span>

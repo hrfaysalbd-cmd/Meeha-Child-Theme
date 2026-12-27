@@ -1,6 +1,6 @@
 <?php
 /**
- * NROS_Play — মিহা খেলা (r72 / newsroom-os 1.45.0, DB 26).
+ * NROS_Play — মিহা খেলা (r72 / newsroom-os 1.45.0, DB 26; phase 2 games + levels in 1.46.0).
  *
  * Daily news games. Every question comes from a real Meeha post (or a quote / fact-check
  * on the site), and every answer shows the post it came from, so playing leads back to
@@ -12,6 +12,10 @@
  *   quote  কে বলেছে?    — a quote; which of four people said it
  *   word   শব্দ জট      — a headline with one word missing; build it from mixed letters, 3 tries
  *   number সংখ্যার খোঁজ  — a headline with its number hidden; guess it, "বেশি/কম" hints, 6 tries
+ *   (phase 2, newsroom-os 1.46.0)
+ *   order  ঘটনার ক্রম    — four headlines; put them in the order they happened (one try, points per place)
+ *   map    মানচিত্রে খবর — a headline; tap its division on the map of Bangladesh (15 s)
+ *   price  দাম আন্দাজ    — a market price (দেশচিত্র দর-দাম or a headline); one guess on a slider, points by closeness
  *
  * Questions are made each morning from the last two days' posts (rule-based; with the reader
  * assistant's Claude key also by AI). They start as drafts: the desk approves them in the
@@ -55,6 +59,7 @@ class NROS_Play {
 	const QUIZ_SECONDS = 15;
 	const WORD_TRIES   = 3;
 	const NUMBER_TRIES = 6;
+	const ORDER_SIZE   = 4;
 
 	/** Words that keep a post out of every game (deaths, accidents, violence, abuse). */
 	const SENSITIVE = array( 'নিহত', 'মৃত্যু', 'মৃত', 'মারা', 'লাশ', 'মরদেহ', 'খুন', 'হত্যা', 'ধর্ষণ', 'ধর্ষ', 'আত্মহত্যা', 'দুর্ঘটনা', 'আহত', 'নির্যাতন', 'অপহরণ', 'জঙ্গি', 'গুলি', 'সংঘর্ষ', 'অগ্নিকাণ্ড', 'পুড়ে', 'ডুবে', 'প্রাণহানি', 'সহিংসতা', 'নিখোঁজ', 'হামলা', 'বিস্ফোরণ', 'যৌন', 'শ্লীলতাহানি', 'কুপিয়ে', 'জখম', 'মর্মান্তিক', 'শোক', 'জানাজা', 'দাফন' );
@@ -69,6 +74,10 @@ class NROS_Play {
 			'quote'  => array( 'name' => 'কে বলেছে?', 'tag' => 'উক্তিটা কার মুখের?', 'count' => 5 ),
 			'word'   => array( 'name' => 'শব্দ জট', 'tag' => 'শিরোনামের হারানো শব্দটা সাজান', 'count' => 3 ),
 			'number' => array( 'name' => 'সংখ্যার খোঁজ', 'tag' => 'খবরের সংখ্যাটা আন্দাজ করুন', 'count' => 3 ),
+			// phase 2 (1.46.0)
+			'order'  => array( 'name' => 'ঘটনার ক্রম', 'tag' => 'কোনটা আগে, কোনটা পরে?', 'count' => 2 ),
+			'map'    => array( 'name' => 'মানচিত্রে খবর', 'tag' => 'খবরটা দেশের কোন প্রান্তের?', 'count' => 5 ),
+			'price'  => array( 'name' => 'দাম আন্দাজ', 'tag' => 'বাজারদর কত জানেন?', 'count' => 3 ),
 		);
 	}
 
@@ -76,6 +85,7 @@ class NROS_Play {
 		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
 		add_action( self::CRON, array( __CLASS__, 'cron_daily' ) );
 		add_action( 'init', array( __CLASS__, 'schedule' ) );
+		add_shortcode( 'meeha_khela', array( __CLASS__, 'shortcode' ) ); // 1.46.0 card on the main site
 	}
 
 	public static function schedule() {
@@ -325,9 +335,10 @@ class NROS_Play {
 	}
 
 	public static function districts() {
-		if ( function_exists( 'meeha_get_divisions' ) ) {
+		$divs = self::divisions();
+		if ( $divs ) {
 			$out = array();
-			foreach ( (array) meeha_get_divisions() as $list ) {
+			foreach ( $divs as $list ) {
 				foreach ( (array) $list as $d ) {
 					$out[] = (string) $d;
 				}
@@ -406,7 +417,7 @@ class NROS_Play {
 			'points'      => (int) $row['points'],
 			'days'        => (int) $row['days'],
 			'today'       => $map,
-		);
+		) + self::level_badges( $row );
 	}
 
 	public static function me( $request ) {
@@ -490,6 +501,23 @@ class NROS_Play {
 				$o['hi']    = (float) ( $d['hi'] ?? 0 );
 				$o['tries'] = self::NUMBER_TRIES;
 				break;
+			case 'order':
+				$o['q']     = (string) ( $d['q'] ?? 'পুরোনো থেকে নতুন — সাজান' );
+				$o['cards'] = array_values( (array) ( $d['cards'] ?? array() ) );
+				break;
+			case 'map':
+				$o['q']       = (string) ( $d['q'] ?? '' );
+				$o['options'] = array_values( (array) ( $d['options'] ?? self::division_names() ) );
+				$o['seconds'] = self::QUIZ_SECONDS;
+				break;
+			case 'price':
+				$o['q']    = (string) ( $d['q'] ?? '' );
+				$o['unit'] = (string) ( $d['unit'] ?? '' );
+				$o['lo']   = (float) ( $d['lo'] ?? 0 );
+				$o['hi']   = (float) ( $d['hi'] ?? 0 );
+				$o['step'] = (float) ( $d['step'] ?? 1 );
+				$o['when'] = (string) ( $d['when'] ?? '' );
+				break;
 		}
 		return $o;
 	}
@@ -504,7 +532,7 @@ class NROS_Play {
 			'title'   => $pid ? html_entity_decode( wp_strip_all_tags( get_the_title( $pid ) ), ENT_QUOTES, 'UTF-8' ) : (string) ( $a['title'] ?? '' ),
 			'url'     => $pid ? (string) get_permalink( $pid ) : (string) ( $a['url'] ?? '' ),
 		);
-		foreach ( array( 'word', 'value', 'verdict', 'speaker', 'role', 'photo' ) as $k ) {
+		foreach ( array( 'word', 'value', 'verdict', 'speaker', 'role', 'photo', 'order', 'cards', 'district', 'division', 'source' ) as $k ) {
 			if ( isset( $a[ $k ] ) ) {
 				$out[ $k ] = $a[ $k ];
 			}
@@ -653,6 +681,7 @@ class NROS_Play {
 			case 'quiz':
 			case 'truth':
 			case 'quote':
+			case 'map':
 				$pick      = null === $value || '' === $value ? -1 : (int) $value; // -1 = time ran out
 				$ok        = $pick >= 0 && $pick === (int) ( $ans['correct'] ?? -2 );
 				$s['pick'] = $pick;
@@ -719,6 +748,38 @@ class NROS_Play {
 					$s['done'] = true;
 					$s['pts']  = (int) round( 40 * max( 0, 1 - $best ) ); // the closest guess still earns a little
 				}
+				break;
+
+			case 'order':
+				$want = array_map( 'intval', (array) ( $ans['order'] ?? array() ) );
+				$got  = is_array( $value ) ? $value : explode( ',', (string) $value );
+				$got  = array_values( array_map( 'intval', $got ) );
+				if ( count( $got ) !== count( $want ) || count( array_unique( $got ) ) !== count( $got ) ) {
+					return self::err( 'order', 'সবগুলো খবর সাজিয়ে তারপর জমা দিন।' );
+				}
+				$right = 0;
+				foreach ( $want as $i => $w ) {
+					$right += ( $got[ $i ] ?? -1 ) === $w ? 1 : 0;
+				}
+				$s['guesses'] = array( implode( ',', $got ) );
+				$s['hints']   = array( $right );
+				$s['ok']      = $right === count( $want );
+				$s['done']    = true;
+				$s['pts']     = $s['ok'] ? 150 : 25 * $right;
+				break;
+
+			case 'price':
+				$g = self::parse_number( (string) $value );
+				if ( null === $g ) {
+					return self::err( 'nan', 'একটি দাম বেছে নিন।' );
+				}
+				$v            = (float) ( $ans['value'] ?? 0 );
+				$diff         = $v ? abs( $g - $v ) / abs( $v ) : 1;
+				$s['guesses'] = array( $g );
+				$s['hints']   = array( array( 'g' => $g, 'dir' => $diff <= 0.02 ? 'ok' : ( $g < $v ? 'up' : 'down' ), 'near' => $diff <= 0.02 ? 'ok' : ( $diff <= 0.1 ? 'hot' : ( $diff <= 0.3 ? 'warm' : 'cold' ) ) ) );
+				$s['ok']      = $diff <= 0.1;
+				$s['done']    = true;
+				$s['pts']     = $diff <= 0.02 ? 150 : (int) round( 150 * max( 0, 1 - $diff / 0.4 ) );
 				break;
 
 			default:
@@ -810,7 +871,8 @@ class NROS_Play {
 		$day  = self::day_param( $request->get_param( 'date' ) );
 		$game = sanitize_key( (string) $request->get_param( 'game' ) );
 		$dist = self::clean_district( $request->get_param( 'district' ) );
-		$scope = sanitize_key( (string) $request->get_param( 'scope' ) ); // '' = the day, 'all' = all-time points
+		$scope = sanitize_key( (string) $request->get_param( 'scope' ) ); // '' = the day, 'week' = the last 7 days, 'all' = all-time points
+		$from  = 'week' === $scope ? wp_date( 'Y-m-d', strtotime( $day . ' -6 days' ) ) : $day;
 		$rt   = self::t( 'runs' );
 		$pt   = self::t( 'players' );
 		$me   = self::player( $request );
@@ -824,7 +886,7 @@ class NROS_Play {
 				$mine = array( 'rank' => $rank, 'score' => (int) $me['points'] );
 			}
 		} else {
-			$args = array( $day );
+			$args = array( $from, $day );
 			$gsql = '';
 			if ( $game && isset( self::games()[ $game ] ) ) {
 				$gsql   = ' AND r.game = %s';
@@ -835,19 +897,19 @@ class NROS_Play {
 				$dsql   = ' AND p.district = %s';
 				$args[] = $dist;
 			}
-			$sql  = "SELECT r.player, p.nick, p.district, p.streak, SUM(r.score) AS score, SUM(r.ms) AS ms FROM {$rt} r JOIN {$pt} p ON p.player = r.player WHERE r.play_date = %s{$gsql}{$dsql} GROUP BY r.player, p.nick, p.district, p.streak HAVING SUM(r.score) > 0 ORDER BY score DESC, ms ASC LIMIT 50"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$sql  = "SELECT r.player, p.nick, p.district, p.streak, SUM(r.score) AS score, SUM(r.ms) AS ms FROM {$rt} r JOIN {$pt} p ON p.player = r.player WHERE r.play_date >= %s AND r.play_date <= %s{$gsql}{$dsql} GROUP BY r.player, p.nick, p.district, p.streak HAVING SUM(r.score) > 0 ORDER BY score DESC, ms ASC LIMIT 50"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$rows = (array) $wpdb->get_results( $wpdb->prepare( $sql, $args ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 			$mine = null;
 			if ( $me ) {
-				$a2   = array( $day, $me['player'] );
+				$a2   = array( $from, $day, $me['player'] );
 				$g2   = '';
 				if ( $gsql ) {
 					$g2   = ' AND game = %s';
 					$a2[] = $game;
 				}
-				$my = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(score),0) FROM {$rt} WHERE play_date = %s AND player = %s{$g2}", $a2 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+				$my = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COALESCE(SUM(score),0) FROM {$rt} WHERE play_date >= %s AND play_date <= %s AND player = %s{$g2}", $a2 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 				if ( $my > 0 ) {
-					$a3  = array( $day );
+					$a3  = array( $from, $day );
 					$g3  = '';
 					if ( $gsql ) {
 						$g3   = ' AND r.game = %s';
@@ -859,7 +921,7 @@ class NROS_Play {
 						$a3[] = $dist;
 					}
 					$a3[]  = $my;
-					$above = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM (SELECT r.player FROM {$rt} r JOIN {$pt} p ON p.player = r.player WHERE r.play_date = %s{$g3}{$d3} GROUP BY r.player HAVING SUM(r.score) > %d) x", $a3 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+					$above = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM (SELECT r.player FROM {$rt} r JOIN {$pt} p ON p.player = r.player WHERE r.play_date >= %s AND r.play_date <= %s{$g3}{$d3} GROUP BY r.player HAVING SUM(r.score) > %d) x", $a3 ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
 					$mine  = array( 'rank' => $above + 1, 'score' => $my );
 				}
 			}
@@ -1087,6 +1149,10 @@ class NROS_Play {
 		$made['quote']  = self::make_quote( $day, $need( 'quote' ), $status );
 		$made['word']   = self::make_word( $day, $pool, $need( 'word' ), $status );
 		$made['number'] = self::make_number( $day, $pool, $need( 'number' ), $status );
+		// phase 2
+		$made['order']  = self::make_order( $day, $pool, $need( 'order' ), $status );
+		$made['map']    = self::make_map( $day, $pool, $need( 'map' ), $status );
+		$made['price']  = self::make_price( $day, $pool, $need( 'price' ), $status );
 		foreach ( $made as $g => $n ) {
 			if ( ! $n && $need( $g ) ) {
 				$notes[] = self::games()[ $g ]['name'] . ': আজ কোনো প্রশ্ন বানানো যায়নি' . ( 'truth' === $g ? ' (ফ্যাক্টচেক বা AI প্রয়োজন)' : '' ) . '।';
@@ -1640,6 +1706,325 @@ TXT;
 		self::generate( self::today_str(), false );
 	}
 
+
+	// ------------------------------------------------------------------
+	// phase 2 (1.46.0): divisions, ঘটনার ক্রম, মানচিত্রে খবর, দাম আন্দাজ, levels + badges
+	// ------------------------------------------------------------------
+
+	/** Division => districts (the theme's list when it is there). */
+	public static function divisions() {
+		if ( function_exists( 'meeha_get_bd_divisions' ) ) {
+			$d = (array) meeha_get_bd_divisions();
+			if ( $d ) {
+				return $d;
+			}
+		}
+		return array(
+			'ঢাকা'      => array( 'ঢাকা', 'গাজীপুর', 'নারায়ণগঞ্জ', 'টাঙ্গাইল', 'কিশোরগঞ্জ', 'মানিকগঞ্জ', 'মুন্সিগঞ্জ', 'নরসিংদী', 'রাজবাড়ী', 'ফরিদপুর', 'গোপালগঞ্জ', 'মাদারীপুর', 'শরীয়তপুর' ),
+			'চট্টগ্রাম'  => array( 'চট্টগ্রাম', 'কক্সবাজার', 'রাঙ্গামাটি', 'বান্দরবান', 'খাগড়াছড়ি', 'ফেনী', 'নোয়াখালী', 'লক্ষ্মীপুর', 'কুমিল্লা', 'চাঁদপুর', 'ব্রাহ্মণবাড়িয়া' ),
+			'রাজশাহী'    => array( 'রাজশাহী', 'নাটোর', 'নওগাঁ', 'চাঁপাইনবাবগঞ্জ', 'পাবনা', 'সিরাজগঞ্জ', 'বগুড়া', 'জয়পুরহাট' ),
+			'খুলনা'      => array( 'খুলনা', 'বাগেরহাট', 'সাতক্ষীরা', 'যশোর', 'ঝিনাইদহ', 'মাগুরা', 'নড়াইল', 'কুষ্টিয়া', 'চুয়াডাঙ্গা', 'মেহেরপুর' ),
+			'বরিশাল'     => array( 'বরিশাল', 'পটুয়াখালী', 'ভোলা', 'পিরোজপুর', 'বরগুনা', 'ঝালকাঠি' ),
+			'সিলেট'      => array( 'সিলেট', 'মৌলভীবাজার', 'হবিগঞ্জ', 'সুনামগঞ্জ' ),
+			'রংপুর'      => array( 'রংপুর', 'দিনাজপুর', 'ঠাকুরগাঁও', 'পঞ্চগড়', 'নীলফামারী', 'লালমনিরহাট', 'কুড়িগ্রাম', 'গাইবান্ধা' ),
+			'ময়মনসিংহ'  => array( 'ময়মনসিংহ', 'জামালপুর', 'শেরপুর', 'নেত্রকোণা' ),
+		);
+	}
+
+	/** "২৭ ডিসেম্বর, রাত ৯:১৫" whatever the site language is. */
+	protected static function bn_when( $ts, $time = false ) {
+		$m   = array( 'জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর' );
+		$out = self::bn( wp_date( 'j', $ts ) ) . ' ' . $m[ (int) wp_date( 'n', $ts ) - 1 ];
+		if ( $time ) {
+			$h    = (int) wp_date( 'G', $ts );
+			$part = $h < 5 ? 'রাত' : ( $h < 12 ? 'সকাল' : ( $h < 16 ? 'দুপুর' : ( $h < 18 ? 'বিকেল' : ( $h < 20 ? 'সন্ধ্যা' : 'রাত' ) ) ) );
+			$out .= ', ' . $part . ' ' . self::bn( wp_date( 'g:i', $ts ) );
+		}
+		return $out;
+	}
+
+	/** The eight divisions in the order the app's map knows them. */
+	public static function division_names() {
+		return array( 'রংপুর', 'রাজশাহী', 'ময়মনসিংহ', 'সিলেট', 'ঢাকা', 'খুলনা', 'বরিশাল', 'চট্টগ্রাম' );
+	}
+
+	protected static function division_of( $district ) {
+		$district = trim( (string) $district );
+		$alias    = array( 'নেত্রকোনা' => 'নেত্রকোণা', 'বগুরা' => 'বগুড়া', 'চিটাগং' => 'চট্টগ্রাম' );
+		$district = $alias[ $district ] ?? $district;
+		foreach ( self::divisions() as $div => $list ) {
+			if ( $div === $district || in_array( $district, (array) $list, true ) ) {
+				return (string) $div;
+			}
+		}
+		return '';
+	}
+
+	/** ঘটনার ক্রম — four headlines from different days/times; the order they were published. */
+	protected static function make_order( $day, $pool, $need, $status ) {
+		if ( $need <= 0 ) {
+			return 0;
+		}
+		// a wider window than the other games (two weeks), so the four stories are hours or days apart
+		$posts = get_posts(
+			array(
+				'post_type'        => 'post',
+				'post_status'      => 'publish',
+				'posts_per_page'   => 80,
+				'orderby'          => 'date',
+				'order'            => 'DESC',
+				'date_query'       => array( array( 'before' => $day . ' 05:00:00', 'after' => wp_date( 'Y-m-d', strtotime( $day . ' -14 days' ) ), 'inclusive' => true ) ),
+				'suppress_filters' => true,
+			)
+		);
+		$used  = self::used_posts( 'order', $day );
+		$posts = array_values(
+			array_filter(
+				$posts,
+				function ( $p ) use ( $used ) {
+					return ! in_array( (int) $p->ID, $used, true ) && ! self::sensitive( self::title_of( $p ) ) && ! get_post_meta( $p->ID, '_meeha_no_games', true ) && ! get_post_meta( $p->ID, '_meeha_fc', true );
+				}
+			)
+		);
+		$made = 0;
+		$take = array();
+		while ( $made < $need && count( $posts ) >= self::ORDER_SIZE ) {
+			// walk from newest to oldest, keeping stories at least 6 hours apart
+			$set  = array();
+			$last = null;
+			foreach ( $posts as $i => $p ) {
+				$t = (int) get_post_time( 'U', true, $p );
+				if ( null === $last || $last - $t >= 6 * HOUR_IN_SECONDS ) {
+					$set[ $i ] = $p;
+					$last      = $t;
+				}
+				if ( count( $set ) >= self::ORDER_SIZE ) {
+					break;
+				}
+			}
+			if ( count( $set ) < self::ORDER_SIZE ) {
+				break;
+			}
+			foreach ( array_keys( $set ) as $i ) {
+				unset( $posts[ $i ] );
+			}
+			$posts  = array_values( $posts );
+			$chrono = array_reverse( array_values( $set ) ); // oldest first
+			$shown  = range( 0, self::ORDER_SIZE - 1 );
+			do {
+				shuffle( $shown );
+			} while ( range( 0, self::ORDER_SIZE - 1 ) === $shown );
+			$cards = array();
+			$info  = array();
+			foreach ( $shown as $k ) {
+				$cards[] = self::title_of( $chrono[ $k ] );
+			}
+			// answer: for each place (oldest → newest) the index of the card that belongs there
+			$order = array();
+			foreach ( range( 0, self::ORDER_SIZE - 1 ) as $place ) {
+				$order[] = array_search( $place, $shown, true );
+				$p       = $chrono[ $place ];
+				$info[]  = array( 'title' => self::title_of( $p ), 'url' => (string) get_permalink( $p ), 'when' => self::bn_when( (int) get_post_time( 'U', true, $p ), true ) );
+			}
+			$explain = 'প্রথমে ' . $info[0]['when'] . ', শেষে ' . $info[ self::ORDER_SIZE - 1 ]['when'] . '।';
+			self::add_item( $day, 'order', $made + 1, 'order', (int) $chrono[ self::ORDER_SIZE - 1 ]->ID, array( 'q' => 'কোন খবর আগে প্রকাশ হয়েছে? পুরোনো থেকে নতুন সাজান', 'cards' => $cards ), array( 'order' => $order, 'cards' => $info, 'explain' => $explain ), 'auto', $status );
+			++$made;
+		}
+		return $made;
+	}
+
+	/** মানচিত্রে খবর — a post with a district; which division is it in? */
+	protected static function make_map( $day, $pool, $need, $status ) {
+		if ( $need <= 0 ) {
+			return 0;
+		}
+		global $wpdb;
+		$used  = self::used_posts( 'map', $day );
+		$today = array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT post_id FROM ' . self::t( 'items' ) . " WHERE play_date = %s AND game = 'quiz' AND kind = 'district'", $day ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$names = self::division_names();
+		$made  = 0;
+		$seen  = array();
+		foreach ( $pool as $p ) {
+			if ( $made >= $need ) {
+				break;
+			}
+			if ( in_array( (int) $p->ID, $used, true ) || in_array( (int) $p->ID, $today, true ) ) {
+				continue;
+			}
+			$dist = trim( (string) get_post_meta( $p->ID, '_meeha_district', true ) );
+			$div  = self::division_of( $dist );
+			if ( '' === $div || ! in_array( $div, $names, true ) ) {
+				continue;
+			}
+			$title = self::title_of( $p );
+			// the place name in the headline would give it away: blank the district, and the division if it is named too
+			$q = str_replace( array( $dist, $div ), '___', $title );
+			if ( ( $seen[ $div ] ?? 0 ) >= 2 ) {
+				continue; // not five Dhaka stories in a row
+			}
+			$seen[ $div ] = ( $seen[ $div ] ?? 0 ) + 1;
+			self::add_item(
+				$day,
+				'map',
+				$made + 1,
+				'division',
+				(int) $p->ID,
+				array( 'q' => $q, 'options' => $names ),
+				array( 'correct' => array_search( $div, $names, true ), 'district' => $dist, 'division' => $div, 'explain' => 'খবরটি ' . $dist . ' জেলার, ' . $div . ' বিভাগে।' ),
+				'auto',
+				$status
+			);
+			++$made;
+		}
+		return $made;
+	}
+
+	/** Market prices দেশচিত্র keeps (theme's দর-দাম feeds), freshest first. */
+	protected static function market_prices() {
+		$live = get_option( 'meeha_dc_eco_live', array() );
+		$rows = function_exists( 'meeha_dc_active' ) ? (array) meeha_dc_active( 'economy' ) : array();
+		$out  = array();
+		foreach ( $rows as $r ) {
+			$k = (string) ( $r['key'] ?? '' );
+			if ( ! in_array( $r['group'] ?? '', array( 'market', 'currency' ), true ) || empty( $live[ $k ]['v'] ) ) {
+				continue;
+			}
+			$at = (int) ( $live[ $k ]['at'] ?? 0 );
+			if ( $at && time() - $at > 4 * DAY_IN_SECONDS ) {
+				continue; // stale
+			}
+			$out[] = array( 'key' => $k, 'label' => (string) $r['label'], 'value' => (float) $live[ $k ]['v'], 'unit' => '' !== (string) ( $r['unit'] ?? '' ) ? (string) $r['unit'] : '৳', 'at' => $at, 'group' => (string) $r['group'] );
+		}
+		return $out;
+	}
+
+	/** দাম আন্দাজ — one guess on a slider. From দেশচিত্র prices first, then headlines with a taka figure. */
+	protected static function make_price( $day, $pool, $need, $status ) {
+		if ( $need <= 0 ) {
+			return 0;
+		}
+		global $wpdb;
+		$made   = 0;
+		$recent = array_map( 'strval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT kind FROM ' . self::t( 'items' ) . " WHERE game = 'price' AND play_date >= %s AND play_date < %s", wp_date( 'Y-m-d', strtotime( $day . ' -3 days' ) ), $day ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$prices = self::market_prices();
+		shuffle( $prices );
+		foreach ( $prices as $r ) {
+			if ( $made >= $need ) {
+				break;
+			}
+			if ( in_array( 'dc:' . $r['key'], $recent, true ) ) {
+				continue; // not the same price two days running
+			}
+			$v     = $r['value'];
+			$range = self::price_range( $v );
+			$q     = 'currency' === $r['group'] ? 'এক ' . $r['label'] . ' এখন কত টাকা?' : $r['label'] . ' — বাজারে এখন দাম কত?';
+			self::add_item( $day, 'price', $made + 1, 'dc:' . $r['key'], 0, array( 'q' => $q, 'unit' => $r['unit'] ) + $range + array( 'when' => $r['at'] ? self::bn_when( $r['at'] ) . '-এর দর' : '' ), array( 'value' => $v, 'source' => 'মিহার চোখে দেশচিত্র (দর-দাম)', 'explain' => $r['label'] . ': ' . self::bn( (string) $v ) . ' ' . $r['unit'] . '।', 'url' => home_url( '/deshchitro/' ), 'title' => 'মিহার চোখে দেশচিত্র' ), 'auto', $status );
+			++$made;
+		}
+		if ( $made >= $need ) {
+			return $made;
+		}
+		// headlines with a price in taka ("কেজিতে ৫ টাকা", "দাম ১২০ টাকা")
+		$used  = array_merge( self::used_posts( 'price', $day ), array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( 'SELECT post_id FROM ' . self::t( 'items' ) . " WHERE play_date = %s AND game IN ('quiz','number')", $day ) ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		foreach ( $pool as $p ) {
+			if ( $made >= $need ) {
+				break;
+			}
+			if ( in_array( (int) $p->ID, $used, true ) ) {
+				continue;
+			}
+			$title = self::title_of( $p );
+			if ( ! preg_match( '/(দাম|দর|মূল্য|ভাড়া|বেতন|মজুরি)/u', $title ) ) {
+				continue;
+			}
+			$hit = self::headline_number( $title );
+			if ( ! $hit || false === mb_strpos( $hit[2], 'টাকা' ) && false === mb_strpos( $title, 'টাকা' ) ) {
+				continue;
+			}
+			list( $txt, $v, $unit ) = $hit;
+			if ( $v < 2 ) {
+				continue;
+			}
+			$q = preg_replace( '/' . preg_quote( $txt, '/' ) . '/u', '___', $title, 1 );
+			self::add_item( $day, 'price', $made + 1, 'headline', (int) $p->ID, array( 'q' => $q, 'unit' => '' !== $unit ? $unit : 'টাকা' ) + self::price_range( $v ) + array( 'when' => '' ), array( 'value' => $v, 'explain' => 'শিরোনাম: “' . $title . '”' ), 'auto', $status );
+			++$made;
+		}
+		return $made;
+	}
+
+	/** A slider range around a value that does not give the value away. */
+	protected static function price_range( $v ) {
+		$v    = (float) $v;
+		$mag  = $v >= 10000 ? 1000 : ( $v >= 1000 ? 100 : ( $v >= 100 ? 10 : 1 ) );
+		$step = $v < 20 ? 0.5 : ( $v < 200 ? 1 : $mag / 10 );
+		$lo   = max( 0, floor( $v * ( 0.3 + wp_rand( 0, 20 ) / 100 ) / $mag ) * $mag );
+		$hi   = ceil( $v * ( 1.6 + wp_rand( 0, 40 ) / 100 ) / $mag ) * $mag;
+		return array( 'lo' => $lo, 'hi' => max( $hi, $lo + $mag * 2 ), 'step' => $step );
+	}
+
+	/** মিহা পয়েন্টের ধাপ + badges — worked out from what the player has done (nothing new stored). */
+	protected static function level_badges( $row ) {
+		global $wpdb;
+		$levels = array( array( 0, 'নতুন পাঠক' ), array( 500, 'নিয়মিত পাঠক' ), array( 2000, 'খবরপ্রেমী' ), array( 5000, 'খবর বিশ্লেষক' ), array( 12000, 'খবর বিশেষজ্ঞ' ), array( 25000, 'মিহা তারকা' ) );
+		$pts    = (int) $row['points'];
+		$lv     = 0;
+		foreach ( $levels as $i => $l ) {
+			if ( $pts >= $l[0] ) {
+				$lv = $i;
+			}
+		}
+		$next    = $levels[ $lv + 1 ] ?? null;
+		$perfect = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::t( 'runs' ) . ' WHERE player = %s AND total > 0 AND correct = total AND finished_at IS NOT NULL', $row['player'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$games   = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(DISTINCT game) FROM ' . self::t( 'runs' ) . ' WHERE player = %s AND finished_at IS NOT NULL', $row['player'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$best    = (int) $row['best_streak'];
+		$all     = array(
+			array( 'first', '🎉', 'প্রথম খেলা', (int) $row['days'] >= 1 ),
+			array( 'streak3', '🔥', '৩ দিনের ধারা', $best >= 3 ),
+			array( 'streak7', '⚡', '৭ দিনের ধারা', $best >= 7 ),
+			array( 'streak30', '🏆', '৩০ দিনের ধারা', $best >= 30 ),
+			array( 'perfect', '🎯', 'নিখুঁত খেলা', $perfect >= 1 ),
+			array( 'perfect10', '💎', '১০টি নিখুঁত খেলা', $perfect >= 10 ),
+			array( 'allgames', '🧩', 'সব খেলা খেলেছেন', $games >= count( self::games() ) ),
+			array( 'days30', '📰', '৩০ দিন খেলেছেন', (int) $row['days'] >= 30 ),
+		);
+		$badges = array();
+		foreach ( $all as $b ) {
+			$badges[] = array( 'key' => $b[0], 'icon' => $b[1], 'name' => $b[2], 'got' => (bool) $b[3] );
+		}
+		return array(
+			'level'  => array( 'n' => $lv + 1, 'name' => $levels[ $lv ][1], 'from' => $levels[ $lv ][0], 'next' => $next ? $next[0] : null, 'next_name' => $next ? $next[1] : '' ),
+			'badges' => $badges,
+		);
+	}
+
+	/**
+	 * [meeha_khela] — a card on the main site that sends readers to today's games.
+	 * Attributes: title, button. Uses the app address from the game desk settings.
+	 */
+	public static function shortcode( $atts ) {
+		$a     = shortcode_atts( array( 'title' => 'আজকের খেলা', 'button' => 'খেলুন' ), (array) $atts, 'meeha_khela' );
+		$url   = self::settings()['app_url'] ? self::settings()['app_url'] : 'https://khela.meeha.news/';
+		$names = array();
+		foreach ( self::games() as $k => $g ) {
+			if ( self::ready() && self::day_items( self::today_str(), $k ) ) {
+				$names[] = $g['name'];
+			}
+		}
+		$list = $names ? implode( ' · ', array_slice( $names, 0, 4 ) ) . ( count( $names ) > 4 ? ' · আরও' : '' ) : 'খবর নিয়ে ছোট ছোট খেলা';
+		ob_start();
+		?>
+		<a class="nros-khela-card" href="<?php echo esc_url( $url ); ?>" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:14px;padding:14px 16px;margin:16px 0;border-radius:16px;background:linear-gradient(120deg,#025AB2,#01468C);color:#fff;text-decoration:none;line-height:1.45;">
+			<span aria-hidden="true" style="flex:none;width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.16);display:grid;place-items:center;font-size:24px;">🧩</span>
+			<span style="flex:1;min-width:0;">
+				<strong style="display:block;font-size:1.05em;"><?php echo esc_html( $a['title'] ); ?></strong>
+				<span style="display:block;font-size:.88em;opacity:.9;"><?php echo esc_html( $list ); ?></span>
+			</span>
+			<span style="flex:none;background:#fff;color:#025AB2;font-weight:700;border-radius:999px;padding:6px 14px;font-size:.9em;"><?php echo esc_html( $a['button'] ); ?></span>
+		</a>
+		<?php
+		return (string) ob_get_clean();
+	}
+
 	// ------------------------------------------------------------------
 	// desk (publisher app)
 	// ------------------------------------------------------------------
@@ -1784,6 +2169,72 @@ TXT;
 				$lo = min( $lo, $v );
 				$a['value'] = $v;
 				return array( array( 'q' => $q, 'unit' => self::clean( $data['unit'] ?? '', 40 ), 'lo' => $lo, 'hi' => $hi ), $a );
+			case 'map':
+				$q   = self::clean( $data['q'] ?? '', 400 );
+				$div = self::clean( $answer['division'] ?? '', 40 );
+				$names = self::division_names();
+				if ( '' === $q ) {
+					return self::err( 'q', 'খবরের শিরোনাম লিখুন (জায়গার নাম ___ দিয়ে ঢাকুন)।' );
+				}
+				$c = array_search( $div, $names, true );
+				if ( false === $c ) {
+					$c = (int) ( $answer['correct'] ?? -1 );
+				}
+				if ( $c < 0 || $c >= count( $names ) ) {
+					return self::err( 'division', 'সঠিক বিভাগটি বেছে দিন।' );
+				}
+				$a += array( 'correct' => (int) $c, 'division' => $names[ $c ], 'district' => self::clean( $answer['district'] ?? '', 40 ) );
+				return array( array( 'q' => $q, 'options' => $names ), $a );
+			case 'order':
+				$cards = array_values( array_filter( array_map( function ( $o ) { return self::clean( $o, 200 ); }, (array) ( $data['cards'] ?? array() ) ), 'strlen' ) );
+				if ( count( $cards ) < 3 || count( $cards ) > 5 ) {
+					return self::err( 'cards', '৩ থেকে ৫টি ঘটনা দিন, পুরোনো থেকে নতুন ক্রমে।' );
+				}
+				// the desk types them oldest first; the app shows them mixed
+				$shown = range( 0, count( $cards ) - 1 );
+				if ( ! empty( $data['keep'] ) && ! empty( $answer['order'] ) ) {
+					$order = array_map( 'intval', (array) $answer['order'] );
+					return array( array( 'q' => self::clean( $data['q'] ?? 'পুরোনো থেকে নতুন সাজান', 200 ), 'cards' => $cards ), $a + array( 'order' => $order, 'cards' => (array) ( $answer['cards'] ?? array() ) ) );
+				}
+				do {
+					shuffle( $shown );
+				} while ( range( 0, count( $cards ) - 1 ) === $shown );
+				$mixed = array();
+				foreach ( $shown as $k ) {
+					$mixed[] = $cards[ $k ];
+				}
+				$order = array();
+				$info  = array();
+				foreach ( range( 0, count( $cards ) - 1 ) as $place ) {
+					$order[] = array_search( $place, $shown, true );
+					$info[]  = array( 'title' => $cards[ $place ], 'url' => '', 'when' => '' );
+					// an edited item keeps the links and times of the stories it already had
+					foreach ( (array) ( $answer['cards'] ?? array() ) as $old ) {
+						if ( is_array( $old ) && ( $old['title'] ?? '' ) === $cards[ $place ] ) {
+							$info[ $place ]['url']  = esc_url_raw( (string) ( $old['url'] ?? '' ) );
+							$info[ $place ]['when'] = self::clean( $old['when'] ?? '', 60 );
+						}
+					}
+				}
+				return array( array( 'q' => self::clean( $data['q'] ?? 'পুরোনো থেকে নতুন সাজান', 200 ), 'cards' => $mixed ), $a + array( 'order' => $order, 'cards' => $info ) );
+			case 'price':
+				$v = self::parse_number( (string) ( $answer['value'] ?? '' ) );
+				$q = self::clean( $data['q'] ?? '', 400 );
+				if ( null === $v || $v <= 0 ) {
+					return self::err( 'value', 'সঠিক দামটি দিন।' );
+				}
+				if ( '' === $q ) {
+					return self::err( 'q', 'প্রশ্ন লিখুন, যেমন: এক কেজি মোটা চালের দাম কত?' );
+				}
+				$r  = self::price_range( $v );
+				$lo = self::parse_number( (string) ( $data['lo'] ?? '' ) );
+				$hi = self::parse_number( (string) ( $data['hi'] ?? '' ) );
+				if ( null !== $lo && null !== $hi && $lo < $v && $hi > $v ) {
+					$r['lo'] = $lo;
+					$r['hi'] = $hi;
+				}
+				$a['value'] = $v;
+				return array( array( 'q' => $q, 'unit' => self::clean( $data['unit'] ?? 'টাকা', 40 ), 'when' => self::clean( $data['when'] ?? '', 60 ) ) + $r, $a );
 		}
 		return self::err( 'game', 'অজানা খেলা।' );
 	}

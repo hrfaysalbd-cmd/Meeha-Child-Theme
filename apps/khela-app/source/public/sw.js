@@ -1,5 +1,5 @@
 // মিহা খেলা — keeps the app shell for a weak line; questions and answers always come from the server.
-const CACHE = 'meeha-khela-v1'
+const CACHE = 'meeha-khela-v2'
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './icon.svg'])).then(() => self.skipWaiting()))
 })

@@ -5,7 +5,7 @@ export const SITE_URL: string = (import.meta.env.VITE_SITE_URL as string | undef
 
 const TOKEN_KEY = 'meeha-khela:token'
 
-export type GameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number'
+export type GameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number' | 'order' | 'map' | 'price'
 
 export interface NumberHint {
   g: number
@@ -33,6 +33,12 @@ export interface Reveal {
   speaker?: string
   role?: string
   photo?: string
+  // phase 2
+  order?: number[]
+  cards?: { title: string; url: string; when: string }[]
+  district?: string
+  division?: string
+  source?: string
 }
 
 export interface Item {
@@ -55,6 +61,10 @@ export interface Item {
   unit?: string
   lo?: number
   hi?: number
+  // phase 2
+  cards?: string[]
+  step?: number
+  when?: string
   mine?: Mine
   reveal?: Reveal
 }
@@ -83,6 +93,8 @@ export interface Me {
   points: number
   days: number
   today: Partial<Record<GameKey, { score: number; correct: number; total: number; done: boolean }>>
+  level?: { n: number; name: string; from: number; next: number | null; next_name: string }
+  badges?: { key: string; icon: string; name: string; got: boolean }[]
 }
 
 export interface RunInfo {
@@ -202,8 +214,8 @@ export const Api = {
   me: () => req<{ me: Me; districts: string[] }>('/play/me'),
   saveMe: (body: { nick?: string; district?: string }) => req<{ me: Me; districts: string[] }>('/play/me', { method: 'POST', body }),
   open: (item: number) => req<{ ok: true }>('/play/open', { method: 'POST', body: { item } }),
-  answer: (item: number, value: string | number | null) => req<AnswerResult>('/play/answer', { method: 'POST', body: { item, value } }),
-  board: (q: { game?: string; district?: string; scope?: 'all' | '' } = {}) => {
+  answer: (item: number, value: string | number | number[] | null) => req<AnswerResult>('/play/answer', { method: 'POST', body: { item, value } }),
+  board: (q: { game?: string; district?: string; scope?: 'all' | 'week' | '' } = {}) => {
     const p = new URLSearchParams()
     if (q.game) p.set('game', q.game)
     if (q.district) p.set('district', q.district)
