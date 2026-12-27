@@ -471,7 +471,7 @@ function Follow({ s }: { s: Studio }) {
 }
 
 /** Pictures (or videos) of the project to tick, in the order they were ticked. */
-function PickMany({ s, kinds, ids, set, max }: { s: Studio; kinds: ('image' | 'video')[]; ids: string[]; set: (ids: string[]) => void; max: number }) {
+export function PickMany({ s, kinds, ids, set, max }: { s: Studio; kinds: ('image' | 'video')[]; ids: string[]; set: (ids: string[]) => void; max: number }) {
   const all = useStudio(s, (x) => x.project.media)
   const strips = useStudio(s, (x) => x.strips)
   const missing = useStudio(s, (x) => x.missing)

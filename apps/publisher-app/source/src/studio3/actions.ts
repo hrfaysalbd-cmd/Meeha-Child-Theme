@@ -5,7 +5,7 @@ import { AUTOCUT_DEFAULTS, findSilences, type AutoCutSensitivity } from '../lib/
 import { LIMITS, type BleepSound, type SubLine } from '../lib/videoEdit/config'
 import { adCards } from '../lib/videoEdit/adCards'
 import { grabFrame } from '../lib/videoEdit/thumb'
-import { frameAt, srcTime, videoArea } from './compose'
+import { frameAt, isFull, srcTime, videoArea } from './compose'
 import { decodeImage, PEAKS_PER_SEC } from './media'
 import {
   bodyEnd,
@@ -23,6 +23,7 @@ import {
   keepRanges,
   mainTrack,
   mediaOf,
+  MOTIONS,
   newClip,
   onTrack,
   projectEnd,
@@ -36,6 +37,7 @@ import {
   type MediaItem,
   type Project,
   type TransId,
+  hasSource,
 } from './model'
 import type { Studio } from './store'
 import { GRAPHIC_THINGS, templateClips, TEMPLATES, type Template } from './ui/things'
@@ -45,7 +47,7 @@ import { keepVersion } from './versions'
 export type Span = [number, number]
 
 const main = (p: Project) => onTrack(p, mainTrack(p).id)
-const put = (p: Project, clips: Clip[]) => clips.reduce((q, c) => insertClip(q, c, null, c.start), p)
+export const put = (p: Project, clips: Clip[]) => clips.reduce((q, c) => insertClip(q, c, null, c.start), p)
 
 /** Covered faces and bleeped words inside [a, b), as copies starting at `off`: a repeated part must stay covered too. */
 function covers(p: Project, a: number, b: number, off: number, slow = 1): Clip[] {
@@ -343,7 +345,7 @@ export function transAll(s: Studio, id: TransId) {
 
 // ---- r68: pictures in a row, several at once, sound and colour ----
 
-const WALK: Clip['motion'][] = ['zoom-in', 'pan-left', 'zoom-out', 'drift', 'pan-right']
+export const WALK: Clip['motion'][] = ['whole', 'float', 'whole-out']
 /** Chosen pictures one after another, each moving a little differently. */
 export function slideshow(s: Studio, ids: string[], o: { sec: number; trans: TransId; move: boolean; at: 'end' | 'playhead' }) {
   const list = ids.map((id) => s.p.media.find((m) => m.id === id)).filter((m): m is MediaItem => m?.kind === 'image')
@@ -442,8 +444,10 @@ export async function autoColour(s: Studio, ids: string[]) {
     // gentle steps: a news picture has to stay true
     const night = mid < 38
     got.set(c.id, {
-      filter: c.look.filter,
-      brightness: clamp(night ? 1.18 : Math.pow(118 / Math.max(20, mid), 0.55), 0.85, 1.3),
+      ...c.look,
+      // a dark picture is opened up from its shadows, so a bright sky does not burn out
+      lift: mid < 95 ? clamp((95 - mid) / 130, 0, 0.45) : 0,
+      brightness: clamp(night ? 1.12 : Math.pow(118 / Math.max(20, mid), 0.45), 0.85, 1.2),
       contrast: clamp(Math.pow(205 / Math.max(60, q(0.97) - q(0.03)), 0.5), 0.95, 1.25),
       saturation: sat < 0.04 ? 1 : clamp(Math.pow(0.36 / Math.max(0.08, sat), 0.35), 0.92, 1.3),
     })
@@ -453,9 +457,27 @@ export async function autoColour(s: Studio, ids: string[]) {
   s.notify({ text: tr('আলো ও রং ঠিক করা হয়েছে। বেশি মনে হলে “রং ও সাজ” থেকে কমান।'), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
 }
 
+/** One-tap light: what a news desk asks for most. */
+export const LIGHTS: { id: string; name: string; hint: string; dot: string; look: Partial<Clip['look']> }[] = [
+  { id: 'clean', name: 'পরিষ্কার', hint: 'একটু আলো ও স্পষ্টতা, খবরের সব ছবিতে চলে', dot: '#E8F1FB', look: { brightness: 1.05, contrast: 1.07, saturation: 1.06, lift: 0.15 } },
+  { id: 'bright', name: 'উজ্জ্বল', hint: 'ঘরের ভেতরের বা মেঘলা দিনের ছবি', dot: '#FFF6C9', look: { brightness: 1.12, contrast: 1.04, saturation: 1.08, lift: 0.4 } },
+  { id: 'night', name: 'রাতের ছবি', hint: 'অন্ধকার থেকে মানুষ ও জায়গা বের করে আনে', dot: '#3C4F78', look: { brightness: 1.12, contrast: 1.02, lift: 0.8 } },
+  { id: 'warm', name: 'উষ্ণ', hint: 'বিকেলের রোদ, মানুষের গল্প', dot: '#F5A742', look: { warmth: 0.5, contrast: 1.04, lift: 0.1 } },
+  { id: 'cool', name: 'ঠান্ডা', hint: 'অনুসন্ধান, প্রযুক্তি, শীত', dot: '#5B9BE6', look: { warmth: -0.45, contrast: 1.06, saturation: 0.95 } },
+  { id: 'drama', name: 'নাটকীয়', hint: 'গাঢ় কোণা ও বেশি কনট্রাস্ট', dot: '#4A3B36', look: { contrast: 1.2, saturation: 0.9, vignette: 0.55 } },
+  { id: 'cinema', name: 'সিনেমা', hint: 'নরম রং, হালকা উষ্ণতা, গাঢ় কোণা', dot: '#8C7A55', look: { warmth: 0.25, contrast: 1.1, saturation: 0.86, vignette: 0.4 } },
+  { id: 'none', name: 'আসল', hint: 'কোনো বদল নয়', dot: '#9AA7B8', look: {} },
+]
+
+/** One tap from the picture's own bar: everything seen, or the box filled. */
+export function wholePicture(s: Studio, c: Clip, whole: boolean) {
+  const cuts = !MOTIONS.find((m) => m.id === c.motion)?.keeps
+  s.patch(c.id, { fit: whole ? (isFull(c) ? 'blur' : 'contain') : 'cover', zoom: 1, panX: 0, panY: 0, ...(whole ? { follow: undefined } : {}), ...(whole && cuts ? { motion: c.type === 'image' && isFull(c) ? 'whole' : 'still' } : {}) })
+}
+
 /** Quiet and loud speakers brought to about the same level, from the waves already drawn on the timeline. */
 export function levelVoices(s: Studio) {
-  const list = s.p.clips.filter((c) => (c.type === 'video' || c.type === 'audio') && c.vol > 0 && mediaOf(s.p, c)?.hasAudio)
+  const list = s.p.clips.filter((c) => hasSource(c) && c.vol > 0 && mediaOf(s.p, c)?.hasAudio)
   const vol = new Map<string, number>()
   let waiting = 0
   for (const c of list) {
@@ -631,7 +653,7 @@ export function addInfo(s: Studio, i: NewsInfo) {
   s.add(newClip('info', { ...box, dur: 7, info: { kind: i.kind, title: i.title, rows: i.rows, unit: i.unit, source: i.source, dark: false, color: INFO_COLORS[0], titleScale: 1, textScale: 1 } }))
 }
 
-async function photoFile(x: NewsPhoto, n: number, signal: AbortSignal): Promise<File> {
+export async function photoFile(x: NewsPhoto, n: number, signal: AbortSignal): Promise<File> {
   let blob: Blob
   if (x.id) blob = await downloadMediaFile(x.id, undefined, signal)
   else {
@@ -660,7 +682,6 @@ export async function photoStory(s: Studio, news: NewsParts, photos: NewsPhoto[]
   }
   if (!got.length) throw new Error(tr('কোনো ছবি নামানো যায়নি। “মিডিয়া” থেকে ছবি দিয়ে আবার চেষ্টা করুন।'))
   const p = s.p
-  const { w: W, h: H } = canvasOf(p.canvas)
   const n = Math.max(got.length, lines.length)
   const start = projectEnd({ ...p, clips: main(p) })
   const pics: Clip[] = []
@@ -670,9 +691,7 @@ export async function photoStory(s: Studio, news: NewsParts, photos: NewsPhoto[]
     const m = got[i % got.length]
     // long enough to read the line without hurry
     const dur = lines[i] ? Math.min(9, Math.max(4, 1.8 + lines[i].length / 16)) : 4
-    const wide = m.w / m.h > (W / H) * 1.2
-    const motions = wide ? (['pan-left', 'zoom-in', 'pan-right', 'zoom-out'] as const) : (['zoom-in', 'pan-up', 'zoom-out', 'drift'] as const)
-    pics.push(newClip('image', { media: m.id, start: t, dur: snapFrame(dur), motion: motions[i % 4], fit: 'cover', trans: i || start ? 'x-fade' : 'none', transDur: 0.7 }))
+    pics.push(newClip('image', { media: m.id, start: t, dur: snapFrame(dur), motion: WALK[i % WALK.length], fit: 'blur', trans: i || start ? 'x-fade' : 'none', transDur: 0.7 }))
     if (lines[i]) words.push(newClip('text', { start: t + 0.4, dur: snapFrame(dur - 0.5), x: 0.07, y: p.canvas === '9:16' ? 0.58 : 0.56, w: 0.86, h: 0.2, animIn: 'up', animOut: 'fade', text: { ...DEFAULT_TEXT, text: lines[i], size: p.canvas === '16:9' ? 0.058 : 0.052, bgOn: true, bgPerLine: true, bg: '#0B2746', align: 'left', shadow: false, lineH: 1.45 } }))
     t = snapFrame(t + snapFrame(dur))
   }

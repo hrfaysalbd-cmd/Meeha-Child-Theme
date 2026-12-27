@@ -1,14 +1,42 @@
 /** r66 — the picture itself, with handles to move, size and turn what is chosen. */
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as RPE } from 'react'
-import { activeClips, boxOf, frameAt } from '../compose'
-import { canvasOf, clipEnd, hasBox, projectEnd, type Clip } from '../model'
+import { autoColour, wholePicture } from '../actions'
+import { activeClips, boxOf, frameAt, isFull, motionAt, pictureRect } from '../compose'
+import { canvasOf, clipEnd, hasBox, mediaOf, projectEnd, type Clip } from '../model'
+import { moOf } from '../motion'
 import { useStudio, type Studio } from '../store'
-import { clock, IBtn } from './bits'
+import { bn, clock, IBtn } from './bits'
 import { placeThing, placeTrans } from './Library'
 import { CARRY, carry } from './things'
 import { tr } from '../i18n'
 
 type Grip = 'move' | 'nw' | 'ne' | 'sw' | 'se' | 'e' | 'w' | 'n' | 's' | 'rot'
+
+/** Where a picture's own bar sits, so it never covers the middle of the picture. */
+function PicBar({ s, c, inner, onInner }: { s: Studio; c: Clip; inner: boolean; onInner: (v: boolean) => void }) {
+  const full = isFull(c)
+  return (
+    <div className="picbar" role="toolbar" aria-label={tr('ছবির ব্যবস্থা')} data-testid="picbar" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      {inner ? (
+        <>
+          <span>{tr('ছবিটি টেনে জায়গামতো আনুন')}</span>
+          <button type="button" aria-label={tr('ছোট করুন')} title={tr('ছোট করুন')} onClick={() => s.patch(c.id, { zoom: Math.max(0.3, Math.round((c.zoom - 0.1) * 100) / 100) }, 'zo')}>−</button>
+          <b>{bn(c.zoom * 100)}%</b>
+          <button type="button" aria-label={tr('বড় করুন')} title={tr('বড় করুন')} onClick={() => s.patch(c.id, { zoom: Math.min(4, Math.round((c.zoom + 0.1) * 100) / 100) }, 'zo')} data-testid="inner-plus">+</button>
+          <button type="button" className="on" onClick={() => onInner(false)} data-testid="inner-done">{tr('ঠিক আছে')}</button>
+        </>
+      ) : (
+        <>
+          <button type="button" className={c.fit !== 'cover' ? 'on' : ''} aria-pressed={c.fit !== 'cover'} title={tr('ছবির কোনো পাশ কাটবে না')} onClick={() => wholePicture(s, c, true)} data-testid="pic-whole">{tr('পুরো ছবি')}</button>
+          <button type="button" className={c.fit === 'cover' ? 'on' : ''} aria-pressed={c.fit === 'cover'} title={tr('জায়গা ভরে যাবে, বাড়তি পাশ কাটা পড়বে')} onClick={() => wholePicture(s, c, false)} data-testid="pic-fill">{tr('ভরাট')}</button>
+          <button type="button" title={tr('ঘরের ভেতরে ছবি টেনে সরান ও জুম করুন (ডাবল ক্লিক)')} onClick={() => onInner(true)} data-testid="pic-inner">{tr('ভেতরে সরান')}</button>
+          {!full && <button type="button" title={tr('পুরো পর্দা জুড়ে বসান')} onClick={() => s.patch(c.id, { x: 0, y: 0, w: 1, h: 1, rot: 0, radius: 0, border: 0 })} data-testid="pic-full">{tr('পুরো পর্দা')}</button>}
+          <button type="button" title={tr('আলো ও রং নিজে ঠিক করুন')} onClick={() => void s.work(tr('রং দেখা হচ্ছে'), () => autoColour(s, [c.id]))} data-testid="pic-light">{tr('আলো ঠিক')}</button>
+        </>
+      )}
+    </div>
+  )
+}
 
 export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => void; safe?: boolean }) {
   const project = useStudio(s, (x) => x.project)
@@ -50,6 +78,47 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
   const k = size.w / W
   const shown = playing ? [] : project.clips.filter((c) => sel.includes(c.id) && hasBox(c) && now >= c.start - 1e-3 && now < clipEnd(c) + 1e-3)
   const one = shown.length === 1 ? shown[0] : undefined
+  const [inner, setInner] = useState('')
+  const pic = one && (one.type === 'video' || one.type === 'image') && one.media ? one : undefined
+  useEffect(() => {
+    if (inner && inner !== pic?.id && !playing) setInner('')
+  }, [inner, pic?.id, playing])
+  /** Moves the picture inside its box, which stays where it is. */
+  const slide = (e: RPE<HTMLDivElement>, c: Clip) => {
+    const m = mediaOf(s.p, c)
+    if (!m?.w || !m.h) return
+    const el = e.currentTarget
+    el.setPointerCapture(e.pointerId)
+    // a movement with its own camera path has no place to drag to
+    if (['custom', 'parts', 'pan-left', 'pan-right', 'pan-up', 'pan-down', 'drift'].includes(c.motion)) s.patch(c.id, { motion: c.type === 'image' ? 'whole' : 'still' })
+    const c0 = { ...s.p.clips.find((x) => x.id === c.id)!, follow: undefined }
+    const side = c0.turn % 180 !== 0
+    const b = boxOf(s.p, c0, frameAt(s.p, s.player.time))
+    const d = pictureRect(c0, side ? m.h : m.w, side ? m.w : m.h, b, motionAt(c0, s.player.time))
+    const p0 = at(e)
+    const key = `pan${performance.now()}`
+    const step = (by: number, size: number, room: number, from: number) => {
+      const spare = Math.abs(size - room)
+      if (spare < 1) return from
+      // over the edges the picture slides behind the box; smaller than the box it moves inside it
+      const lim = size > room ? 1 - room / size : 1
+      const start = Math.min(lim, Math.max(-lim, from))
+      return Math.min(lim, Math.max(-lim, start + (size > room ? (-2 * by) / size : (2 * by) / spare)))
+    }
+    const move = (ev: PointerEvent) => {
+      const p = at(ev)
+      s.patch(c.id, { follow: undefined, panX: step((p.x - p0.x) * (c0.flip ? -1 : 1), d.w, b.w, c0.panX), panY: step(p.y - p0.y, d.h, b.h, c0.panY) }, key)
+    }
+    const up = () => {
+      el.removeEventListener('pointermove', move)
+      el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
+      s.endGesture()
+    }
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+  }
   const lock = (c: Clip) => project.tracks.find((t) => t.id === c.track)?.locked
 
   const at = (e: { clientX: number; clientY: number }) => {
@@ -87,7 +156,7 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
     const cy = b0.y + b0.h / 2
     const key = `box${performance.now()}`
     // text and ready graphics keep their shape; pictures do too unless a side is pulled
-    const ratio = c.type === 'text' || c.type === 'graphic' || ((c.type === 'video' || c.type === 'image') && grip.length === 2)
+    const ratio = c.type === 'text' || c.type === 'graphic' || (c.type === 'mograph' && !!moOf(c.mo?.id)?.ar) || ((c.type === 'video' || c.type === 'image') && grip.length === 2)
     let moved = false
     const move = (m: PointerEvent) => {
       const p = at(m)
@@ -165,6 +234,10 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
       s.player.pause()
       return
     }
+    if (inner && pic && pic.id === inner) {
+      slide(e, pic)
+      return
+    }
     const c = hit(at(e))
     if (!c) {
       s.select([])
@@ -186,7 +259,7 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
     else if (what && 'thing' in what) {
       placeThing(s, what.thing)
       const c = s.p.clips.find((x) => s.state.sel.includes(x.id))
-      if (c && hasBox(c) && !what.thing.whole && c.type !== 'info' && c.shape?.kind !== 'gradient') {
+      if (c && hasBox(c) && !what.thing.whole && c.type !== 'info' && c.shape?.kind !== 'gradient' && !(c.mo && isFull(c))) {
         const p = at(e)
         const b = boxOf(s.p, c)
         s.patch(c.id, { x: Math.max(-0.2, (p.x - b.w / 2) / W), y: Math.max(-0.2, (p.y - b.h / 2) / H) })
@@ -195,7 +268,7 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
   }
 
   const box = (c: Clip) => boxOf(project, c, frameAt(project, now))
-  const grips: Grip[] = one ? (one.type === 'graphic' ? ['nw', 'ne', 'sw', 'se'] : one.type === 'text' ? ['nw', 'ne', 'sw', 'se', 'e', 'w'] : ['nw', 'ne', 'sw', 'se', 'e', 'w', 'n', 's']) : []
+  const grips: Grip[] = one ? (one.type === 'graphic' || (one.type === 'mograph' && moOf(one.mo?.id)?.ar) ? ['nw', 'ne', 'sw', 'se'] : one.type === 'text' ? ['nw', 'ne', 'sw', 'se', 'e', 'w'] : ['nw', 'ne', 'sw', 'se', 'e', 'w', 'n', 's']) : []
 
   return (
     <div
@@ -231,12 +304,19 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
           onPointerDown={down}
           onDoubleClick={(e) => {
             const c = hit(at(e))
-            if (c && (c.type === 'text' || c.type === 'graphic' || c.type === 'info')) {
+            if (c && (c.type === 'text' || c.type === 'graphic' || c.type === 'mograph' || c.type === 'info')) {
               s.select([c.id])
               onEditText()
+            } else if (c && (c.type === 'image' || c.type === 'video') && !lock(c)) {
+              s.select([c.id])
+              setInner(c.id)
             }
           }}
-          style={{ cursor: one ? 'move' : 'default' }}
+          onWheel={(e) => {
+            if (!inner || !pic) return
+            s.patch(pic.id, { zoom: Math.min(4, Math.max(0.3, pic.zoom * Math.exp(-e.deltaY * 0.0012))) }, 'wheel')
+          }}
+          style={{ cursor: inner ? 'grab' : one ? 'move' : 'default' }}
         >
           {lines.x !== undefined && <i className="ln v" style={{ left: lines.x * k }} />}
           {lines.y !== undefined && <i className="ln h" style={{ top: lines.y * k }} />}
@@ -244,7 +324,7 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
             const b = box(c)
             return (
               <div key={c.id} className="bx" style={{ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k, transform: c.rot ? `rotate(${c.rot}deg)` : undefined }} data-testid="box">
-                {one === c && !lock(c) && (
+                {one === c && !lock(c) && !inner && (
                   <>
                     {grips.map((g) => (
                       <i key={g} className={`gr ${g}`} onPointerDown={(e) => drag(e, c, g)} />
@@ -257,6 +337,7 @@ export function Stage({ s, onEditText, safe }: { s: Studio; onEditText: () => vo
           })}
         </div>
       </div>
+      {pic && !lock(pic) && <PicBar s={s} c={pic} inner={inner === pic.id} onInner={(v) => setInner(v ? pic.id : '')} />}
     </div>
   )
 }

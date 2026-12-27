@@ -1,7 +1,7 @@
 /** r66 — making the finished video, and what comes after: download, upload it yourself, paste the link. */
 import { useEffect, useRef, useState } from 'react'
 import { AdminVideosApi } from '../../lib/api'
-import { CANVASES, canvasOf, missingUsed, projectEnd, type CanvasId, type Clip } from '../model'
+import { CANVASES, canvasOf, missingUsed, onCanvas, projectEnd, type CanvasId, type Clip } from '../model'
 import { estimateBytes, exportCapability, stillAt, type Options } from '../render'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, fileSize, Ic, Modal, Seg } from './bits'
@@ -178,7 +178,7 @@ function AlsoPic({ s, canvas }: { s: Studio; canvas: CanvasId }) {
   const box = useRef<HTMLElement>(null)
   useEffect(() => {
     let live = true
-    void stillAt({ ...s.p, canvas }, s.bank, s.shared.kit, Math.min(s.player.time, Math.max(0, projectEnd(s.p) - 0.1)), 240)
+    void stillAt(onCanvas(s.p, canvas), s.bank, s.shared.kit, Math.min(s.player.time, Math.max(0, projectEnd(s.p) - 0.1)), 240)
       .then((c) => live && box.current?.querySelector('span')?.replaceChildren(c))
       .catch(() => undefined)
     return () => void (live = false)

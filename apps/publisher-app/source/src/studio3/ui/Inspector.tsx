@@ -1,12 +1,14 @@
 /** r66 — the settings of what is chosen, on the right (a sheet on phones). */
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react'
 import { BLEEP_SOUNDS, FRAME_SIZES, FRAMES, GRAPHIC_COLORS, GRAPHICS, LOGO_STYLES, LOOK_FILTERS, MUSIC, STICKER_COLORS, SUB_STYLES, WATERMARK_STYLES } from '../../lib/videoEdit/config'
-import { autoColour, detachSound, levelVoices } from '../actions'
+import { autoColour, detachSound, levelVoices, LIGHTS, wholePicture } from '../actions'
 import { decodeImage } from '../media'
-import { ALL_TRANS, ANIMS, BASIC_SHAPES, CANVASES, DEFAULT_LOOK3, hasBox, INFO_COLORS, INFO_KINDS, isAudioType, LEVELS, LOWERS, maxDur, mediaOf, MOTIONS, patchClip, setSpeed, type Clip, type Corner, type MotionId, type View } from '../model'
+import { ALL_TRANS, ANIMS, BASIC_SHAPES, CANVASES, DEFAULT_LOOK3, hasBox, hasSource, INFO_COLORS, INFO_KINDS, isAudioType, LEVELS, LOWERS, maxDur, mediaOf, MOTIONS, patchClip, setSpeed, type Clip, type Corner, type MotionId, type View } from '../model'
+import { MO_COLORS, moOf, MOGRAPHS } from '../motion'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, Colour, FilePick, Ic, Num, Pick, Range, Sec, Seg, Toggle, Txt } from './bits'
-import { TYPE_NAME } from './things'
+import { CallPane } from './Call'
+import { moClip, TYPE_NAME } from './things'
 import { tr } from '../i18n'
 
 const pct = (v: number) => `${bn(v * 100)}%`
@@ -114,6 +116,8 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
 
       {c.text && <TextPane s={s} c={c} focusText={focusText} />}
       {c.graphic && <GraphicPane c={c} set={set} focusText={focusText} />}
+      {c.mo && <MotionGraphicPane s={s} c={c} set={set} focusText={focusText} />}
+      {c.call && <CallPane s={s} c={c} />}
       {c.info && <InfoPane c={c} set={set} focusText={focusText} />}
       {c.lower && (
         <Sec title={tr('লেখা')}>
@@ -199,20 +203,25 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
         </Sec>
       )}
 
-      {media && <MotionPane s={s} c={c} />}
       {media && (
-        <Sec title={tr('ছবি বসানো')} open={c.type === 'video'}>
+        <Sec title={tr('ছবি বসানো')}>
           <Seg
-            label={tr('জায়গা না মিললে')}
+            label={tr('ছবি কীভাবে বসবে')}
             value={c.fit}
             options={[
-              { id: 'blur', name: tr('ঝাপসা পেছন') },
-              { id: 'cover', name: tr('কেটে ভরাট') },
-              { id: 'contain', name: tr('পুরোটা') },
+              { id: 'blur', name: tr('পুরো ছবি, ঝাপসা পেছন') },
+              { id: 'contain', name: tr('পুরো ছবি, ফাঁকা পেছন') },
+              { id: 'cover', name: tr('পাশ কেটে ভরাট') },
             ]}
             onChange={(fit) => set({ fit })}
           />
-          <Range label={tr('জুম')} value={c.zoom} min={1} max={4} show={pct} onChange={(zoom) => set({ zoom }, 'zo')} onDone={done} reset={1} />
+          {c.fit !== 'cover' && !MOTIONS.find((x) => x.id === c.motion)?.keeps && (
+            <div className="note">
+              <p>{tr('এখনকার নড়াচড়ায় ছবির কিছু পাশ কেটে যায়।')}</p>
+              <button type="button" className="btn sm" onClick={() => wholePicture(s, c, true)} data-testid="keep-whole">{tr('পুরো ছবি রাখুন')}</button>
+            </div>
+          )}
+          <Range label={tr('জুম')} value={c.zoom} min={0.3} max={4} show={pct} onChange={(zoom) => set({ zoom }, 'zo')} onDone={done} reset={1} />
           <Range label={tr('ডানে-বাঁয়ে')} value={c.panX} min={-1} max={1} show={pct} onChange={(panX) => set({ panX }, 'px')} onDone={done} reset={0} />
           <Range label={tr('ওপরে-নিচে')} value={c.panY} min={-1} max={1} show={pct} onChange={(panY) => set({ panY }, 'py')} onDone={done} reset={0} />
           <Seg
@@ -245,22 +254,39 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
         </Sec>
       )}
       {media && (
-        <Sec title={tr('রং ও সাজ')} open={false}>
+        <Sec title={tr('আলো ও রং')} open={c.type === 'image'}>
+          <div className="lights" role="group" aria-label={tr('এক চাপে আলো')}>
+            {LIGHTS.map((x) => (
+              <button key={x.id} type="button" title={tr(x.hint)} onClick={() => set({ look: { ...DEFAULT_LOOK3, ...x.look } })} data-testid={`light-${x.id}`}>
+                <i style={{ background: x.dot }} />
+                {tr(x.name)}
+              </button>
+            ))}
+          </div>
           <button type="button" className="btn sm" onClick={() => void s.work(tr('রং দেখা হচ্ছে'), () => autoColour(s, [c.id]))} data-testid="auto-colour">
             <Ic n="wand" s={14} />{' '}{tr('আলো ও রং নিজে ঠিক করুন')}</button>
           <Pick label={tr('রঙের ধরন')} value={c.look.filter} options={LOOK_FILTERS} onChange={(filter) => set({ look: { ...c.look, filter } })} />
           <Range label={tr('আলো')} value={c.look.brightness} min={0.5} max={1.6} show={pct} onChange={(brightness) => set({ look: { ...c.look, brightness } }, 'lb')} onDone={done} reset={1} />
           <Range label={tr('কনট্রাস্ট')} value={c.look.contrast} min={0.5} max={1.6} show={pct} onChange={(contrast) => set({ look: { ...c.look, contrast } }, 'lc')} onDone={done} reset={1} />
           <Range label={tr('রঙের গাঢ়তা')} value={c.look.saturation} min={0} max={2} show={pct} onChange={(saturation) => set({ look: { ...c.look, saturation } }, 'ls')} onDone={done} reset={1} />
+          <Range label={tr('অন্ধকার অংশ তোলা')} value={c.look.lift} min={0} max={1} show={pct} onChange={(lift) => set({ look: { ...c.look, lift } }, 'li')} onDone={done} reset={0} />
+          <Range label={tr('উষ্ণ না ঠান্ডা')} value={c.look.warmth} min={-1} max={1} show={pct} onChange={(warmth) => set({ look: { ...c.look, warmth } }, 'lw')} onDone={done} reset={0} />
+          <Range label={tr('কোণা গাঢ় করা')} value={c.look.vignette} min={0} max={1} show={pct} onChange={(vignette) => set({ look: { ...c.look, vignette } }, 'lv')} onDone={done} reset={0} />
+          <button type="button" className="btn sm" onClick={() => set({ look: { ...DEFAULT_LOOK3 } })}>{tr('আলো-রং আসল অবস্থায়')}</button>
+        </Sec>
+      )}
+      {media && <MotionPane s={s} c={c} />}
+      {media && (
+        <Sec title={tr('কোণা, বর্ডার ও ছায়া')} open={false}>
           <Range label={tr('গোল কোণা')} value={c.radius} min={0} max={0.5} show={pct} onChange={(radius) => set({ radius }, 'ra')} onDone={done} reset={0} />
           <Range label={tr('বর্ডার')} value={c.border} min={0} max={0.03} step={0.001} show={(v) => bn(v * 1000)} onChange={(border) => set({ border }, 'bo')} onDone={done} reset={0} />
           {c.border > 0 && <Colour label={tr('বর্ডারের রং')} value={c.borderColor} onChange={(borderColor) => set({ borderColor }, 'bc')} />}
           <Toggle label={tr('ছায়া')} value={c.shadow} onChange={(shadow) => set({ shadow })} />
-          <button type="button" className="btn sm" onClick={() => set({ look: { ...DEFAULT_LOOK3 }, radius: 0, border: 0, shadow: false })}>{tr('আসল অবস্থায়')}</button>
+          <button type="button" className="btn sm" onClick={() => set({ radius: 0, border: 0, shadow: false })}>{tr('আসল অবস্থায়')}</button>
         </Sec>
       )}
 
-      {(c.type === 'video' || c.type === 'audio') && m?.hasAudio && (
+      {hasSource(c) && m?.hasAudio && (
         <Sec title={tr('শব্দ')} open={c.type === 'audio' || !!magnet}>
           <Range label={tr('আওয়াজ')} value={c.vol} min={0} max={2} show={pct} onChange={(vol) => set({ vol }, 'vo')} onDone={done} reset={1} />
           <Range label={tr('শুরুতে আস্তে বাড়বে')} value={c.fadeIn} min={0} max={Math.min(5, c.dur / 2)} step={0.1} show={secs} onChange={(fadeIn) => set({ fadeIn }, 'fi')} onDone={done} reset={0} />
@@ -362,14 +388,14 @@ function ClipPane({ s, c, focusText }: { s: Studio; c: Clip; focusText: number }
             <>
               <Num label={tr('বাঁ থেকে')} unit="%" value={c.x * 100} onChange={(v) => set({ x: v / 100 })} />
               <Num label={tr('ওপর থেকে')} unit="%" value={c.y * 100} onChange={(v) => set({ y: v / 100 })} />
-              <Num label={tr('চওড়া')} unit="%" min={1} max={600} value={c.w * 100} onChange={(v) => set({ w: v / 100 })} />
-              {c.type !== 'text' && c.type !== 'graphic' && <Num label={tr('উঁচু')} unit="%" min={0.5} max={600} value={c.h * 100} onChange={(v) => set({ h: v / 100 })} />}
+              <Num label={tr('চওড়া')} unit="%" min={1} max={600} value={c.w * 100} onChange={(v) => set({ w: v / 100, ...(moOf(c.mo?.id)?.ar ? { h: (c.h * v) / 100 / c.w } : {}) })} />
+              {c.type !== 'text' && c.type !== 'graphic' && !moOf(c.mo?.id)?.ar && <Num label={tr('উঁচু')} unit="%" min={0.5} max={600} value={c.h * 100} onChange={(v) => set({ h: v / 100 })} />}
               {c.type !== 'blur' && c.type !== 'graphic' && c.type !== 'info' && <Num label={tr('ঘোরানো')} unit="°" min={-180} max={180} value={c.rot} onChange={(rot) => set({ rot })} />}
             </>
           )}
         </div>
         {hasBox(c) && <SizeSlider s={s} c={c} />}
-        {(c.type === 'video' || c.type === 'audio') && (
+        {hasSource(c) && (
           <>
             <Range label={tr('গতি')} value={c.speed} min={0.25} max={4} step={0.05} show={(v) => `${bn(v, 2)}×`} onChange={(v) => s.edit((p) => setSpeed(p, c.id, v), `sp:${c.id}`)} onDone={done} reset={1} />
             {c.speed !== 1 && <p className="hint">{tr('গতি বদলালে কণ্ঠও মোটা বা চিকন শোনাবে। দরকারে আওয়াজ ০ করে দিন।')}</p>}
@@ -478,6 +504,51 @@ function GraphicPane({ c, set, focusText }: { c: Clip; set: SetClip; focusText: 
           ))}
         </div>
       </div>
+    </Sec>
+  )
+}
+
+function MotionGraphicPane({ s, c, set, focusText }: { s: Studio; c: Clip; set: SetClip; focusText: number }) {
+  const g = c.mo!
+  const def = moOf(g.id)!
+  const up = (d: Partial<typeof g>, key = '') => set({ mo: { ...g, ...d } }, key)
+  const same = MOGRAPHS.filter((m) => m.group === def.group)
+  return (
+    <Sec title={tr(def.name)}>
+      {def.ask.text && <Txt label={tr(def.ask.text)} rows={def.text.includes('\n') ? 4 : 2} value={g.text} onChange={(text) => up({ text }, 'mt')} focusKey={focusText} />}
+      {def.ask.sub && <Txt label={tr(def.ask.sub)} rows={def.sub.includes('\n') ? 2 : undefined} value={g.sub} onChange={(sub) => up({ sub }, 'ms')} />}
+      {(def.ask.value || def.ask.value2) && (
+        <div className="nums">
+          {def.ask.value && <Num label={tr(def.ask.value)} value={g.value} digits={2} onChange={(value) => up({ value })} />}
+          {def.ask.value2 && <Num label={tr(def.ask.value2)} value={g.value2} digits={2} onChange={(value2) => up({ value2 })} />}
+        </div>
+      )}
+      <Colour label={tr('রং')} value={g.color} onChange={(color) => up({ color }, 'mc')} />
+      <div className="sw">
+        {MO_COLORS.map((x) => (
+          <button key={x} type="button" style={{ background: x }} aria-label={tr('রং {0}', x)} aria-pressed={g.color === x} className={g.color === x ? 'on' : ''} onClick={() => up({ color: x })} />
+        ))}
+      </div>
+      {def.sfx && <Toggle label={tr('সঙ্গে শব্দ বাজবে')} value={g.sound} onChange={(sound) => up({ sound })} />}
+      <Pick
+        label={tr('একই লেখায় অন্য ডিজাইন')}
+        value={g.id}
+        options={same}
+        onChange={(id) => {
+          const m = moOf(id)!
+          const fresh = moClip(id, s.p, { text: m.ask.text && g.text !== def.text ? g.text : m.text, sub: m.ask.sub && g.sub !== def.sub ? g.sub : m.sub, value: m.ask.value && g.value !== def.value ? g.value : m.value, value2: m.ask.value2 && g.value2 !== def.value2 ? g.value2 : m.value2, sound: g.sound })
+          set({ mo: fresh.mo, x: fresh.x, y: fresh.y, w: fresh.w, h: fresh.h })
+        }}
+      />
+      <button
+        type="button"
+        className="btn sm"
+        onClick={() => {
+          s.player.seek(c.start)
+          void s.player.play()
+        }}
+      >
+        <Ic n="play" s={14} fill />{' '}{tr('চালিয়ে দেখুন')}</button>
     </Sec>
   )
 }
@@ -718,6 +789,7 @@ function MotionPane({ s, c }: { s: Studio; c: Clip }) {
               <b />
             </i>
             {tr(m.name)}
+            {m.keeps && m.id !== 'still' && <small>{tr('কাটে না')}</small>}
           </button>
         ))}
       </div>

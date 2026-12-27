@@ -37,6 +37,8 @@ export function kindOf(file: File): MediaKind | null {
 export type Probe = Pick<MediaItem, 'kind' | 'duration' | 'w' | 'h' | 'hasAudio'>
 
 export async function probe(file: File): Promise<Probe> {
+  // what some phones' call recorders write: no browser can play it
+  if (/\.(amr|awb|3ga)$/i.test(file.name) || /amr/i.test(file.type)) throw new Error(tr('AMR রেকর্ড ব্রাউজারে চলে না। ফোনের রেকর্ডার বা যেকোনো অডিও কনভার্টারে MP3 বা M4A করে আবার দিন।'))
   const kind = kindOf(file)
   if (!kind) throw new Error(tr('এই ধরনের ফাইল নেওয়া যায় না — ভিডিও, ছবি বা শব্দের ফাইল দিন।'))
   if (kind === 'image') {

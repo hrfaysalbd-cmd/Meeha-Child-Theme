@@ -61,7 +61,7 @@ export function Thumb({ thing, trans, look, whole, kit, canvas }: { thing?: Thin
     if (clip) {
       if (['frame', 'brand', 'ad', 'progress', 'subs'].includes(clip.type)) clip.dur = 6
       p.clips = [{ ...clip, track: p.tracks[0].id, start: 0 }]
-      p.bg = '#2B4059'
+      p.bg = clip.mo?.id === 'highlight' ? '#F4F7FB' : '#2B4059'
     }
     let pics = none
     if (clip?.type === 'blur') {
@@ -87,7 +87,7 @@ export function Thumb({ thing, trans, look, whole, kit, canvas }: { thing?: Thin
     const dur = look || whole ? 8 : mix ? 2.4 : (clip?.dur ?? 1.4)
     // small things are shown close up; what fills the screen is shown whole
     let near = { x: 0, y: 0, z: 1 }
-    if (clip && ['graphic', 'text', 'shape', 'blur', 'lower'].includes(clip.type) && clip.shape?.kind !== 'gradient') {
+    if (clip && ['graphic', 'mograph', 'text', 'shape', 'blur', 'lower'].includes(clip.type) && clip.shape?.kind !== 'gradient') {
       const b = clip.type === 'lower' ? { x: 0, y: H * 0.72, w: Math.min(W, H * 0.72), h: H * 0.26 } : boxOf(p, p.clips[p.clips.length - 1])
       const z = Math.min(4, Math.max(1, Math.min(W / (b.w * 1.12), H / (b.h * 1.2))))
       const mid = (at: number, len: number, room: number) => Math.min(room - room / z, Math.max(0, at + len / 2 - room / z / 2))

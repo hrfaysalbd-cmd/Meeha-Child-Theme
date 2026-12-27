@@ -19,7 +19,7 @@ const MAX_Z = 260
 const rowH = (t: Track) => (t.magnet ? 64 : t.kind === 'audio' ? 44 : 34)
 const STEPS = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]
 
-const PICTURE = ['video', 'image', 'scene']
+const PICTURE = ['video', 'image', 'scene', 'call']
 /** Clips that begin right where another picture ends: the places a transition can go. */
 const joinsOf = (p: Project) => p.clips.filter((c) => PICTURE.includes(c.type) && c.start > 0.05 && clipBefore(p, c))
 
@@ -352,7 +352,7 @@ export function Timeline({ s, small, onOpen }: { s: Studio; small: boolean; onOp
         <button type="button" className="tb" title={tr('আরেকটি কপি (Ctrl+D)')} disabled={!sel.length} onClick={() => s.duplicate()}>
           <Ic n="copy" s={17} />{' '}{tr('কপি')}</button>
         {one && (
-          <button type="button" className="tb" title={tr('ভিডিওর শুরু থেকে শেষ পর্যন্ত ছড়িয়ে দিন')} hidden={one.type === 'video' || one.type === 'audio' || one.type === 'sfx' || one.type === 'scene'} onClick={() => s.stretch(one.id)}>
+          <button type="button" className="tb" title={tr('ভিডিওর শুরু থেকে শেষ পর্যন্ত ছড়িয়ে দিন')} hidden={one.type === 'video' || one.type === 'call' || one.type === 'audio' || one.type === 'sfx' || one.type === 'scene'} onClick={() => s.stretch(one.id)}>
             <Ic n="stretch" s={17} />{' '}{tr('পুরোটা জুড়ে')}</button>
         )}
         <span className="grow" />
@@ -468,7 +468,7 @@ function ClipMenu({ s, at, onClose }: { s: Studio; at: { x: number; y: number; i
     ['brush', tr('সাজ বসান'), 'Ctrl+Alt+V', () => s.pasteStyle(), !s.hasStyle],
     ['wand', tr('আলো ও রং নিজে ঠিক করুন'), '', () => void s.work(tr('রং দেখা হচ্ছে'), () => autoColour(s, s.state.sel)), !pic],
     ['music', tr('শব্দ আলাদা করুন'), '', () => detachSound(s, c.id), c.type !== 'video' || !mediaOf(s.p, c)?.hasAudio],
-    ['stretch', tr('পুরোটা জুড়ে'), '', () => s.stretch(c.id), pic || c.type === 'audio' || c.type === 'sfx' || c.type === 'scene'],
+    ['stretch', tr('পুরোটা জুড়ে'), '', () => s.stretch(c.id), pic || c.type === 'call' || c.type === 'audio' || c.type === 'sfx' || c.type === 'scene'],
     ['trash', tr('মুছুন'), 'Del', () => s.remove()],
     ['trash', tr('মুছে ফাঁক বন্ধ করুন'), 'Shift+Del', () => s.remove(true)],
   ]
@@ -572,7 +572,7 @@ const ClipBox = memo(function ClipBox({ s, c, zoom, on, locked, h, from, to, onG
       onKeyDown={(e) => e.key === 'Enter' && s.select([c.id])}
     >
       {!lost && strip && m && <Film strip={strip} c={c} dur={m.duration} w={w} h={h} from={from - c.start * zoom} to={to - c.start * zoom} />}
-      {!lost && peaks && (c.type === 'audio' || (c.type === 'video' && c.vol > 0)) && <Wave peaks={peaks} c={c} w={w} h={c.type === 'audio' ? h : 18} />}
+      {!lost && peaks && (c.type === 'audio' || c.type === 'call' || (c.type === 'video' && c.vol > 0)) && <Wave peaks={peaks} c={c} w={w} h={c.type === 'video' ? 18 : h} />}
       {w > 26 && (
         <span className="cl-name">
           {lost && <Ic n="warn" s={13} />}

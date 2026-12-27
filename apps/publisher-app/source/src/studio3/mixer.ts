@@ -13,7 +13,7 @@ import { musicBuffer } from '../lib/videoEdit/music'
 import { sfxLength } from '../lib/videoEdit/sfxlib'
 import type { SoundIn } from './bank'
 import { autoCues } from './compose'
-import { clipEnd, mediaOf, projectEnd, type Clip, type Project } from './model'
+import { clipEnd, hasSource, mediaOf, projectEnd, type Clip, type Project } from './model'
 
 const MICRO = 0.012
 const PAD = 0.3
@@ -36,7 +36,7 @@ export function soundClips(p: Project): Clip[] {
   return p.clips.filter((c) => {
     if (off.has(c.track) || c.vol <= 0) return false
     if (c.type === 'music' || c.type === 'sfx') return true
-    return (c.type === 'video' || c.type === 'audio') && !!mediaOf(p, c)?.hasAudio
+    return hasSource(c) && !!mediaOf(p, c)?.hasAudio
   })
 }
 
@@ -144,7 +144,7 @@ export class Mixer {
 
     await Promise.all(
       near.map(async (c) => {
-        if ((c.type !== 'video' && c.type !== 'audio') || !c.media) return
+        if (!hasSource(c) || !c.media) return
         const base = await this.read(c.media)
         if (!base) return
         const reader = this.reader(c, base)

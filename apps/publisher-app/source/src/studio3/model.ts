@@ -8,6 +8,8 @@
  *
  * Positions and sizes are fractions of the canvas, so one project works at 720p and 1080p.
  */
+import { readCall, readTalk, type CallData, type CallTalk } from './call/data'
+import { moOf, type MoData } from './motion'
 import type { BleepSound, FrameId, FrameSize, Graphic, GraphicKind, IntroId, LogoStyle, LookFilter, LowerThirdId, MusicId, OutroId, StickerKind, SubLine, SubStyle, ThumbDesign, TransitionId, WatermarkStyle } from '../lib/videoEdit/config'
 import { AD_IN_CARD, AD_OUT_CARD, BLEEP_SOUNDS, CAPTION_STYLES, DEFAULT_CONFIG, FRAME_SIZES, FRAMES, GRAPHICS, INTROS, LOGO_STYLES, LOOK_FILTERS, LOWER_THIRDS, MUSIC, normalizeConfig, OUTROS, STICKERS, SUB_STYLES, TRANSITIONS, WATERMARK_STYLES } from '../lib/videoEdit/config'
 import { SFX_IDS, sfxLength, type SfxId } from '../lib/videoEdit/sfxlib'
@@ -45,6 +47,8 @@ export interface MediaItem {
   origin?: { videoId: number; attachmentId: number; hd: boolean; clip: number }
   /** r68: its number in the publisher's gallery, so it can be fetched again. */
   lib?: number
+  /** r71: a recorded call — how loud it is and who speaks when. */
+  talk?: CallTalk
 }
 
 export interface Track {
@@ -58,7 +62,7 @@ export interface Track {
   magnet: boolean
 }
 
-export type ClipType = 'video' | 'image' | 'text' | 'shape' | 'graphic' | 'info' | 'lower' | 'frame' | 'scene' | 'brand' | 'ad' | 'progress' | 'subs' | 'blur' | 'audio' | 'music' | 'sfx' | 'bleep'
+export type ClipType = 'video' | 'image' | 'text' | 'shape' | 'graphic' | 'mograph' | 'info' | 'lower' | 'frame' | 'scene' | 'call' | 'brand' | 'ad' | 'progress' | 'subs' | 'blur' | 'audio' | 'music' | 'sfx' | 'bleep'
 
 export type AnimId = 'none' | 'fade' | 'left' | 'right' | 'up' | 'down' | 'zoom' | 'pop' | 'wipe' | 'blur' | 'type' | 'words'
 export const ANIMS: { id: AnimId; name: string; textOnly?: boolean }[] = [
@@ -77,9 +81,12 @@ export const ANIMS: { id: AnimId; name: string; textOnly?: boolean }[] = [
 ]
 
 /** How a picture moves while it is on screen ("ছবি থেকে ভিডিও"). */
-export type MotionId = 'still' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'pan-up' | 'pan-down' | 'drift' | 'custom' | 'parts' | 'tiles'
-export const MOTIONS: { id: MotionId; name: string; hint: string }[] = [
-  { id: 'still', name: 'স্থির', hint: 'ছবি নড়বে না' },
+export type MotionId = 'whole' | 'whole-out' | 'float' | 'still' | 'zoom-in' | 'zoom-out' | 'pan-left' | 'pan-right' | 'pan-up' | 'pan-down' | 'drift' | 'custom' | 'parts' | 'tiles'
+export const MOTIONS: { id: MotionId; name: string; hint: string; keeps?: boolean }[] = [
+  { id: 'whole', name: 'এগিয়ে আসা', hint: 'পুরো ছবি ধীরে বড় হয়, কোনো পাশ কাটে না', keeps: true },
+  { id: 'whole-out', name: 'পিছিয়ে যাওয়া', hint: 'পুরো ছবি ধীরে ছোট হয়, কোনো পাশ কাটে না', keeps: true },
+  { id: 'float', name: 'ভেসে থাকা', hint: 'পুরো ছবি আস্তে এপাশ-ওপাশ ভাসে, কোনো পাশ কাটে না', keeps: true },
+  { id: 'still', name: 'স্থির', hint: 'ছবি নড়বে না', keeps: true },
   { id: 'zoom-in', name: 'ধীরে কাছে', hint: 'ছবির মাঝে আস্তে জুম' },
   { id: 'zoom-out', name: 'ধীরে দূরে', hint: 'কাছ থেকে পুরো ছবি' },
   { id: 'pan-left', name: 'বাঁ থেকে ডানে', hint: 'ক্যামেরা ডানে যায়' },
@@ -104,6 +111,12 @@ export interface Look {
   brightness: number
   contrast: number
   saturation: number
+  /** r71: −1 cool … 1 warm. */
+  warmth: number
+  /** r71: brings out the dark parts, the bright ones stay. */
+  lift: number
+  /** r71: darker towards the corners. */
+  vignette: number
 }
 
 export interface TextProps {
@@ -229,6 +242,10 @@ export interface Clip {
   text?: TextProps
   shape?: { kind: ShapeKind; color: string; filled: boolean; label: string; angle: number }
   graphic?: { kind: GraphicKind; text: string; sub: string; value: number; value2: number; color: Graphic['color'] }
+  /** r71: a design of the motion graphics library. */
+  mo?: MoData
+  /** r71: a recorded call (`media`) with the two people's pictures. */
+  call?: CallData
   info?: { kind: InfoKind; title: string; rows: string; unit: string; source: string; dark: boolean; color: string; titleScale: number; textScale: number }
   lower?: { style: LowerId; text: string; sub: string; pos: 'bl' | 'br' | 'tl' | 'tr' | 'bc'; scale: number }
   frame?: { id: FrameId; title: string; kicker: string; footer: 'ticker' | 'brand' | 'ad-text' | 'ad-image' | 'none'; ticker: string; adText: string; adMedia: string; size: FrameSize; top: number; bottom: number; motion: 'lively' | 'calm'; titleFont: 'sans' | 'display'; date: boolean; titlePos: 'top' | 'bottom'; titleScale: number; badgeMode: 'auto' | 'custom' | 'off'; badge: string; inset: boolean }
@@ -307,7 +324,7 @@ const r3 = (n: number) => Math.round(n * 1000) / 1000
 /** Clip edges sit on whole frames. */
 export const snapFrame = (t: number) => Math.round(t * FPS) / FPS
 
-export const DEFAULT_LOOK3: Look = { filter: 'none', brightness: 1, contrast: 1, saturation: 1 }
+export const DEFAULT_LOOK3: Look = { filter: 'none', brightness: 1, contrast: 1, saturation: 1, warmth: 0, lift: 0, vignette: 0 }
 
 export const DEFAULT_TEXT: TextProps = {
   text: 'এখানে লিখুন',
@@ -393,14 +410,45 @@ export function newProject(name: string, canvas: CanvasId = '16:9'): Project {
   }
 }
 
+/** Clips that play a stretch of a file: their beginning lies somewhere in it. */
+export const hasSource = (c: Clip) => c.type === 'video' || c.type === 'audio' || c.type === 'call'
 export const clipEnd = (c: Clip) => c.start + c.dur
 export const projectEnd = (p: Project) => p.clips.reduce((m, c) => Math.max(m, clipEnd(c)), 0)
 export const isAudioType = (t: ClipType) => t === 'audio' || t === 'music' || t === 'sfx' || t === 'bleep'
 export const trackKindFor = (t: ClipType): Track['kind'] => (isAudioType(t) ? 'audio' : 'visual')
 /** Things with a box on the canvas that can be dragged and resized. */
-export const hasBox = (c: Clip) => ['video', 'image', 'text', 'shape', 'graphic', 'info', 'blur'].includes(c.type)
+/** The same edit on another canvas. A picture placed by hand keeps its own shape there: its box is measured in shares of the canvas, so it would otherwise be squeezed and its sides cut off. */
+export function onCanvas(p: Project, id: CanvasId): Project {
+  const [a, b] = [canvasOf(p.canvas), canvasOf(id)]
+  if (a.w * b.h === a.h * b.w) return { ...p, canvas: id }
+  return {
+    ...p,
+    canvas: id,
+    clips: p.clips.map((c) => {
+      if (c.w >= 0.99 && c.h >= 0.99) return c
+      const now = (c.w * a.w) / (c.h * a.h)
+      const drawn = c.type === 'mograph' && !!moOf(c.mo?.id)?.ar
+      const m = c.type === 'video' || c.type === 'image' ? mediaOf(p, c) : undefined
+      if (!drawn && (!m?.w || !m.h)) return c
+      const own = drawn ? now : c.turn % 180 ? m!.h / m!.w : m!.w / m!.h
+      // a part of a split screen, or a box cropped on purpose, follows the canvas
+      if (Math.abs(now / own - 1) > 0.04) return c
+      // words have to stay readable on a narrow canvas
+      let w = drawn ? (a.w > a.h && b.w <= b.h ? Math.min(0.92, c.w * 1.6) : a.w <= a.h && b.w > b.h ? c.w / 1.6 : c.w) : c.w
+      let h = (w * b.w) / own / b.h
+      if (h > 0.9) {
+        w *= 0.9 / h
+        h = 0.9
+      }
+      const at = (from: number, was: number, now: number) => Math.min(Math.max(from + (was - now) / 2, Math.min(0, from)), Math.max(1 - now, from))
+      return { ...c, w, h, x: at(c.x, c.w, w), y: at(c.y, c.h, h) }
+    }),
+  }
+}
+
+export const hasBox = (c: Clip) => ['video', 'image', 'text', 'shape', 'graphic', 'mograph', 'info', 'blur'].includes(c.type)
 /** Every file a clip needs (a frame can carry an advertiser's banner). */
-export const filesOf = (c: Clip) => [c.media, c.frame?.footer === 'ad-image' ? c.frame.adMedia : ''].filter((x): x is string => !!x)
+export const filesOf = (c: Clip) => [c.media, c.frame?.footer === 'ad-image' ? c.frame.adMedia : '', c.call?.a.photo, c.call?.b.photo].filter((x): x is string => !!x)
 export const mediaOf = (p: Project, c: Clip) => (c.media ? p.media.find((m) => m.id === c.media) : undefined)
 export const mainTrack = (p: Project) => p.tracks.find((t) => t.magnet) ?? [...p.tracks].reverse().find((t) => t.kind === 'visual')!
 export const onTrack = (p: Project, id: string) => p.clips.filter((c) => c.track === id).sort((a, b) => a.start - b.start)
@@ -516,7 +564,7 @@ export function trimClip(p: Project, id: string, edge: 'start' | 'end', t: numbe
   if (!c) return p
   const magnet = !!p.tracks.find((x) => x.id === c.track)?.magnet
   const row = onTrack(p, c.track).filter((x) => x.id !== id)
-  const media = c.type === 'video' || c.type === 'audio'
+  const media = hasSource(c)
   if (edge === 'end') {
     const next = magnet ? Infinity : Math.min(...row.filter((x) => x.start >= c.start).map((x) => x.start), Infinity)
     const end = Math.min(Math.max(t, c.start + MIN_CLIP), c.start + maxDur(p, c), next)
@@ -627,7 +675,7 @@ export function cutRange(p: Project, from: number, to: number): Project {
       const left = Math.max(0, snapFrame(a - c.start))
       const right = Math.max(0, snapFrame(end - b))
       const at = (d: number) => c.span[0] + (c.span[1] - c.span[0]) * (d / c.dur)
-      if (c.type === 'video' || c.type === 'audio' || c.type === 'image') {
+      if (hasSource(c) || c.type === 'image') {
         if (left >= MIN_CLIP / 2) clips.push({ ...c, dur: left, animOut: 'none', fadeOut: 0, span: [c.span[0], at(left)] })
         if (right >= MIN_CLIP / 2) {
           const gone = snapFrame(b - c.start)
@@ -688,7 +736,7 @@ export function insertAt(p: Project, at: number, add: Clip[]): Project {
     else if (c.start >= T - 1e-3) clips.push({ ...c, start: snapFrame(c.start + len) })
     // a covered face stays covered on both sides of what is put in
     else if (c.type === 'blur') clips.push({ ...c, dur: snapFrame(c.dur + len) })
-    else if (c.type === 'video' || c.type === 'audio') {
+    else if (hasSource(c)) {
       // running sound or picture stops for the new part and carries on after it
       const left = snapFrame(T - c.start)
       clips.push({ ...c, dur: left, animOut: 'none', fadeOut: 0 }, { ...c, id: uid(), start: snapFrame(T + len), dur: snapFrame(c.dur - left), in: r3(c.in + left * c.speed), animIn: 'none', fadeIn: 0, trans: 'none' })
@@ -815,7 +863,7 @@ const view = (v: any, z = 1): View => ({ x: num(v?.x, 0.5, 0, 1), y: num(v?.y, 0
 const safePath = (v: unknown) => (typeof v === 'string' && /^(media|cache)\/[^/\\]+$/.test(v) && !v.includes('..') ? v : '')
 
 const CORNERS = ['tr', 'tl', 'br', 'bl'] as const
-const TYPES: ClipType[] = ['video', 'image', 'text', 'shape', 'graphic', 'info', 'lower', 'frame', 'scene', 'brand', 'ad', 'progress', 'subs', 'blur', 'audio', 'music', 'sfx', 'bleep']
+const TYPES: ClipType[] = ['video', 'image', 'text', 'shape', 'graphic', 'mograph', 'info', 'lower', 'frame', 'scene', 'call', 'brand', 'ad', 'progress', 'subs', 'blur', 'audio', 'music', 'sfx', 'bleep']
 export const INFO_KINDS: { id: InfoKind; name: string; hint: string; rows: string; title: string; unit: string }[] = [
   { id: 'bars', name: 'দণ্ড চার্ট', hint: 'নামের পাশে লম্বা দণ্ড — কে কত', title: 'কোন জেলায় কত', rows: 'ঢাকা | 45\nচট্টগ্রাম | 32\nরাজশাহী | 18\nখুলনা | 12', unit: '' },
   { id: 'columns', name: 'খাড়া চার্ট', hint: 'বছর বা মাস ধরে তুলনা', title: 'বছর ধরে হিসাব', rows: '২০২৩ | 40\n২০২৪ | 55\n২০২৫ | 48\n২০২৬ | 72', unit: '' },
@@ -874,6 +922,7 @@ export function normalizeProject(raw: unknown): Project | null {
       h: num(m.h, 0, 0, 20000),
       hasAudio: !!m.hasAudio,
       ...(num(m.lib, 0, 0, 1e12) ? { lib: num(m.lib, 0, 0, 1e12) } : {}),
+      ...(readTalk(m.talk) ? { talk: readTalk(m.talk) } : {}),
       ...(safePath(m.proxy) ? { proxy: safePath(m.proxy) } : {}),
       ...(m.origin && num(m.origin.videoId, 0, 0, 1e12) ? { origin: { videoId: num(m.origin.videoId, 0, 0, 1e12), attachmentId: num(m.origin.attachmentId, 0, 0, 1e12), hd: !!m.origin.hd, clip: num(m.origin.clip, 0, 0, 1e12) } } : {}),
     }))
@@ -883,7 +932,7 @@ export function normalizeProject(raw: unknown): Project | null {
   const clips: Clip[] = []
   for (const c of o.clips as any[]) {
     if (!c || !TYPES.includes(c.type) || !ids.has(c.track)) continue
-    if (['video', 'image', 'audio'].includes(c.type) && !mediaIds.has(c.media)) continue
+    if (['video', 'image', 'audio', 'call'].includes(c.type) && !mediaIds.has(c.media)) continue
     const d = newClip(c.type)
     const out: Clip = {
       ...d,
@@ -910,7 +959,7 @@ export function normalizeProject(raw: unknown): Project | null {
       fadeIn: num(c.fadeIn, 0, 0, 20),
       fadeOut: num(c.fadeOut, 0, 0, 20),
       fit: oneOf(c.fit, ['cover', 'contain', 'blur'] as const, 'blur'),
-      zoom: num(c.zoom, 1, 1, 5),
+      zoom: num(c.zoom, 1, 0.3, 5),
       panX: num(c.panX, 0, -1, 1),
       panY: num(c.panY, 0, -1, 1),
       flip: !!c.flip,
@@ -920,7 +969,7 @@ export function normalizeProject(raw: unknown): Project | null {
       border: num(c.border, 0, 0, 0.05),
       borderColor: hex(c.borderColor, '#FFFFFF'),
       shadow: !!c.shadow,
-      look: { filter: oneOf(c.look?.filter, LOOK_FILTERS.map((f) => f.id), 'none'), brightness: num(c.look?.brightness, 1, 0.5, 1.6), contrast: num(c.look?.contrast, 1, 0.5, 1.6), saturation: num(c.look?.saturation, 1, 0, 2) },
+      look: { filter: oneOf(c.look?.filter, LOOK_FILTERS.map((f) => f.id), 'none'), brightness: num(c.look?.brightness, 1, 0.5, 1.6), contrast: num(c.look?.contrast, 1, 0.5, 1.6), saturation: num(c.look?.saturation, 1, 0, 2), warmth: num(c.look?.warmth, 0, -1, 1), lift: num(c.look?.lift, 0, 0, 1), vignette: num(c.look?.vignette, 0, 0, 1) },
       motion: oneOf(c.motion, MOTIONS.map((m) => m.id), 'still'),
       from: view(c.from),
       to: view(c.to, 1.3),
@@ -958,6 +1007,13 @@ export function normalizeProject(raw: unknown): Project | null {
     } else if (c.type === 'graphic') {
       const g = c.graphic ?? {}
       out.graphic = { kind: oneOf(g.kind, GRAPHICS.map((x) => x.id), 'counter'), text: str(g.text, 400), sub: str(g.sub, 160), value: num(g.value, 0, -1e12, 1e12), value2: num(g.value2, 0, -1e12, 1e12), color: oneOf(g.color, ['red', 'blue', 'navy', 'gold', 'green'] as const, 'red') }
+    } else if (c.type === 'mograph') {
+      const g = c.mo ?? {}
+      const def = moOf(g.id)
+      if (!def) continue
+      out.mo = { id: def.id, text: str(g.text, 800), sub: str(g.sub, 400), value: num(g.value, def.value, -1e12, 1e12), value2: num(g.value2, def.value2, -1e12, 1e12), color: hex(g.color, def.color), sound: g.sound !== false }
+    } else if (c.type === 'call') {
+      out.call = readCall(c.call, (id) => mediaIds.has(id))
     } else if (c.type === 'info') {
       const g = c.info ?? {}
       out.info = { kind: oneOf(g.kind, INFO_KINDS.map((x) => x.id), 'bars'), title: str(g.title, 160), rows: str(g.rows, 2000), unit: str(g.unit, 20), source: str(g.source, 160), dark: !!g.dark, color: hex(g.color, INFO_COLORS[0]), titleScale: num(g.titleScale, 1, 0.5, 2.5), textScale: num(g.textScale, 1, 0.5, 2.5) }

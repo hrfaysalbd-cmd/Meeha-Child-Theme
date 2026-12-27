@@ -14,17 +14,22 @@ import { AdShelf } from './Gallery'
 import { NewsPane } from './News'
 import { remember } from './Palette'
 import { PresetPane } from './Presets'
+import { CallMaker } from './Call'
+import { Quick } from './Quick'
 import { Thumb } from './Thumb'
 import { ThumbCards, type ThumbData } from './ThumbTab'
 import { Tools, type ToolId } from './Tools'
-import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MUSIC_THINGS, READY_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEMPLATES, TEXTS, TRANS, type Carried, type Thing } from './things'
+import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MOTION_THINGS, MUSIC_THINGS, READY_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEMPLATES, TEXTS, TRANS, type Carried, type Thing } from './things'
 import { tr } from '../i18n'
 
-export type LibTab = 'media' | 'presets' | 'looks' | 'text' | 'graphics' | 'frames' | 'brand' | 'scenes' | 'shapes' | 'sound' | 'trans' | 'subs' | 'tools' | 'news' | 'thumb'
+export type LibTab = 'media' | 'quick' | 'call' | 'motion' | 'presets' | 'looks' | 'text' | 'graphics' | 'frames' | 'brand' | 'scenes' | 'shapes' | 'sound' | 'trans' | 'subs' | 'tools' | 'news' | 'thumb'
 export const LIB_TABS: { id: LibTab; name: string; icon: string }[] = [
   { id: 'media', name: 'মিডিয়া', icon: 'media' },
+  { id: 'quick', name: 'দ্রুত ভিডিও', icon: 'bolt' },
+  { id: 'call', name: 'কল রেকর্ড', icon: 'call' },
   { id: 'presets', name: 'প্রিসেট', icon: 'preset' },
   { id: 'looks', name: 'টেমপ্লেট', icon: 'looks' },
+  { id: 'motion', name: 'মোশন গ্রাফিক্স', icon: 'motion' },
   { id: 'tools', name: 'টুল', icon: 'tools' },
   { id: 'text', name: 'লেখা', icon: 'text' },
   { id: 'graphics', name: 'গ্রাফিক্স', icon: 'chart' },
@@ -39,6 +44,7 @@ export const LIB_TABS: { id: LibTab; name: string; icon: string }[] = [
   { id: 'scenes', name: 'ইন্ট্রো-আউট্রো', icon: 'scene' },
 ]
 export const LISTS: Partial<Record<LibTab, Thing[]>> = {
+  motion: MOTION_THINGS,
   text: TEXTS,
   graphics: [...INFO_THINGS, ...READY_THINGS, ...GRAPHIC_THINGS],
   frames: [...FRAME_THINGS, ...LOWER_THINGS],
@@ -113,6 +119,8 @@ export function Library({ s, tab, tool, thumb, onAdded, onPreset, onGallery }: {
   return (
     <div className="lib" data-testid={`lib-${tab}`}>
       {tab === 'media' && <MediaPane s={s} onAdded={onAdded} onGallery={onGallery} />}
+      {tab === 'quick' && <Quick s={s} onDone={onAdded} />}
+      {tab === 'call' && <CallMaker s={s} onDone={onAdded} />}
       {tab === 'presets' && <PresetPane s={s} onAdded={onAdded} onSave={onPreset} />}
       {tab === 'brand' && <AdShelf s={s} onAdded={onAdded} />}
       {tab === 'sound' && <SoundPane s={s} onAdded={onAdded} />}

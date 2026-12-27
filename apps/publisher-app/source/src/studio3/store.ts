@@ -18,6 +18,7 @@ import {
   duplicateClips,
   endCards,
   filesOf,
+  hasSource,
   followEnd,
   insertClip,
   isAudioType,
@@ -25,7 +26,7 @@ import {
   missingUsed,
   newClip,
   newProject,
-  onTrack,
+  onCanvas, onTrack,
   pack,
   patchClip,
   removeClips,
@@ -89,6 +90,9 @@ export async function loadShared(): Promise<Shared> {
 const HISTORY = 100
 const say = (e: unknown) => (e instanceof Error && e.message ? e.message : tr('কাজটি করা যায়নি।'))
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
+
+/** The first movements of pictures put on the main row, one after another. */
+const KEEP = ['whole', 'float', 'whole-out'] as const
 
 export class Studio {
   state: State
@@ -216,7 +220,7 @@ export class Studio {
   /** Files relinked or given a light copy since then keep their new place. */
   private back(p: Project) {
     const now = new Map(this.p.media.map((m) => [m.id, m]))
-    this.apply({ ...p, media: p.media.map((m) => now.get(m.id) ?? m) })
+    this.apply({ ...p, media: p.media.map((m) => (now.has(m.id) ? { ...now.get(m.id)!, talk: m.talk } : m)) })
     void this.look().then(() => this.prepare())
   }
   /** Everything done since `before` was the project becomes a single undo step. */
@@ -256,8 +260,10 @@ export class Studio {
       this.add(newClip('audio', { ...base, ...this.preset(m) }), where && where !== 'over' ? where.track : null, where && where !== 'over' ? where.start : this.player.time)
       return
     }
-    const clip = newClip(m.kind, { ...base, ...(m.kind === 'image' ? { motion: 'zoom-in' as const } : {}), ...this.preset(m) })
+    const clip = newClip(m.kind, { ...base, ...this.preset(m) })
     const main = mainTrack(p)
+    // a picture moves by itself from the start, and never loses a side to it
+    if (m.kind === 'image') clip.motion = KEEP[onTrack(p, main.id).filter((c) => c.type === 'image').length % KEEP.length]
     const row = where && where !== 'over' ? where.track : null
     const onMain = where === undefined || row === main.id || !onTrack(p, main.id).some((c) => c.type !== 'scene')
     if (onMain) {
@@ -274,7 +280,7 @@ export class Studio {
     const ar = m.w && m.h ? m.w / m.h : 16 / 9
     const w = Math.min(0.45, (0.6 * H * ar) / W)
     const h = (w * W) / ar / H
-    this.add({ ...clip, motion: 'still', fit: 'cover', w, h, x: (1 - w) / 2, y: (1 - h) / 2, vol: m.kind === 'video' ? 0 : 1 }, row, where && where !== 'over' ? where.start : this.player.time)
+    this.add({ ...clip, motion: 'still', fit: 'contain', w, h, x: (1 - w) / 2, y: (1 - h) / 2, animIn: 'zoom', animInDur: 0.5, animOut: 'fade', animOutDur: 0.35, vol: m.kind === 'video' ? 0 : 1 }, row, where && where !== 'over' ? where.start : this.player.time)
   }
 
   /** What the project's preset says about sound and fit, for a clip that has just come. */
@@ -294,7 +300,7 @@ export class Studio {
     if (tall(best) !== tall(this.p.canvas) && m.w !== m.h) this.notify({ text: tall(best) ? tr('ফাইলটি লম্বা, ক্যানভাস চওড়া।') : tr('ফাইলটি চওড়া, ক্যানভাস লম্বা।'), action: { label: tr('ক্যানভাস {0} করুন', tr(canvasOf(best).name)), run: () => this.setCanvas(best) } })
   }
   setCanvas(id: CanvasId) {
-    this.edit((p) => ({ ...p, canvas: id }))
+    this.edit((p) => onCanvas(p, id))
   }
 
   split() {
@@ -349,7 +355,7 @@ export class Studio {
     const a = this.styleOf
     if (!a) return
     const pic = (c: Clip) => c.type === 'video' || c.type === 'image'
-    const heard = (c: Clip) => c.type === 'video' || c.type === 'audio'
+    const heard = hasSource
     let n = 0
     this.edit((p) => ({
       ...p,
@@ -428,7 +434,7 @@ export class Studio {
   async takeOne(file: File, kinds: MediaItem['kind'][], lib?: number): Promise<MediaItem | null> {
     try {
       const k = kindOf(file)
-      if (!k || !kinds.includes(k)) throw new Error(kinds.length > 1 ? tr('এখানে ছবি বা ভিডিও দিন।') : kinds[0] === 'image' ? tr('এখানে একটি ছবি দিন।') : tr('এখানে একটি ভিডিও দিন।'))
+      if (!k || !kinds.includes(k)) throw new Error(kinds.includes('audio') ? tr('এখানে একটি শব্দের ফাইল দিন।') : kinds.length > 1 ? tr('এখানে ছবি বা ভিডিও দিন।') : kinds[0] === 'image' ? tr('এখানে একটি ছবি দিন।') : tr('এখানে একটি ভিডিও দিন।'))
       return this.p.media.find((m) => m.size === file.size && m.name === file.name && !this.state.missing.has(m.id)) ?? (await this.take(file, lib))
     } catch (e) {
       this.fail(new Error(`${file.name}: ${say(e)}`))
@@ -638,6 +644,7 @@ export class Studio {
         // an advertisement or a frame stays, without the picture
         if (c.type === 'ad') return [{ ...c, media: undefined }]
         if (c.frame) return [{ ...c, frame: { ...c.frame, adMedia: '' } }]
+        if (c.call && c.media !== id) return [{ ...c, call: { ...c.call, a: { ...c.call.a, photo: c.call.a.photo === id ? '' : c.call.a.photo }, b: { ...c.call.b, photo: c.call.b.photo === id ? '' : c.call.b.photo } } }]
         return []
       }), ...(p.thumb && (p.thumb.image === id || p.thumb.face === id) ? { thumb: { ...p.thumb, image: p.thumb.image === id ? '' : p.thumb.image, face: p.thumb.face === id ? '' : p.thumb.face } } : {}) }))
   }
@@ -753,7 +760,7 @@ export class Studio {
       for (const [i, canvas] of shapes.entries()) {
         const part: [number, number] | undefined = shapes.length > 1 ? [i + 1, shapes.length] : undefined
         // r70: the same edit on other canvases, one file after another, each named by its shape
-        const q = i ? { ...p0, canvas, name: `${p0.name} ${canvas.replace(':', 'x')}` } : p0
+        const q = i ? { ...onCanvas(p0, canvas), name: `${p0.name} ${canvas.replace(':', 'x')}` } : p0
         const r = await renderProject(q, this.bank, this.shared.kit, o, (p) => this.set({ render: { kind: 'run', p, part } }), stop.signal)
         made.push({ r, url: URL.createObjectURL(r.file), canvas })
       }

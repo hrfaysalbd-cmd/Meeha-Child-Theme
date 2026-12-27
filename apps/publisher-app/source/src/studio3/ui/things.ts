@@ -4,6 +4,7 @@ import { HOUSE_ADS } from '../../lib/videoEdit/houseads'
 import { SFX, SFX_GROUPS, sfxLength } from '../../lib/videoEdit/sfxlib'
 import { videoArea } from '../compose'
 import { BASIC_SHAPES, canvasOf, DEFAULT_TEXT, INFO_COLORS, INFO_KINDS, LOWERS, MIXES, newClip, sceneDur, type Clip, type LowerId, type MediaItem, type Project, type TextProps, type TransId } from '../model'
+import { MOGRAPHS, moOf } from '../motion'
 import { digits, tr } from '../i18n'
 
 export interface Thing {
@@ -82,6 +83,23 @@ export const GRAPHIC_THINGS: Thing[] = GRAPHICS.map((g) => ({
     return newClip('graphic', { dur: g.dur, x: Math.min(g.place.x, Math.max(0, 1 - w)), y: g.place.y, w, graphic: { kind: g.id, text: g.text, sub: g.sub, value: g.value, value2: g.value2, color: g.color } })
   },
 }))
+
+/** Where a motion graphic goes on this canvas: as designed on a wide one, wider on a tall one. */
+export function moClip(id: string, p: Project, d: Partial<NonNullable<Clip['mo']>> = {}): Clip {
+  const m = moOf(id)!
+  const mo = { id, text: m.text, sub: m.sub, value: m.value, value2: m.value2, color: m.color, sound: !!m.sfx, ...d }
+  if (!m.ar) return newClip('mograph', { dur: m.dur, x: 0, y: 0, w: 1, h: 1, mo })
+  const cv = canvasOf(p.canvas ?? '16:9')
+  let w = cv.w > cv.h ? m.w : Math.min(0.92, m.w * 1.65)
+  let h = (w * cv.w * m.ar) / cv.h
+  if (h > 0.8) {
+    w *= 0.8 / h
+    h = 0.8
+  }
+  const mid = cv.w <= cv.h && w > 0.55
+  return newClip('mograph', { dur: m.dur, w, h, x: mid ? (1 - w) / 2 : Math.min(m.x, 1 - w - 0.03), y: Math.min(m.y, 0.96 - h), mo })
+}
+export const MOTION_THINGS: Thing[] = MOGRAPHS.map((m) => ({ key: `mo-${m.id}`, name: m.name, hint: m.hint, group: m.group, at: m.ar ? 0.72 : 0.55, make: (_l, p) => moClip(m.id, p) }))
 
 /** The same designs with newsroom words in them, for what is needed every day. */
 const ready = (key: string, name: string, kind: GraphicKind, d: Partial<NonNullable<Clip['graphic']>> & { color: Graphic['color'] }, box: Partial<Clip> = {}): Thing => {
@@ -316,11 +334,14 @@ export function clipLabel(p: Project, c: Clip): string {
     case 'video':
     case 'image':
     case 'audio':
-      return p.media.find((m) => m.id === c.media)?.name ?? ''
+    case 'call':
+      return c.call?.title || (p.media.find((m) => m.id === c.media)?.name ?? '')
     case 'text':
       return first(c.text?.text) || tr('লেখা')
     case 'graphic':
       return `${tr(nameIn(GRAPHIC_THINGS, `graphic-${c.graphic?.kind}`) ?? '')}: ${first(c.graphic?.text)}`
+    case 'mograph':
+      return [tr(moOf(c.mo?.id)?.name ?? ''), first(c.mo?.text)].filter(Boolean).join(': ')
     case 'info':
       return first(c.info?.title) || tr('ইনফোগ্রাফিক')
     case 'lower':
@@ -349,4 +370,4 @@ export function clipLabel(p: Project, c: Clip): string {
       return tr(nameIn(SFX_THINGS, `sfx-${c.sfx}`) ?? 'শব্দ')
   }
 }
-export const TYPE_NAME: Record<Clip['type'], string> = { video: 'ভিডিও', image: 'ছবি', text: 'লেখা', shape: 'শেপ', graphic: 'গ্রাফিক্স', info: 'ইনফোগ্রাফিক', lower: 'নাম-পরিচয়', frame: 'নিউজ ফ্রেম', scene: 'দৃশ্য', brand: 'লোগো', ad: 'কোণার বিজ্ঞাপন', progress: 'সময়ের দাগ', subs: 'সাবটাইটেল', bleep: 'গালি ঢাকা', blur: 'ঝাপসা ঢাকা', audio: 'শব্দ', music: 'মিউজিক', sfx: 'শব্দ ইফেক্ট' }
+export const TYPE_NAME: Record<Clip['type'], string> = { video: 'ভিডিও', image: 'ছবি', text: 'লেখা', shape: 'শেপ', graphic: 'গ্রাফিক্স', mograph: 'মোশন গ্রাফিক্স', info: 'ইনফোগ্রাফিক', lower: 'নাম-পরিচয়', frame: 'নিউজ ফ্রেম', scene: 'দৃশ্য', call: 'কল রেকর্ড', brand: 'লোগো', ad: 'কোণার বিজ্ঞাপন', progress: 'সময়ের দাগ', subs: 'সাবটাইটেল', bleep: 'গালি ঢাকা', blur: 'ঝাপসা ঢাকা', audio: 'শব্দ', music: 'মিউজিক', sfx: 'শব্দ ইফেক্ট' }

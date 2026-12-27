@@ -10,7 +10,7 @@
 import { useSyncExternalStore } from 'react'
 import { StudioProjectsApi } from '../lib/api'
 import { INTROS } from '../lib/videoEdit/config'
-import {
+import { onCanvas,
   bodyEnd,
   CANVASES,
   clipEnd,
@@ -110,7 +110,7 @@ export interface Preset {
 const SPREAD: Clip['type'][] = ['frame', 'brand', 'ad', 'progress', 'music']
 /** These stand for the whole video; one that stopped early in the video it was saved from must not stop early in the next. */
 const WHOLE: Clip['type'][] = ['frame', 'brand', 'progress']
-const LAYER: Clip['type'][] = ['text', 'shape', 'graphic', 'info', 'image', 'video', 'sfx']
+const LAYER: Clip['type'][] = ['text', 'shape', 'graphic', 'mograph', 'info', 'image', 'video', 'sfx']
 const isIntro = (c: Clip) => c.type === 'scene' && INTROS.some((x) => x.id === c.scene?.id)
 const isAdFooter = (c: Clip) => !!c.frame && c.frame.footer.startsWith('ad')
 
@@ -254,7 +254,7 @@ export function putPreset(p: Project, x: Preset, ids: Record<string, string>): P
     if (c.tpl) return false
     return !part || part === 'lower' || part === 'layers' || !has.has(part)
   }) }
-  if (has.has('canvas')) q = { ...q, canvas: x.canvas, bg: x.bg }
+  if (has.has('canvas')) q = { ...onCanvas(q, x.canvas), bg: x.bg }
   if (has.has('loudness')) q = { ...q, loudness: x.loudness }
   q = { ...q, defaults: { ...q.defaults, ...x.defaults } }
   const d = x.defaults
