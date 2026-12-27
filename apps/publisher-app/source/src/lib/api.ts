@@ -3671,3 +3671,60 @@ export const ReaderDraftsApi = {
   reject: (id: number, reason: string) =>
     request<ReaderDraft>(`/admin/reader-drafts/${id}/reject`, { method: 'POST', body: { reason } }),
 }
+
+// ---------------------------------------------------------------------------
+// r72 — মিহা খেলা গেম ডেস্ক (newsroom-os NROS_Play /admin/play*)
+// ---------------------------------------------------------------------------
+
+export type PlayGameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number'
+export type PlayStatus = 'draft' | 'ready' | 'off'
+
+export interface PlayItem {
+  id: number
+  date: string
+  game: PlayGameKey
+  seq: number
+  status: PlayStatus
+  source: 'auto' | 'ai' | 'desk'
+  kind: string
+  post: { id: number; title: string; url: string } | null
+  data: Record<string, unknown>
+  answer: Record<string, unknown>
+}
+
+export interface PlaySettings {
+  auto_ready: boolean
+  ai: boolean
+  app_url: string
+  has_ai_key: boolean
+}
+
+export interface PlayDay {
+  date: string
+  today: string
+  games: { key: PlayGameKey; name: string; tag: string; count: number; stats: { players: number; finished: number; avg: number } }[]
+  items: PlayItem[]
+  players: number
+  settings: PlaySettings
+  last_gen: { at?: string; day?: string; made?: Record<string, number>; notes?: string[] } | null
+  generated?: { made: Record<string, number>; notes: string[] }
+}
+
+export interface PlayStats {
+  days: { play_date: string; players: number | string }[]
+  by_game: { play_date: string; game: PlayGameKey; players: number | string; finished: number | string }[]
+  total_players: number
+}
+
+export const PlayApi = {
+  day: (date: string) => request<PlayDay>(`/admin/play?date=${date}`),
+  generate: (date: string, ai: boolean, replace = true) => request<PlayDay>('/admin/play/generate', { method: 'POST', body: { date, ai, replace } }),
+  create: (body: { date: string; game: PlayGameKey; data: Record<string, unknown>; answer: Record<string, unknown>; status?: PlayStatus; post_id?: number }) =>
+    request<{ item: PlayItem }>('/admin/play/items', { method: 'POST', body }),
+  update: (id: number, body: Partial<{ status: PlayStatus; data: Record<string, unknown>; answer: Record<string, unknown>; seq: number; date: string }>) =>
+    request<{ item: PlayItem }>(`/admin/play/items/${id}`, { method: 'PATCH', body }),
+  remove: (id: number) => request<{ ok: true }>(`/admin/play/items/${id}`, { method: 'DELETE' }),
+  approve: (date: string, game?: PlayGameKey) => request<{ approved: number }>('/admin/play/approve', { method: 'POST', body: { date, game } }),
+  stats: (days = 14) => request<PlayStats>(`/admin/play/stats?days=${days}`),
+  saveSettings: (body: Partial<Pick<PlaySettings, 'auto_ready' | 'ai' | 'app_url'>>) => request<PlaySettings>('/admin/play/settings', { method: 'POST', body }),
+}

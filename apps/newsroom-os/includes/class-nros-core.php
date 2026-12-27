@@ -25,7 +25,16 @@ class NROS_Core {
 			'https://correspondent.meeha.news',
 			'https://publisher.meeha.news',
 			'https://ads.meeha.news',
+			'https://khela.meeha.news', // r72 মিহা খেলা (news games app)
 		);
+		// r72 — a different games address set in the publisher app (গেম ডেস্ক → সেটিংস).
+		$khela = (string) get_option( 'nros_play_app_url', '' );
+		if ( '' !== $khela ) {
+			$p = wp_parse_url( $khela );
+			if ( ! empty( $p['scheme'] ) && ! empty( $p['host'] ) ) {
+				$origins[] = $p['scheme'] . '://' . $p['host'] . ( ! empty( $p['port'] ) ? ':' . $p['port'] : '' );
+			}
+		}
 
 		return apply_filters( 'nros_allowed_origins', $origins );
 	}
@@ -539,6 +548,13 @@ class NROS_Core {
 			dbDelta( NROS_Ad_Insight::schema( $charset_collate ) );
 		}
 
+		// DB 26 (r72) — মিহা খেলা (items, runs, players).
+		if ( class_exists( 'NROS_Play' ) ) {
+			foreach ( NROS_Play::schema( $charset_collate ) as $play_sql ) {
+				dbDelta( $play_sql );
+			}
+		}
+
 		// DB 23 (r60) — সনদ (events + one row per person, /sonod/ যাচাই).
 		if ( class_exists( 'NROS_Certificates' ) ) {
 			foreach ( NROS_Certificates::schema( $charset_collate ) as $cert_sql ) {
@@ -879,7 +895,7 @@ class NROS_Core {
 			header( 'Access-Control-Allow-Origin: ' . $origin );
 			header( 'Access-Control-Allow-Credentials: true' );
 			header( 'Access-Control-Allow-Methods: GET, POST, PATCH, DELETE, OPTIONS' );
-			header( 'Access-Control-Allow-Headers: Authorization, Content-Type, X-WP-Nonce, Cache-Control, X-NROS-Vault' );
+			header( 'Access-Control-Allow-Headers: Authorization, Content-Type, X-WP-Nonce, Cache-Control, X-NROS-Vault, X-Meeha-Player' );
 			// Round 9 follow-up 4: let the *browser* reuse a successful
 			// preflight for 10 minutes (Chrome's default is 5 seconds) —
 			// roughly halves the number of requests the apps send.
