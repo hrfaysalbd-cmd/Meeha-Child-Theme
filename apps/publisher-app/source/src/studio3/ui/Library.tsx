@@ -19,6 +19,7 @@ import { EVERYDAY, flipFav, remember, useShelf } from './shelf'
 import { Thumb } from './Thumb'
 import { ThumbCards, type ThumbData } from './ThumbTab'
 import { Tools, type ToolId } from './Tools'
+import { Cards } from './Cards'
 import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MOTION_THINGS, MUSIC_THINGS, READY_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEMPLATES, TEXTS, TRANS, type Carried, type Thing } from './things'
 import { tr } from '../i18n'
 
@@ -428,6 +429,7 @@ function MediaPane({ s, onAdded, onGallery }: { s: Studio; onAdded: () => void; 
   const strips = useStudio(s, (x) => x.strips)
   const hd = useStudio(s, (x) => x.hdReady)
   const pick = useRef<HTMLInputElement>(null)
+  const [cards, setCards] = useState(false)
   const used = new Set(clips.flatMap(filesOf))
   return (
     <>
@@ -448,6 +450,9 @@ function MediaPane({ s, onAdded, onGallery }: { s: Studio; onAdded: () => void; 
       />
       <button type="button" className="btn full" onClick={onGallery} data-testid="open-gallery">
         <Ic n="gallery" s={16} />{' '}{tr('পাবলিশারের গ্যালারি থেকে নিন')}</button>
+      <button type="button" className="btn full" onClick={() => setCards(true)} data-testid="open-cards">
+        <Ic n="layers" s={16} />{' '}{tr('ক্যারোসেল ও ফটোকার্ড থেকে নিন')}</button>
+      {cards && <Cards s={s} onClose={() => setCards(false)} onAdded={onAdded} />}
       {hd.length > 0 && (
         <div className="note good">
           <p>{tr('{0} বদলালে আপনার কাটা-জোড়া ঠিক থাকবে।', hd.length > 1 ? tr('{0}টি ভিডিওর HD এসে গেছে।', bn(hd.length)) : tr('ভিডিওর HD এসে গেছে।'))}</p>

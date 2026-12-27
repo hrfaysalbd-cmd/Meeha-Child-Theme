@@ -71,6 +71,7 @@ import { makeZip, saveBlob } from '../lib/photocard/zip'
 import { Banner, Card, ErrorRetry, Modal, PageHeader, Spinner, bnNumber, inputClass } from '../components/ui'
 import { IconClipboard, IconCopy, IconDeviceFloppy, IconDeviceMobile, IconDownload, IconFileZip, IconMovie, IconRedo, IconShare, IconUndo } from '../components/Icon'
 import { handStills } from '../lib/videoEdit/handoff'
+import { SendToStudio } from '../components/SendToStudio'
 import MediaGallery from '../components/MediaGallery'
 import PostPicker from '../components/photocard/PostPicker'
 import PhotoPanel, { type PhotoItem } from '../components/photocard/PhotoPanel'
@@ -1473,8 +1474,23 @@ export default function PhotocardStudio() {
                 </button>
               )}
               <button type="button" disabled={!!working} onClick={storyToReel} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-reel" title="৯:১৬ কার্ডটি পুরোনো স্টুডিওতে পাঠায়">
-                <IconMovie className="w-4 h-4" /> রিলস বানান
+                <IconMovie className="w-4 h-4" /> পুরোনো স্টুডিওতে
               </button>
+              <div className="col-span-2">
+                <SendToStudio
+                  kind="card"
+                  title={String(title || 'ফটোকার্ড').slice(0, 90)}
+                  sizes={false}
+                  disabled={!!working || !MC}
+                  make={async () => {
+                    const c = size === '1080x1920' ? await currentCard() : await renderCard(type, '1080x1920', designKey)
+                    return [{ blob: await MC!.toBlob(c, 'image/png'), name: fileName('png', '1080x1920'), read: 6 }]
+                  }}
+                  onBusy={setWorking}
+                  onDone={(text) => setStatus({ kind: 'ok', text })}
+                  onError={(text) => setStatus({ kind: 'err', text })}
+                />
+              </div>
               {hasPhoto && POST_TYPES.includes(type) && postPhotos.length > 1 && (
                 <button type="button" disabled={!!working} onClick={downloadAllPhotos} className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 text-[13px] font-medium py-2 disabled:opacity-60">
                   <IconFileZip className="w-4 h-4" /> পোস্টের {bnNumber(postPhotos.length)}টি ছবিতেই কার্ড (জিপ)

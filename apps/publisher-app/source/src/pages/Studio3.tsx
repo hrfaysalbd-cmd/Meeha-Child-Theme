@@ -1,11 +1,14 @@
 /**
  * r66 (Hafiz) — ভিডিও স্টুডিও: a full-page editor of its own, opened in a new tab.
  *   /studio            the projects in the user's folder
+ *   /studio?cards=ID   slides or a card sent from the carousel or photocard studio (r72)
  *   /studio?video=ID   "Edit in Studio": downloads that video news' files and opens them as a project
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AdminVideosApi, ApiError, describeError, type Video } from '../lib/api'
+import { waitForSet } from '../lib/studioInbox'
+import { projectFromCards } from '../studio3/cards'
 import { listProjects, type Dir, type ProjectInfo, type StoreMode } from '../studio3/storage'
 import { loadShared, projectFromVideo, sourceFiles, Studio, type Shared } from '../studio3/store'
 import { applyPreset, loadAutoPreset, type Preset } from '../studio3/presets'
@@ -36,6 +39,7 @@ function Room({ root, mode, onChange, light, onLight }: { root: Dir; mode: Store
   const [q, setQ] = useSearchParams()
   const lang = useLang()
   const video = Number(q.get('video')) || 0
+  const cards = q.get('cards') ?? ''
   const [s, setS] = useState<Studio | null>(null)
   const [wait, setWait] = useState<{ text: string; ratio?: number } | null>(null)
   const [error, setError] = useState('')
@@ -92,6 +96,19 @@ function Room({ root, mode, onChange, light, onLight }: { root: Dir; mode: Store
         onHome={() => setQ({}, { replace: true })}
       />
     )
+  if (cards)
+    return (
+      <FromCards
+        id={cards}
+        at={Number(q.get('at')) || 0}
+        root={root}
+        onOpen={(f) => {
+          setQ({}, { replace: true })
+          void go(f)
+        }}
+        onHome={() => setQ({}, { replace: true })}
+      />
+    )
   return (
     <>
       {error && (
@@ -102,6 +119,43 @@ function Room({ root, mode, onChange, light, onLight }: { root: Dir; mode: Store
       <Home root={root} mode={mode} onOpen={(f, preset) => void go(f, preset)} onChange={onChange} light={light} onLight={onLight} />
     </>
   )
+}
+
+/** r72: the slides may still be being drawn in the tab they were sent from. */
+function FromCards({ id, at, root, onOpen, onHome }: { id: string; at: number; root: Dir; onOpen: (folder: string) => void; onHome: () => void }) {
+  const [text, setText] = useState(tr('ছবিগুলো আসছে'))
+  const [error, setError] = useState('')
+  const stop = useRef<AbortController | null>(null)
+  const done = useRef(onOpen)
+  done.current = onOpen
+  useEffect(() => {
+    const c = new AbortController()
+    stop.current = c
+    void (async () => {
+      try {
+        const set = await waitForSet(id, at, setText, c.signal)
+        if (c.signal.aborted) return
+        if (!set) throw new Error(tr('ছবিগুলো পাওয়া যায়নি। আগের ট্যাবে গিয়ে আবার “ভিডিও স্টুডিওতে নিন” চাপুন।'))
+        setText(tr('প্রজেক্ট তৈরি হচ্ছে'))
+        const f = await projectFromCards(root, set)
+        if (!c.signal.aborted) done.current(f)
+      } catch (e) {
+        if (!c.signal.aborted) setError(e instanceof DOMException && e.name === 'QuotaExceededError' ? tr('ডিস্কে জায়গা নেই। জায়গা খালি করে আবার চেষ্টা করুন।') : why(e))
+      }
+    })()
+    return () => c.abort()
+  }, [id, at, root])
+  if (error)
+    return (
+      <div className="gate">
+        <div className="gate-in">
+          <h1>{tr('ছবিগুলো আনা গেল না')}</h1>
+          <p role="alert">{error}</p>
+          <button type="button" className="btn pri" onClick={onHome}>{tr('সব প্রজেক্ট দেখুন')}</button>
+        </div>
+      </div>
+    )
+  return <Wait text={text} onCancel={() => { stop.current?.abort(); onHome() }} />
 }
 
 /** Downloads the correspondent's files; if this news was opened before, offers that project first. */

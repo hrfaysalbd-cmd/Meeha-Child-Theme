@@ -6,7 +6,7 @@
  *   or takes the lines the server suggests from the article (highlight box, quotes, marked and bold text first),
  *   or picks quotes from the site's উক্তি list;
  * - portrait 1080 × 1350 by default, square, or story 9:16; the 9:16 set can go straight to
- *   "নতুন ভিডিও বানান" to become a reel;
+ *   the video studio to become a reel (r72);
  * - a numbered ZIP, the site's gallery, a ready caption, and (only when asked) the lines saved as উক্তি.
  * Everything is drawn in the browser with the site's own card renderer.
  */
@@ -20,6 +20,7 @@ import { smartFocus } from '../lib/photocard/smartFocus'
 import { pickQuoteDesigns } from '../lib/photocard/quoteAuto'
 import { makeZip, saveBlob } from '../lib/photocard/zip'
 import { handStills } from '../lib/videoEdit/handoff'
+import { CARD_SIZE, SendToStudio } from '../components/SendToStudio'
 import { Thumb } from '../components/photocard/DesignGrid'
 import { Banner, Button, Card, PageHeader, Spinner, bnNumber, inputClass } from '../components/ui'
 import { IconArrowLeft, IconChevronRight, IconCopy, IconDeviceFloppy, IconDownload, IconFileZip, IconMovie, IconPlus, IconQuote, IconSearch, IconTrash } from '../components/Icon'
@@ -779,9 +780,6 @@ export default function CarouselStudio() {
                       <IconFileZip className="w-4 h-4" /> স্টোরি ৯:১৬ জিপ
                     </Button>
                   )}
-                  <Button size="sm" variant="secondary" onClick={toReel} disabled={!!busy} data-testid="cr-reel">
-                    <IconMovie className="w-4 h-4" /> রিলস বানান
-                  </Button>
                   <Button size="sm" variant="secondary" onClick={saveAll} disabled={!!busy}>
                     <IconDeviceFloppy className="w-4 h-4" /> গ্যালারিতে রাখুন
                   </Button>
@@ -801,9 +799,24 @@ export default function CarouselStudio() {
                     </figure>
                   ))}
                 </div>
-                <p className="text-[11.5px] text-neutral-500 mt-1">
-                  “রিলস বানান” ৯:১৬ মাপের স্লাইডগুলো পুরোনো স্টুডিওতে পাঠায়। প্রতিটি স্লাইড পড়ার মতো সময় ধরে থাকে; সেখানে কণ্ঠ, গান আর ফ্রেম দিতে পারবেন।
-                </p>
+                <div className="mt-2">
+                  <SendToStudio
+                    kind="carousel"
+                    title={meta.title || 'ক্যারোসেল'}
+                    disabled={!!busy || !MC}
+                    make={async (canvas, say) => {
+                      const sz = CARD_SIZE[canvas]
+                      const set = size === sz ? slides : await renderSet(sz, say)
+                      return Promise.all(set.map(async (s, i) => ({ blob: await MC!.toBlob(s.canvas, 'image/png'), name: `${bnNumber(i + 1)} ${s.label}.png`, read: s.read })))
+                    }}
+                    onBusy={setBusy}
+                    onDone={(text) => setMsg({ kind: 'success', text })}
+                    onError={(text) => setMsg({ kind: 'error', text })}
+                  />
+                  <button type="button" onClick={toReel} disabled={!!busy} className="mt-1.5 inline-flex items-center gap-1 text-[12px] text-neutral-500 underline disabled:opacity-60" data-testid="cr-reel">
+                    <IconMovie className="w-3.5 h-3.5" /> পুরোনো স্টুডিওতে পাঠান
+                  </button>
+                </div>
               </Card>
               <Card className="p-3">
                 <div className="flex items-center justify-between mb-2">

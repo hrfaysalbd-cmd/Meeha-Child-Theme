@@ -1,6 +1,8 @@
 /** r66 — the studio's screen: top bar, library, picture, settings, timeline. On a phone the library and settings are sheets. */
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { channel, getSet } from '../../lib/studioInbox'
 import { addBleep, trimHere } from '../actions'
+import { takeCards } from '../cards'
 import { clipEnd, missingUsed, projectEnd } from '../model'
 import { useStudio, type Studio } from '../store'
 import { bn, IBtn, Ic, LangBtn, Modal } from './bits'
@@ -53,6 +55,32 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   useEffect(() => {
     document.title = tr('{0} · ভিডিও স্টুডিও', project.name)
   }, [project.name])
+  // r72: the carousel and photocard studios, in other tabs, may add to the project that is open here
+  useEffect(() => {
+    const here = () => c.say({ t: 'here', id: s.p.id, name: s.p.name })
+    const c = channel((m) => {
+      if (m.t === 'who') here()
+      if (m.t !== 'add' || m.to !== s.p.id) return
+      const id = m.set
+      void getSet(id)
+        .then((x) => {
+          if (!x) throw new Error(tr('ছবিগুলো আনা গেল না।'))
+          return takeCards(s, x, 'end')
+        })
+        .then(
+          () => c.say({ t: 'added', to: s.p.id, set: id }),
+          (e: unknown) => c.say({ t: 'added', to: s.p.id, set: id, error: e instanceof Error ? e.message : tr('ছবিগুলো আনা গেল না।') }),
+        )
+    })
+    here()
+    const gone = () => c.say({ t: 'gone', id: s.p.id })
+    window.addEventListener('pagehide', gone)
+    return () => {
+      window.removeEventListener('pagehide', gone)
+      gone()
+      c.close()
+    }
+  }, [s, project.name])
   // lost files are the first thing to deal with when a project opens
   const [asked, setAsked] = useState(false)
   useEffect(() => {
