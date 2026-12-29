@@ -1,0 +1,16 @@
+{
+  "name": "মিহা খেলা",
+  "short_name": "মিহা খেলা",
+  "description": "খবর নিয়ে প্রতিদিনের খেলা",
+  "lang": "bn",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4F7FB",
+  "theme_color": "#025AB2",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

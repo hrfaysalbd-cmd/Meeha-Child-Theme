@@ -53,6 +53,7 @@ const FieldDesk = lazy(() => import('./pages/FieldDesk'))
 const Tips = lazy(() => import('./pages/Tips'))
 // r54 (site r56) — সাক্ষাৎকার
 const Interviews = lazy(() => import('./pages/Interviews'))
+const GameDesk = lazy(() => import('./pages/GameDesk')) // r72 মিহা খেলা
 const InterviewEdit = lazy(() => import('./pages/InterviewEdit'))
 const InterviewSession = lazy(() => import('./pages/InterviewSession'))
 // r47 — বিজ্ঞাপন ব্যবস্থাপনা: the website's ad slots managed here
@@ -222,6 +223,14 @@ export default function App() {
           element={
             <Suspense fallback={<Spinner className="mt-10" />}>
               <FieldDesk />
+            </Suspense>
+          }
+        />
+        <Route
+          path="games"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <GameDesk />
             </Suspense>
           }
         />

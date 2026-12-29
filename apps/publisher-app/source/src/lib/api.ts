@@ -3671,3 +3671,144 @@ export const ReaderDraftsApi = {
   reject: (id: number, reason: string) =>
     request<ReaderDraft>(`/admin/reader-drafts/${id}/reject`, { method: 'POST', body: { reason } }),
 }
+
+// ---------------------------------------------------------------------------
+// r72 — মিহা খেলা গেম ডেস্ক (newsroom-os NROS_Play /admin/play*)
+// ---------------------------------------------------------------------------
+
+export type PlayGameKey = 'quiz' | 'truth' | 'quote' | 'word' | 'number' | 'order' | 'map' | 'price' | 'editor' | 'story'
+export type PlayStatus = 'draft' | 'ready' | 'off'
+
+export interface PlayItem {
+  id: number
+  date: string
+  game: PlayGameKey
+  seq: number
+  status: PlayStatus
+  source: 'auto' | 'ai' | 'desk'
+  kind: string
+  post: { id: number; title: string; url: string } | null
+  data: Record<string, unknown>
+  answer: Record<string, unknown>
+}
+
+export interface PlaySettings {
+  auto_ready: boolean
+  ai: boolean
+  app_url: string
+  has_ai_key: boolean
+  league_prize?: string
+  league_sponsor?: string
+}
+
+export interface PlayDay {
+  date: string
+  today: string
+  games: { key: PlayGameKey; name: string; tag: string; count: number; stats: { players: number; finished: number; avg: number } }[]
+  items: PlayItem[]
+  players: number
+  settings: PlaySettings
+  last_gen: { at?: string; day?: string; made?: Record<string, number>; notes?: string[] } | null
+  generated?: { made: Record<string, number>; notes: string[] }
+}
+
+export interface PlayStats {
+  days: { play_date: string; players: number | string }[]
+  by_game: { play_date: string; game: PlayGameKey; players: number | string; finished: number | string }[]
+  total_players: number
+}
+
+export const PlayApi = {
+  day: (date: string) => request<PlayDay>(`/admin/play?date=${date}`),
+  generate: (date: string, ai: boolean, replace = true) => request<PlayDay>('/admin/play/generate', { method: 'POST', body: { date, ai, replace } }),
+  create: (body: { date: string; game: PlayGameKey; data: Record<string, unknown>; answer: Record<string, unknown>; status?: PlayStatus; post_id?: number }) =>
+    request<{ item: PlayItem }>('/admin/play/items', { method: 'POST', body }),
+  update: (id: number, body: Partial<{ status: PlayStatus; data: Record<string, unknown>; answer: Record<string, unknown>; seq: number; date: string }>) =>
+    request<{ item: PlayItem }>(`/admin/play/items/${id}`, { method: 'PATCH', body }),
+  remove: (id: number) => request<{ ok: true }>(`/admin/play/items/${id}`, { method: 'DELETE' }),
+  approve: (date: string, game?: PlayGameKey) => request<{ approved: number }>('/admin/play/approve', { method: 'POST', body: { date, game } }),
+  stats: (days = 14) => request<PlayStats>(`/admin/play/stats?days=${days}`),
+  saveSettings: (body: Partial<Pick<PlaySettings, 'auto_ready' | 'ai' | 'app_url' | 'league_prize' | 'league_sponsor'>>) => request<PlaySettings>('/admin/play/settings', { method: 'POST', body }),
+  // r70 (plugin 1.47.0)
+  insights: (days = 30) => request<PlayInsights>(`/admin/play/insights?days=${days}`),
+  stories: () => request<{ stories: PlayStory[] }>('/admin/play/stories'),
+  prepExport: (month: string) => request<{ month: string; added: number; skipped: number; link: string }>('/admin/play/prep-export', { method: 'POST', body: { month } }),
+}
+
+export interface PlayStory {
+  sid: string
+  title: string
+  role: string
+  intro: string
+}
+
+export interface PlayInsights {
+  days: number
+  series: { date: string; players: number; new: number }[]
+  week: { players: number; came_back: number; pct: number }
+  avg_streak: number
+  total: number
+  shares: number
+  reads: number
+  games: { key: PlayGameKey; name: string; started: number; finished: number; share: number; read: number }[]
+  hard: { id: number; date: string; game: PlayGameKey; text: string; answers: number; ok_pct: number; post: { title: string; url: string } | null }[]
+}
+
+/* r70 — পাঠকের জমা (newsroom-os 1.47.0 NROS_Civic) */
+export type CivicKind = 'problem' | 'claim' | 'hero'
+export interface CivicVerdict {
+  key: string
+  label: string
+  color: string
+  meaning: string
+}
+export interface CivicRow {
+  id: number
+  kind: CivicKind
+  status: string
+  label: string
+  nick: string
+  district: string
+  title: string
+  body: string
+  link: string
+  photo: string
+  votes: number
+  reply: string
+  verdict: CivicVerdict | null
+  post: { title: string; url: string } | null
+  ago: string
+  player: string
+  week: string
+  assignee: number
+  assignee_name?: string
+  post_id: number
+  created: string
+  sender?: { sent: number; published: number }
+}
+export interface CivicSettings {
+  solutions_tag: string
+  escalate_votes: number
+  open: boolean
+}
+export interface CivicList {
+  kind: CivicKind
+  rows: CivicRow[]
+  counts: Partial<Record<CivicKind, Record<string, number>>>
+  statuses: Record<CivicKind, Record<string, string>>
+  verdicts: CivicVerdict[]
+  week: string
+  settings: CivicSettings
+}
+export const CivicApi = {
+  list: (kind: CivicKind, status = '', q = '') =>
+    request<CivicList>(`/admin/civic?kind=${kind}&status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`),
+  update: (
+    id: number,
+    body: Partial<{ status: string; reply: string; verdict: string; post_id: number; post_url: string; assignee: number; title: string; body: string; district: string; week: string }>,
+  ) => request<{ item: CivicRow }>(`/admin/civic/${id}`, { method: 'PATCH', body }),
+  remove: (id: number) => request<{ ok: true }>(`/admin/civic/${id}`, { method: 'DELETE' }),
+  nominate: (body: { title: string; body: string; district: string; link?: string; post_url?: string }) =>
+    request<{ item: CivicRow }>('/admin/civic', { method: 'POST', body }),
+  saveSettings: (body: Partial<CivicSettings>) => request<CivicSettings>('/admin/civic/settings', { method: 'POST', body }),
+}
