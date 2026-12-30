@@ -181,6 +181,8 @@ export interface ProjectInfo {
   canvas: Project['canvas']
   seconds: number
   sourceVideo: number | null
+  /** r76: the one news it was made from (0 = none, or a bulletin of several). */
+  sourceNews: number
   thumb: Blob | null
 }
 
@@ -202,6 +204,7 @@ export async function listProjects(root: Dir): Promise<ProjectInfo[]> {
         canvas: p.canvas,
         seconds: p.clips.reduce((m, c) => Math.max(m, c.start + c.dur), 0),
         sourceVideo: p.source?.videoId ?? null,
+        sourceNews: p.news?.length === 1 ? p.news[0].id : 0,
         thumb: await readFile(dir, 'cache/cover.jpg'),
       })
     } catch {

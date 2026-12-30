@@ -38,7 +38,9 @@ import {
   type Project,
 } from './model'
 import { Player } from './player'
-import { renderProject, RenderCancelled, type Options, type Progress, type Rendered } from './render'
+import { desk } from './desk'
+import type { QuickPlan } from './quick'
+import type { Options } from './render'
 import { copyIn, createProject, fileAt, freeName, lockProject, openProject, readFile, removeFile, saveOpenCopy, saveProject, searchLost, writeFile, type Dir, type StoreMode } from './storage'
 import { tr } from './i18n'
 import { keepVersion } from './versions'
@@ -51,9 +53,15 @@ export interface Job {
 export interface Notice {
   text: string
   bad?: boolean
+  /** Stays until it is answered. */
+  keep?: boolean
   action?: { label: string; run: () => void }
 }
-export type RenderState = { kind: 'idle' } | { kind: 'run'; p: Progress; part?: [number, number] } | { kind: 'done'; r: Rendered; url: string; more: { r: Rendered; url: string; canvas: CanvasId }[] } | { kind: 'error'; text: string }
+/** r76: what was done by itself when a correspondent's video came in, and how it was before. */
+export interface AutoDone {
+  did: string[]
+  before: Project
+}
 
 export interface State {
   project: Project
@@ -67,7 +75,7 @@ export interface State {
   strips: Record<string, Strip>
   peaks: Record<string, Uint8Array>
   notice: Notice | null
-  render: RenderState
+  auto: AutoDone | null
   /** Correspondent's files whose HD has reached the site since. */
   hdReady: { item: MediaItem; id: number }[]
   /** Times chosen in the tools, shown on the timeline. */
@@ -113,7 +121,6 @@ export class Studio {
   private backupDirty = false
   private saving: Promise<void> = Promise.resolve()
   private stop = new AbortController()
-  private renderStop: AbortController | null = null
   private behind: Promise<void> = Promise.resolve()
   private behindLight: Promise<void> = Promise.resolve()
   private queued = new Set<string>()
@@ -132,7 +139,7 @@ export class Studio {
     this.unlock = unlock
     this.bank = new Bank(dir)
     this.player = new Player(this.bank, shared.kit, project)
-    this.state = { project, sel: [], missing: new Set(), save: 'saved', backedUp: null, canUndo: false, canRedo: false, jobs: [], strips: {}, peaks: {}, notice: null, render: { kind: 'idle' }, hdReady: [], marks: [] }
+    this.state = { project, sel: [], missing: new Set(), save: 'saved', backedUp: null, canUndo: false, canRedo: false, jobs: [], strips: {}, peaks: {}, notice: null, auto: null, hdReady: [], marks: [] }
   }
 
   static async open(root: Dir, folder: string, mode: StoreMode, shared: Shared): Promise<Studio> {
@@ -147,6 +154,7 @@ export class Studio {
     void keepVersion(dir, project, '', true).catch(() => null)
     s.prepare()
     void s.checkHd()
+    s.player.onState(() => (desk.playing = s.player.playing))
     document.addEventListener('visibilitychange', s.onVisible)
     window.addEventListener('beforeunload', s.onLeave)
     return s
@@ -174,7 +182,7 @@ export class Studio {
     clearTimeout(this.noticeT)
     this.set({ notice: n })
     // a fault stays until it is read; the rest goes by itself
-    if (n && !n.bad) this.noticeT = window.setTimeout(() => this.set({ notice: null }), n.action ? 14000 : 7000)
+    if (n && !n.bad && !n.keep) this.noticeT = window.setTimeout(() => this.set({ notice: null }), n.action ? 14000 : 7000)
   }
   private fail(e: unknown) {
     if (!isAbort(e)) this.notify({ text: say(e), bad: true })
@@ -228,6 +236,26 @@ export class Studio {
     const i = this.past.indexOf(before)
     if (i >= 0) this.past.length = i + 1
     this.lastKey = ''
+  }
+  /** What a video made by itself began with is not worth going back to. */
+  forget() {
+    this.past = []
+    this.future = []
+    this.lastKey = ''
+    this.set({ canUndo: false, canRedo: false })
+  }
+  /** r76: what "দ্রুত ভিডিও" starts with, when this video was made that way. */
+  quick: QuickPlan | null = null
+  tellAuto(auto: AutoDone | null) {
+    this.set({ auto })
+  }
+  /** Back to the footage as it came; this too can be undone. */
+  undoAuto() {
+    const a = this.state.auto
+    if (!a) return
+    this.edit(() => ({ ...a.before, name: this.p.name, media: this.p.media }))
+    this.set({ auto: null })
+    this.player.refresh()
   }
   endGesture() {
     this.lastKey = ''
@@ -532,7 +560,7 @@ export class Studio {
   }
   private onLeave = (e: BeforeUnloadEvent) => {
     void this.saveNow()
-    if (this.state.render.kind === 'run' || this.bank.copying.size || this.state.save !== 'saved') e.preventDefault()
+    if (this.bank.copying.size || this.state.save !== 'saved') e.preventDefault()
   }
 
   /** Looks for lost files by itself; returns how many came back. */
@@ -745,48 +773,15 @@ export class Studio {
 
   // ---- the finished video ----
 
+  /** r76: made behind the editor (desk.ts), from the edit as it is now. */
   async render(o: Options) {
-    if (this.state.render.kind === 'run') return
     this.player.pause()
-    this.clearRender()
-    const stop = new AbortController()
-    this.renderStop = stop
-    this.set({ render: { kind: 'run', p: { stage: 'prepare', ratio: 0, eta: null } } })
-    const made: { r: Rendered; url: string; canvas: CanvasId }[] = []
-    try {
-      await this.look(true)
-      const p0 = this.p
-      const shapes = [p0.canvas, ...(o.also ?? []).filter((c) => c !== p0.canvas)]
-      for (const [i, canvas] of shapes.entries()) {
-        const part: [number, number] | undefined = shapes.length > 1 ? [i + 1, shapes.length] : undefined
-        // r70: the same edit on other canvases, one file after another, each named by its shape
-        const q = i ? { ...onCanvas(p0, canvas), name: `${p0.name} ${canvas.replace(':', 'x')}` } : p0
-        const r = await renderProject(q, this.bank, this.shared.kit, o, (p) => this.set({ render: { kind: 'run', p, part } }), stop.signal)
-        made.push({ r, url: URL.createObjectURL(r.file), canvas })
-      }
-      const [first, ...more] = made
-      this.set({ render: { kind: 'done', r: first.r, url: first.url, more } })
-    } catch (e) {
-      // the shapes that were ready are not lost
-      const [first, ...more] = made
-      if (first) {
-        this.set({ render: { kind: 'done', r: first.r, url: first.url, more } })
-        this.notify({ text: stop.signal.aborted || e instanceof RenderCancelled ? tr('থামানো হয়েছে। যে মাপগুলো আগেই তৈরি হয়েছিল সেগুলো আছে।') : tr('সব মাপ তৈরি হয়নি: {0}', say(e)), bad: !stop.signal.aborted })
-        return
-      }
-      this.set({ render: stop.signal.aborted || e instanceof RenderCancelled ? { kind: 'idle' } : { kind: 'error', text: say(e) } })
-    }
-  }
-  cancelRender() {
-    this.renderStop?.abort()
-  }
-  clearRender() {
-    if (this.state.render.kind === 'done') for (const x of [this.state.render, ...this.state.render.more]) URL.revokeObjectURL(x.url)
-    if (this.state.render.kind !== 'run') this.set({ render: { kind: 'idle' } })
+    await this.look(true)
+    await this.saveNow()
+    return desk.start({ folder: this.folder, mode: this.mode, project: this.p, opts: o, dir: this.dir, kit: this.shared.kit, files: this.bank.files, missing: this.state.missing })
   }
 
   async close() {
-    this.cancelRender()
     this.player.pause()
     this.coverAt = -1e9
     await this.saveNow()
@@ -795,7 +790,7 @@ export class Studio {
     document.removeEventListener('visibilitychange', this.onVisible)
     window.removeEventListener('beforeunload', this.onLeave)
     this.player.dispose()
-    this.clearRender()
+    desk.playing = false
     for (const s of Object.values(this.state.strips)) URL.revokeObjectURL(s.url)
     this.bank.dispose()
     this.unlock()
@@ -866,6 +861,7 @@ export async function projectFromVideo(root: Dir, v: Video, onProgress: (text: s
   if (!files.length) throw new Error(tr('এই ভিডিও নিউজে কোনো ভিডিও ফাইল নেই (শুধু ইউটিউব লিংক)।'))
   let p = newProject(v.title || tr('ভিডিও {0}', v.id))
   p.source = { videoId: v.id, title: v.title }
+  p.news = [{ id: v.id, title: v.title, url: v.status === 'publish' ? v.link : '', summary: v.excerpt ?? '', tags: [] }]
   const { dir, folder } = await createProject(root, p)
   try {
     for (let i = 0; i < files.length; i++) {

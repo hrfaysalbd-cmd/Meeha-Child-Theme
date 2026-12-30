@@ -10,7 +10,7 @@ import { DEFAULT_CONFIG, lookFilter, type EditConfig, type TransitionId } from '
 import { adClipFrame, type AdClip } from '../lib/videoEdit/adclip'
 import { drawTransition as drawMix, type TransitionKind } from '../lib/videoEdit/join'
 import { BRAND, FONT_BODY, FONT_DISPLAY, type LogoAsset } from '../lib/videoEdit/assets'
-import { drawCaption, drawCornerAd, drawFrameBands, drawLogoBug, drawProgress, drawScene, drawSubtitle, drawWatermark, makeScratch, sfxCues, themeOf, type DrawEnv, type Picture, type SfxKind } from '../lib/videoEdit/draw'
+import { drawCaption, drawCornerAd, drawFrameBands, drawLogoBug, drawProgress, drawScene, drawWatermark, makeScratch, sfxCues, themeOf, type DrawEnv, type Picture, type SfxKind } from '../lib/videoEdit/draw'
 import { drawGraphic, graphicRect } from '../lib/videoEdit/graphics'
 import type { HouseInfo } from '../lib/videoEdit/houseads'
 import { drawSticker, drawTransition } from '../lib/videoEdit/overlays'
@@ -20,6 +20,7 @@ import { drawInfo } from './info'
 import { drawMotion, moOf } from './motion'
 import { BASIC_SHAPES, canvasOf, clipEnd, isMix, mediaOf, type Clip, type MixId, type Project, type TextProps, type View } from './model'
 import { drawCall } from './call/draw'
+import { drawSubs } from './subsDraw'
 
 export interface Kit {
   logo: LogoAsset
@@ -236,8 +237,8 @@ function drawClip(ctx: Ctx, p: Project, c: Clip, T: number, pics: Pictures, kit:
     return
   }
   if (c.type === 'subs' && c.subs) {
-    const cfg = { ...configFor(p, frame), subtitles: { on: true, style: c.subs.style, size: c.subs.size, shift: 0, items: c.subs.items } }
-    drawSubtitle(ctx, envFor(p, kit, cfg, computeLayout(cfg, W, H), '', c.dur), t, 0)
+    const line = c.subs.items.find((x) => t >= x.at && t < x.end)
+    if (line) drawSubs(ctx, c.subs, line, t, videoArea(p, frame))
     return
   }
   if (c.type === 'lower' && c.lower) {

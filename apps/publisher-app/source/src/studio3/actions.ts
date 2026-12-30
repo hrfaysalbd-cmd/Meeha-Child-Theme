@@ -1,5 +1,5 @@
 /** r67 — the studio's one-press jobs: cut by time, hook, bleep, freeze, replay, silence, ad break, subtitles, news from a link. */
-import { AdminPostsApi, CarouselApi, downloadMediaFile, type AdminPost } from '../lib/api'
+import { AdminPostsApi, CarouselApi, downloadMediaFile, PhotocardApi, type AdminPost } from '../lib/api'
 import { AnalysisCancelled, reframeTrack, waveformPeaks, type Waveform } from '../lib/videoEdit/analyse'
 import { AUTOCUT_DEFAULTS, findSilences, type AutoCutSensitivity } from '../lib/videoEdit/autocut'
 import { LIMITS, type BleepSound, type SubLine } from '../lib/videoEdit/config'
@@ -35,11 +35,13 @@ import {
   type Clip,
   type InfoKind,
   type MediaItem,
+  type NewsRef,
   type Project,
   type TransId,
   hasSource,
 } from './model'
 import type { Studio } from './store'
+import { lastSubLook } from './subs'
 import { GRAPHIC_THINGS, templateClips, TEMPLATES, type Template } from './ui/things'
 import { digits, tr } from './i18n'
 import { keepVersion } from './versions'
@@ -267,10 +269,10 @@ export interface TidyOptions {
   level: boolean
 }
 /** One press: pauses out, jumps hidden, light and voices evened. One undo step, and the edit before it is kept as a version. */
-export async function tidyUp(s: Studio, o: TidyOptions, at: (r: number) => void, signal: AbortSignal) {
+export async function tidyUp(s: Studio, o: TidyOptions, at: (r: number) => void, signal: AbortSignal, quiet = false): Promise<string[]> {
   const before = s.p
   if (!main(before).some((c) => c.type === 'video' || c.type === 'image')) throw new Error(tr('আগে মূল সারিতে একটি ভিডিও দিন।'))
-  await keepVersion(s.dir, before, tr('নিজে গোছানোর আগে'), true).catch(() => null)
+  if (!quiet) await keepVersion(s.dir, before, tr('নিজে গোছানোর আগে'), true).catch(() => null)
   const did: string[] = []
   const skipped: string[] = []
   const number = (n: number) => digits(String(Math.round(n * 10) / 10))
@@ -310,8 +312,13 @@ export async function tidyUp(s: Studio, o: TidyOptions, at: (r: number) => void,
   at(1)
   s.asOneStep(before)
   s.mark([])
+  if (quiet) {
+    s.notify(null)
+    return did
+  }
   const rest = skipped.length ? ` ${tr('করা যায়নি: {0}।', skipped.join(', '))}` : ''
   s.notify(did.length ? { text: `${tr('গোছানো হয়েছে: {0}।', did.join(', '))}${rest}`, action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } } : { text: `${tr('বদলানোর মতো কিছু পাওয়া যায়নি।')}${rest}` })
+  return did
 }
 
 /** A wide video on a tall canvas: the picture goes along with the people in it. */
@@ -529,7 +536,7 @@ export function addSubs(s: Studio, items: SubLine[]) {
   if (!list.length) return false
   const end = Math.max(...list.map((x) => x.end), projectEnd(s.p))
   const old = s.p.clips.find((c) => c.type === 'subs')
-  const c = newClip('subs', { start: 0, dur: snapFrame(Math.max(1, end)), subs: { style: old?.subs?.style ?? s.p.defaults?.subStyle ?? 'box', size: old?.subs?.size ?? s.p.defaults?.subSize ?? 1, items: list } })
+  const c = newClip('subs', { start: 0, dur: snapFrame(Math.max(1, end)), subs: { ...(old?.subs ?? s.p.defaults?.subLook ?? lastSubLook()), items: list } })
   s.edit((p) => insertClip({ ...p, clips: p.clips.filter((x) => x.type !== 'subs') }, c, null, 0))
   s.select([c.id])
   return true
@@ -556,6 +563,10 @@ export interface NewsParts {
   lines: string[]
   infos: NewsInfo[]
   photos: NewsPhoto[]
+  /** r76 */
+  ref: NewsRef
+  breaking: boolean
+  probe: boolean
 }
 
 const flat = (v: unknown) => String(v ?? '').replace(/<[^>]+>/g, ' ').replace(/[|\n\r]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -643,8 +654,12 @@ function photosOf(post: AdminPost): NewsPhoto[] {
 
 export async function readNews(link: string): Promise<NewsParts> {
   const r = await CarouselApi.lines(link.trim())
-  const post = await AdminPostsApi.get(r.id)
-  return { id: r.id, title: post.title || r.title, lines: r.lines.map((l) => l.text).filter((t) => t.length <= 220), infos: infosOf(post.content), photos: photosOf(post) }
+  // the site's own hashtags, those of the photocards (left out by an older theme)
+  const [post, card] = await Promise.all([AdminPostsApi.get(r.id), PhotocardApi.source(r.id).catch(() => null)])
+  const title = post.title || r.title
+  const tags = card?.hashtags?.length ? card.hashtags : [...(post.tags ?? []), post.area?.district ?? '', post.topic ?? ''].map(flat).filter(Boolean)
+  const ref: NewsRef = { id: r.id, title, url: post.permalink ?? '', summary: flat(post.ai_summary) || flat(post.excerpt), tags: [...new Set(tags)].slice(0, 12) }
+  return { ref, breaking: !!post.flags?.breaking, probe: !!post.flags?.investigation, id: r.id, title, lines: r.lines.map((l) => l.text).filter((t) => t.length <= 220), infos: infosOf(post.content), photos: photosOf(post) }
 }
 
 export function addInfo(s: Studio, i: NewsInfo) {

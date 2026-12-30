@@ -1,6 +1,7 @@
 /** r71 — "দ্রুত ভিডিও": pictures and clips, a script and a style, and the whole edit is made at once. */
 import { useMemo, useState } from 'react'
 import { cancelled, readNews } from '../actions'
+import { keepNewsCanvas } from '../auto'
 import { cutLines } from '../lines'
 import { makeQuick, newsPictures, planLength, QUICK_STYLES, type Pace, type QuickId, type QuickPlan } from '../quick'
 import { CANVASES } from '../model'
@@ -24,12 +25,12 @@ const kept = (): Kept => {
 
 export function Quick({ s, onDone }: { s: Studio; onDone: () => void }) {
   const project = useStudio(s, (x) => x.project)
-  const [ids, setIds] = useState<string[]>(() => project.media.filter((m) => m.kind !== 'audio').map((m) => m.id).slice(0, 40))
-  const [title, setTitle] = useState(project.source?.title ?? '')
-  const [script, setScript] = useState('')
+  const [ids, setIds] = useState<string[]>(() => s.quick?.media ?? project.media.filter((m) => m.kind !== 'audio').map((m) => m.id).slice(0, 40))
+  const [title, setTitle] = useState(s.quick?.title ?? project.source?.title ?? '')
+  const [script, setScript] = useState(s.quick?.script ?? '')
   const [link, setLink] = useState('')
   const [voice, setVoice] = useState('')
-  const [k, setK] = useState(kept)
+  const [k, setK] = useState(() => (s.quick ? { ...kept(), style: s.quick.style } : kept()))
   const [fresh, setFresh] = useState(true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
@@ -53,6 +54,7 @@ export function Quick({ s, onDone }: { s: Studio; onDone: () => void }) {
     try {
       const n = await readNews(link)
       setTitle(n.title)
+      s.edit((p) => ({ ...p, news: [n.ref] }))
       setScript(n.lines.slice(0, 7).join('\n'))
       await s.work(tr('খবরের ছবি আনা হচ্ছে'), async (at, signal) => {
         const got = await newsPictures(s, n, 10, at, signal)
@@ -66,6 +68,7 @@ export function Quick({ s, onDone }: { s: Studio; onDone: () => void }) {
   }
   const make = () => {
     setBusy(true)
+    s.quick = { ...plan }
     void s.work(tr('ভিডিও সাজানো হচ্ছে'), () => makeQuick(s, plan).then(onDone)).finally(() => setBusy(false))
   }
   return (
@@ -94,6 +97,7 @@ export function Quick({ s, onDone }: { s: Studio; onDone: () => void }) {
         <Txt label={tr('শিরোনাম')} value={title} placeholder={project.name} onChange={setTitle} />
         <Txt label={tr('পর্দার লেখা')} rows={7} value={script} onChange={setScript} hint={lines.length ? tr('{0}টি দৃশ্যে ভাগ হবে। সংখ্যা নিজে রঙিন হয়, আরও শব্দ রঙিন করতে **এভাবে** লিখুন।', bn(lines.length)) : tr('পুরো স্ক্রিপ্ট একসাথে পেস্ট করুন। লম্বা লেখা নিজে ছোট লাইনে ভাগ হবে। না দিলে শুধু ছবি চলবে।')} />
         {sounds.length > 0 && <Pick label={tr('ভয়েস ওভার')} value={voice} options={[{ id: '', name: 'ভয়েস নেই' }, ...sounds.map((m) => ({ id: m.id, name: m.name }))]} onChange={setVoice} />}
+        {voice && <p className="hint">{tr('ভয়েসের বিরতি ধরে দৃশ্য বদলাবে।')}</p>}
       </section>
       <section>
         <h3>{tr('৩. ধরন')}</h3>
@@ -106,7 +110,7 @@ export function Quick({ s, onDone }: { s: Studio; onDone: () => void }) {
             </button>
           ))}
         </div>
-        <Pick label={tr('ভিডিওর মাপ')} value={project.canvas} options={CANVASES.map((c) => ({ id: c.id, name: `${tr(c.name)}, ${tr(c.hint)}` }))} onChange={(id) => s.setCanvas(id)} />
+        <Pick label={tr('ভিডিওর মাপ')} value={project.canvas} options={CANVASES.map((c) => ({ id: c.id, name: `${tr(c.name)}, ${tr(c.hint)}` }))} onChange={(id) => (s.setCanvas(id), project.news && keepNewsCanvas(id))} />
         <Seg<Pace>
           label={tr('গতি')}
           value={k.pace}

@@ -1,6 +1,6 @@
 /** r66 — the settings of what is chosen, on the right (a sheet on phones). */
 import { useEffect, useRef, useState, type PointerEvent as RPE } from 'react'
-import { BLEEP_SOUNDS, FRAME_SIZES, FRAMES, GRAPHIC_COLORS, GRAPHICS, LOGO_STYLES, LOOK_FILTERS, MUSIC, STICKER_COLORS, SUB_STYLES, WATERMARK_STYLES } from '../../lib/videoEdit/config'
+import { BLEEP_SOUNDS, FRAME_SIZES, FRAMES, GRAPHIC_COLORS, GRAPHICS, LOGO_STYLES, LOOK_FILTERS, MUSIC, STICKER_COLORS, WATERMARK_STYLES } from '../../lib/videoEdit/config'
 import { autoColour, detachSound, levelVoices, LIGHTS, wholePicture } from '../actions'
 import { decodeImage } from '../media'
 import { ALL_TRANS, ANIMS, BASIC_SHAPES, CANVASES, DEFAULT_LOOK3, hasBox, hasSource, INFO_COLORS, INFO_KINDS, isAudioType, LEVELS, LOWERS, maxDur, mediaOf, MOTIONS, patchClip, setSpeed, type Clip, type Corner, type MotionId, type View } from '../model'
@@ -8,6 +8,7 @@ import { MO_COLORS, moOf, MOGRAPHS } from '../motion'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, Colour, FilePick, Ic, Num, Pick, Range, Sec, Seg, Toggle, Txt } from './bits'
 import { CallPane } from './Call'
+import { SubDesigns, SubSettings } from './Subs'
 import { moClip, TYPE_NAME } from './things'
 import { tr } from '../i18n'
 
@@ -716,8 +717,11 @@ function SubsPane({ s, c, set }: { s: Studio; c: Clip; set: SetClip }) {
   const line = (i: number, d: Partial<(typeof u.items)[number]>, key = '') => up({ items: u.items.map((x, j) => (j === i ? { ...x, ...d } : x)) }, key)
   return (
     <Sec title={tr('সাবটাইটেল')}>
-      <Seg label={tr('ধরন')} value={u.style} options={SUB_STYLES} onChange={(style) => up({ style })} />
-      <Range label={tr('লেখার আকার')} value={u.size} min={0.6} max={2} step={0.05} show={pct} onChange={(size) => up({ size }, 'uz')} reset={1} />
+      <SubSettings s={s} />
+      <details className="more">
+        <summary>{tr('ডিজাইন বদলান')}</summary>
+        <SubDesigns s={s} />
+      </details>
       <div className="nums">
         <button type="button" className="btn sm" onClick={() => up({ items: u.items.map((x) => ({ ...x, at: Math.max(0, x.at - 0.2), end: Math.max(0.2, x.end - 0.2) })) })}>{tr('সব ০.২ সে. আগে')}</button>
         <button type="button" className="btn sm" onClick={() => up({ items: u.items.map((x) => ({ ...x, at: x.at + 0.2, end: x.end + 0.2 })) })}>{tr('সব ০.২ সে. পরে')}</button>
