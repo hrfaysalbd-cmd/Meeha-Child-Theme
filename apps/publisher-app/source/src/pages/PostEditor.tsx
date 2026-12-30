@@ -24,8 +24,9 @@ import type { AuthorValue } from '../components/AuthorPicker'
 import GuestAuthorField, { guestKey, type GuestDraft } from '../components/GuestAuthorField'
 import { fillPromptTemplate, stripHtmlForPrompt } from '../lib/promptTemplate'
 import { useAuth } from '../lib/AuthContext'
+import ShareSheet from '../components/social/ShareSheet'
 import { Banner, Button, Card, Field, inputClass, Modal, PageHeader, Spinner, bnNumber } from '../components/ui'
-import { IconHistory, IconLibraryPhoto, IconPhoto, IconPhotoPlus } from '../components/Icon'
+import { IconHistory, IconLibraryPhoto, IconPhoto, IconPhotoPlus, IconShare } from '../components/Icon'
 import MediaGallery from '../components/MediaGallery'
 import DeshchitroPostBox from '../components/DeshchitroPostBox'
 import FactcheckPostBox, { EMPTY_FC, NEW_POST_FC, fcFromPost } from '../components/FactcheckPostBox'
@@ -191,6 +192,7 @@ export default function PostEditor() {
 
   // r63 — publish flow
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [social, setSocial] = useState<{ id: number; auto: boolean } | null>(null)
   const [phoneOpen, setPhoneOpen] = useState(false)
   const [shareBusy, setShareBusy] = useState(false)
   const [autoAt, setAutoAt] = useState<{ ts: number; where: 'server' | 'local' } | null>(null)
@@ -439,6 +441,8 @@ export default function PostEditor() {
         skipLoadFor.current = saved.id
         navigate(`/app/write/${saved.id}`, { replace: true })
       }
+      // r77 — the first time a news goes out, "সোশ্যালে দিন" opens by itself
+      if (status === 'publish' && profile?.can?.social_post && !(post && ['publish', 'future'].includes(post.status))) setSocial({ id: saved.id, auto: true })
       setPost(saved)
       savedSnap.current = snapOf(saved.title, content, aiSummary)
       setAutoAt({ ts: Date.now(), where: 'server' })
@@ -632,12 +636,26 @@ export default function PostEditor() {
                 ফটোকার্ড
               </Button>
             )}
+            {post?.id && profile?.can?.social_post && ['publish', 'future'].includes(post.status) && (
+              <Button variant="secondary" className="hidden sm:inline-flex" onClick={() => setSocial({ id: post.id, auto: false })}>
+                <IconShare className="w-4 h-4" />
+                সোশ্যালে দিন
+              </Button>
+            )}
             <Button variant="ghost" onClick={() => navigate(-1)}>
               ফিরে যান
             </Button>
           </>
         }
       />
+
+      {/* the phone's header has no room for a third button */}
+      {post?.id && profile?.can?.social_post && ['publish', 'future'].includes(post.status) && (
+        <Button variant="secondary" className="sm:hidden w-full min-h-[42px] mb-4" onClick={() => setSocial({ id: post.id, auto: false })} data-testid="pe-social">
+          <IconShare className="w-4 h-4" />
+          সোশ্যালে দিন
+        </Button>
+      )}
 
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success">{notice}</Banner>}
@@ -1097,6 +1115,8 @@ export default function PostEditor() {
           }}
         />
       )}
+
+      {social && <ShareSheet key={social.id} postId={social.id} auto={social.auto} onClose={() => setSocial(null)} />}
 
       {phoneOpen && (
         <MobilePreview

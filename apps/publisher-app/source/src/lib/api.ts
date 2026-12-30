@@ -567,6 +567,8 @@ export interface Profile {
     profile_desk?: boolean
     /** r34 — ভিউ/ইনসাইট (Publisher always; Editors when the Publisher allows). */
     view_insights?: boolean
+    /** r77 — সোশ্যালে দিন (Publisher always; Editors when the Publisher allows). */
+    social_post?: boolean
   }
 }
 

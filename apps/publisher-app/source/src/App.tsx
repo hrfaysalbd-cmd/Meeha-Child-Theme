@@ -38,6 +38,8 @@ const VideoStudio = lazy(() => import('./pages/VideoStudio'))
 const Studio3 = lazy(() => import('./pages/Studio3'))
 const QuotePolls = lazy(() => import('./pages/QuotePolls'))
 const QuoteWeekly = lazy(() => import('./pages/QuoteWeekly'))
+// r77 — সোশ্যাল: queue, শুভ সকাল, connected pages
+const Social = lazy(() => import('./pages/Social'))
 const CarouselStudio = lazy(() => import('./pages/CarouselStudio'))
 // r52 (Hafiz): build a video from pictures, newspaper cuttings and footage under a voice
 const CreateVideo = lazy(() => import('./pages/CreateVideo'))
@@ -185,6 +187,14 @@ export default function App() {
           element={
             <Suspense fallback={<Spinner className="mt-10" />}>
               <CarouselStudio />
+            </Suspense>
+          }
+        />
+        <Route
+          path="social"
+          element={
+            <Suspense fallback={<Spinner className="mt-10" />}>
+              <Social />
             </Suspense>
           }
         />

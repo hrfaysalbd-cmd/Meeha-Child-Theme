@@ -9,7 +9,7 @@
  *                     and area (division/upazila) lookups. Reuses the active theme's
  *                     existing data (engagement meta, area helpers, edit-request CPT,
  *                     submission safety-net) wherever possible instead of duplicating it.
- * Version:           1.44.0
+ * Version:           1.48.0
  * Author:             Meeha News
  * Text Domain:        newsroom-os
  *
@@ -24,11 +24,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Core constants
 // ---------------------------------------------------------------------------
 
-define( 'NROS_VERSION', '1.44.0' );
+define( 'NROS_VERSION', '1.48.0' );
 // Bumped whenever create_tables()/register_roles() need to re-run on an
 // already-active install (see NROS_Core::maybe_upgrade()) — bump this any
 // time a future change adds/changes a table or role.
-define( 'NROS_DB_VERSION', '25' ); // 25 — r66 ভিডিও স্টুডিও project backups (nros_studio_projects). 24 — r62 withdraw requests: account snapshot, TrxID, reject reason, processing/cancelled. 23 — r60 সনদ (nros_cert_events, nros_certs). 22 — r56 সাক্ষাৎকার (nros_iv, nros_iv_sessions, nros_iv_items). 21 — r51 nros_ad_runs (videos/photocards that carried a client's ad). 20 — r50 nros_ad_stats.srv + nros_ad_dims (ad insight). 19 — r49 nros_ad_stats (ad views/clicks). Was: 18 — r47 মিহা কলম: applications.track/writer_group/institution/designation/pen_name/genres/sample
+define( 'NROS_DB_VERSION', '28' ); // 28 — r77 সোশ্যালে দিন (nros_social_accounts, nros_social_posts); 26 and 27 belong to the মিহা খেলা branch. 25 — r66 ভিডিও স্টুডিও project backups (nros_studio_projects). 24 — r62 withdraw requests: account snapshot, TrxID, reject reason, processing/cancelled. 23 — r60 সনদ (nros_cert_events, nros_certs). 22 — r56 সাক্ষাৎকার (nros_iv, nros_iv_sessions, nros_iv_items). 21 — r51 nros_ad_runs (videos/photocards that carried a client's ad). 20 — r50 nros_ad_stats.srv + nros_ad_dims (ad insight). 19 — r49 nros_ad_stats (ad views/clicks). Was: 18 — r47 মিহা কলম: applications.track/writer_group/institution/designation/pen_name/genres/sample
 // 17 — r46 গোপন তথ্য (nros_tips, nros_tips_files, nros_tips_notes)
 define( 'NROS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'NROS_URL', plugin_dir_url( __FILE__ ) );
@@ -81,6 +81,8 @@ require_once NROS_DIR . 'includes/class-nros-pd-feeds.php';
 require_once NROS_DIR . 'includes/class-nros-pd-work.php';
 require_once NROS_DIR . 'includes/class-nros-vi.php';
 require_once NROS_DIR . 'includes/class-nros-vi-providers.php';
+require_once NROS_DIR . 'includes/class-nros-social-api.php'; // r77 সোশ্যালে দিন: Meta API
+require_once NROS_DIR . 'includes/class-nros-social.php'; // r77 সোশ্যালে দিন: accounts, queue, শুভ সকাল
 require_once NROS_DIR . 'includes/class-nros-chat.php';
 require_once NROS_DIR . 'includes/class-nros-push.php';
 require_once NROS_DIR . 'includes/class-nros-app-landing.php'; // 1.22.0 [meeha_app_landing]
@@ -160,6 +162,7 @@ add_action(
 		NROS_PD_Feeds::init();
 		NROS_PD_Work::init();
 		NROS_VI::init();
+		NROS_Social::init();
 		NROS_Chat::init();
 		NROS_Push::init();
 		NROS_App_Landing::init();

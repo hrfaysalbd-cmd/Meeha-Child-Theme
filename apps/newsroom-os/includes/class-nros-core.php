@@ -488,6 +488,13 @@ class NROS_Core {
 			dbDelta( NROS_VI::schema( $charset_collate ) );
 		}
 
+		// 1.48.0 (DB 28) — সোশ্যালে দিন (accounts, one row per account per post).
+		if ( class_exists( 'NROS_Social' ) ) {
+			foreach ( NROS_Social::schema( $charset_collate ) as $social_sql ) {
+				dbDelta( $social_sql );
+			}
+		}
+
 		// 1.19.0 — চ্যাট বক্স (rooms, members, messages, files).
 		if ( class_exists( 'NROS_Chat' ) ) {
 			foreach ( NROS_Chat::schema( $charset_collate ) as $chat_sql ) {

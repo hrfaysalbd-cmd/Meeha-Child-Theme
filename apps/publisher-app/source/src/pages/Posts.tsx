@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AdminPostsApi, PostsApi, ApiError, type AdminPostListRow, type PostListFilter, type PostListQuery } from '../lib/api'
 import { useAuth } from '../lib/AuthContext'
+import ShareSheet from '../components/social/ShareSheet'
 import { Badge, Banner, Button, Card, EmptyState, PageHeader, Spinner, Table, Td, Th, bnNumber, inputClass } from '../components/ui'
-import { IconCoin, IconExternalLink, IconEye, IconPencil, IconPhoto, IconTrash } from '../components/Icon'
+import { IconCoin, IconExternalLink, IconEye, IconPencil, IconPhoto, IconShare, IconTrash } from '../components/Icon'
 import PostFilters, { FILTER_KEYS } from '../components/PostFilters'
 import { DeleteConfirmModal, RowMenu } from '../components/PostManagement'
 import { NEED_PUBLISHER_PERMISSION, bnDateTime, bnTime, usePostPermissions } from '../lib/postMeta'
@@ -134,7 +135,8 @@ function PaymentCell({
 export default function Posts() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { isPublisher } = useAuth()
+  const { isPublisher, profile } = useAuth()
+  const [social, setSocial] = useState<number | null>(null)
   const perms = usePostPermissions()
   // A notice handed over by PostEditor after a delete (router state), shown
   // once and then dropped from history so a reload doesn't repeat it.
@@ -321,6 +323,9 @@ export default function Posts() {
                             : []),
                           // Round 24 — straight into the studio with this post's words and photos.
                           { label: 'ফটোকার্ড বানান', icon: <IconPhoto className="w-4 h-4" />, onClick: () => navigate(`/app/photocard?post=${row.id}`) },
+                          ...(profile?.can?.social_post && ['publish', 'future'].includes(row.status)
+                            ? [{ label: 'সোশ্যালে দিন', icon: <IconShare className="w-4 h-4" />, onClick: () => setSocial(row.id) }]
+                            : []),
                           {
                             label: 'ডিলিট করুন',
                             icon: <IconTrash className="w-4 h-4" />,
@@ -343,6 +348,7 @@ export default function Posts() {
       {deleting && (
         <DeleteConfirmModal kind="post" title={deleting.title} onConfirm={confirmDelete} onClose={() => setDeleting(null)} />
       )}
+      {social && <ShareSheet postId={social} onClose={() => setSocial(null)} />}
 
       {pages > 1 && (
         <div className="flex items-center justify-center gap-2 mt-4">

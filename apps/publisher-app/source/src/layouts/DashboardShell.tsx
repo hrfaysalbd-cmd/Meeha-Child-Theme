@@ -26,6 +26,7 @@ import {
   IconX,
   IconChartBar,
   IconIdBadge,
+  IconShare,
   IconStationery,
   IconPalette,
   IconLock,
@@ -54,6 +55,8 @@ interface NavItem {
   profileDesk?: boolean
   /** r34: ভিউ/ইনসাইট — Publisher always, Editors when allowed */
   viewInsights?: boolean
+  /** r77: সোশ্যাল — Publisher always, Editors when allowed */
+  social?: boolean
   /** Round 18: live "waiting" count shown as a badge (from GET /notifications). */
   count?: keyof NotificationCounts | 'inbox'
   /** r63: a sub-item, drawn indented under the item above it */
@@ -71,6 +74,7 @@ const NAV: NavItem[] = [
   { to: '/app/reader-drafts', label: 'রিডার ড্রাফট', icon: IconPencil, count: 'reader_drafts', sub: true },
   { to: '/app/posts', label: 'নিউজ লিস্ট', icon: IconListDetails },
   { to: '/app/broken-links', label: 'ভাঙা লিংক', icon: IconUnlink, sub: true },
+  { to: '/app/social', label: 'সোশ্যাল', icon: IconShare, social: true },
   { to: '/app/videos', label: 'ভিডিও নিউজ', icon: IconVideo, count: 'videos' },
   { to: '/studio', label: 'ভিডিও স্টুডিও', icon: IconMovie, sub: true, tab: true },
   { to: '/app/live', label: 'লাইভ', icon: IconBroadcast },
@@ -153,7 +157,7 @@ function Shell() {
   const wide = /\/edit-video\/?$/.test(location.pathname)
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  const items = NAV.filter((n) => (!n.publisherOnly || isPublisher) && (!n.profileDesk || !!profile?.can?.profile_desk) && (!n.viewInsights || !!profile?.can?.view_insights))
+  const items = NAV.filter((n) => (!n.publisherOnly || isPublisher) && (!n.profileDesk || !!profile?.can?.profile_desk) && (!n.viewInsights || !!profile?.can?.view_insights) && (!n.social || !!profile?.can?.social_post))
   // The "আরও" tab lights up when the current screen is one of the ones
   // tucked inside it, so the tab bar always shows where you are.
   // (Prefix match, so e.g. /app/write/12 counts as the "লিখুন" tab.)
