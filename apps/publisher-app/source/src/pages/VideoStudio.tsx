@@ -42,6 +42,7 @@ import { AnalysisCancelled, reframeTrack, waveformPeaks, type Waveform } from '.
 import { grabFrame, thumbnailJpeg, thumbSource } from '../lib/videoEdit/thumb'
 import { shrinkVideo, ShrinkCancelled } from '../lib/videoEdit/compress'
 import { dropKept, keepRender, keptRender, updateKept } from '../lib/videoEdit/keep'
+import { adCards } from '../lib/videoEdit/adCards'
 import { FILE_SIZES, type FileSize } from '../lib/videoEdit/config'
 import { buildTimeline, clipsUsed, computeLayout, outputToSource, sourceToOutput, trimRange, type ClipKey, type SceneId } from '../lib/videoEdit/timeline'
 import { bnFileSize, bnDuration } from '../lib/postMeta'
@@ -918,7 +919,7 @@ export default function VideoStudio() {
     }
     const p = playheadSrc()
     const at = p !== null && p > range.start + 0.3 && p < range.end - 0.3 ? p : range.start + (range.end - range.start) / 2
-    set((c) => ({ ...c, ads: [...c.ads, { at: Math.round(at * 10) / 10, clip, house: null, bumper: true }] }))
+    set((c) => ({ ...c, ads: [...c.ads, { at: Math.round(at * 10) / 10, clip, house: null, bumper: adCards() }] }))
     setTab('ads')
   }
 

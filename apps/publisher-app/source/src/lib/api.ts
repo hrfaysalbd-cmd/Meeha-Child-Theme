@@ -1039,6 +1039,8 @@ export interface AdminPostListRow {
   created_at: string
   updated_at: string
   permalink: string | null
+  thumb?: string | null // round 70
+  categories?: string[] // round 70
 }
 
 // ---- Round 13: guest authors (অতিথি লেখক) ----
@@ -1919,11 +1921,27 @@ export const AdminVideosApi = {
 
 // ---- All posts (news list — every author, filterable by status) ----
 
+/** Round 70 — filters of the news list (plugin 1.44.0; an older one ignores them and answers without `filters`). */
+export interface PostListQuery {
+  search?: string
+  /** '1' = look inside the article text too */
+  body?: string
+  category?: string
+  author?: string
+  /** Y-m-d, both days included */
+  from?: string
+  to?: string
+  photo?: 'yes' | 'no'
+  pay?: 'none' | 'pending' | 'approved'
+  sort?: 'old' | 'updated' | 'views'
+}
+
 export const PostsApi = {
-  listAll: (filter: PostListFilter = 'all', page = 1) =>
-    request<{ items: AdminPostListRow[]; total: number; pages: number }>(
-      `/admin/posts/all?filter=${filter}&page=${page}`
-    ),
+  listAll: (filter: PostListFilter = 'all', page = 1, q: PostListQuery = {}) => {
+    const p = new URLSearchParams({ filter, page: String(page) })
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, String(v))
+    return request<{ items: AdminPostListRow[]; total: number; pages: number; filters?: boolean }>(`/admin/posts/all?${p}`)
+  },
 }
 
 // ---- Round 21: video editor (ভিডিও এডিট) ----

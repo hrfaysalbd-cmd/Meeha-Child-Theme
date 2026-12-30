@@ -42,6 +42,8 @@ export interface MeehaCardsApi {
   collageNeed?: (type: string, preset: string) => number
   /* round 46 (theme 2.4.14) — the উক্তি কার্ড and what each one suits (auto pick) */
   quoteDesigns?: Record<string, QuoteDesignMeta>
+  /* round 70 (theme 2.9.3) — the designs added last, per card type */
+  newDesigns?: Record<string, string[]>
 }
 
 export interface QuoteDesignMeta {
@@ -77,7 +79,7 @@ declare global {
 
 // Bump together with the theme version whenever cards.js changes, so a
 // browser never keeps an old copy next to new app code.
-export const CARDS_VERSION = '2.8.11'
+export const CARDS_VERSION = '2.9.3'
 
 /** Absolute URL of public/photocard/ (fonts, frames and the script live there). */
 export function cardsBase() {

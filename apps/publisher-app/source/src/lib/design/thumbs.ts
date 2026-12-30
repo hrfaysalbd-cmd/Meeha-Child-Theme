@@ -71,7 +71,6 @@ const bold: Template = {
   name: 'বড় শিরোনাম ও মুখ',
   about: 'এক পাশে মুখ, অন্য পাশে বিশাল লেখা — সবচেয়ে বেশি ক্লিক পাওয়া ধরন',
   sizes: SZ,
-  isNew: true,
   fields: [TITLE, { key: 'tag', label: 'ট্যাগ', type: 'text', half: true, placeholder: 'যেমন: বিশেষ প্রতিবেদন' }, LOGO, PHOTO, FOCUS, HI],
   defaults: () => ({ title: 'চালের দাম **হঠাৎ কেন** বাড়ল?', tag: 'অনুসন্ধান', logo: '1', focus: 'top', hi: 'color' }),
   draw(v, c) {
@@ -137,7 +136,6 @@ const vs: Template = {
   name: 'দুই পক্ষ — বনাম',
   about: 'দুই ছবি তির্যকভাবে ভাগ, মাঝে “বনাম”, নিচে প্রশ্ন',
   sizes: SZ,
-  isNew: true,
   fields: [
     TITLE,
     { key: 'photo', label: 'বাঁয়ের ছবি', type: 'image', cutout: true, half: true },
@@ -186,7 +184,6 @@ const explain: Template = {
   about: 'বিশাল প্রশ্ন-শব্দ, গোল দাগে চিহ্নিত ছবি, তীর',
   sizes: SZ,
   pal: 'sonali',
-  isNew: true,
   fields: [{ key: 'q', label: 'বড় শব্দ', type: 'text', half: true, placeholder: 'কেন? / কীভাবে? / আসল সত্য' }, TITLE, PHOTO, FOCUS, LOGO],
   defaults: () => ({ q: 'কেন?', title: 'ডলারের দাম **বাড়ছেই**', logo: '1', focus: 'top' }),
   draw(v, c) {
@@ -301,7 +298,6 @@ const docu: Template = {
   about: 'কালো পাটির মাঝে ছবি, সেরিফ অক্ষরে নাম — অনুসন্ধানী ও ফিচার ভিডিও',
   sizes: SZ,
   pal: 'sonali',
-  isNew: true,
   fields: [{ key: 'kicker', label: 'ওপরের ছোট লেখা', type: 'text', half: true }, TITLE, { key: 'photo', label: 'ছবি', type: 'image' }, FOCUS, LOGO],
   defaults: () => ({ kicker: 'মিহা অনুসন্ধান', title: 'নদী যেভাবে **হারিয়ে গেল**', logo: '1', focus: 'center' }),
   draw(v, c) {

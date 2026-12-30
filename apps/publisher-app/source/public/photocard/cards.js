@@ -2381,7 +2381,7 @@
 
 	/* ---- layouts (1080 wide; CH = height above the bottom ad strip) */
 	function nPhotoOr( ctx, R, x, y, w, h, P ) {
-		if ( ! cover( ctx, R.photo, x, y, w, h, R.focus, R.zoom ) ) { nGrad( ctx, P, x, y, w, h, 135 ); nGlow( ctx, P, x + w * 0.8, y + h * 0.2, h * 0.9, 0.5 ); }
+		if ( ! cover( ctx, R.photo, x, y, w, h, R.focus, R.zoom ) ) { nGrad( ctx, P, x, y, w, h, 135 ); ctx.save(); ctx.beginPath(); ctx.rect( x, y, w, h ); ctx.clip(); nGlow( ctx, P, x + w * 0.8, y + h * 0.2, h * 0.9, 0.5 ); ctx.restore(); }
 	}
 	function nBlock( ctx, W, CH, R, P, o, A, xo ) {
 		var hasP = !! R.photo, ph = hasP ? Math.round( CH * ( CH > 1100 ? 0.56 : 0.53 ) ) : 0;
@@ -4090,6 +4090,7 @@
 	var OPEN_TYPES = { quote: 1, morning: 1, day: 1, birthday: 1, condolence: 1 };
 	function groupOf( type, preset ) {
 		type = ALIASES[ type ] || type;
+		if ( NOTUN[ type ] && NOTUN[ type ][ preset ] ) { return 'notun'; }
 		if ( 'quote' === type && UK[ preset ] ) { return 'ukti'; }
 		if ( decoOf( type, preset ) ) { return 'readymade'; }
 		if ( NIL[ preset ] && NIL_FOR[ type ] && NIL_FOR[ type ].indexOf( preset ) > -1 ) { return NIL_COMMON[ type ] && NIL_COMMON[ type ][ preset ] ? 'common' : NIL[ preset ][ 2 ]; }
@@ -4327,6 +4328,378 @@
 		templates.morning.fields = templates.morning.fields.concat( [ 'message', 'auto_message' ] );
 	}() );
 
+	/* ================================================================== 2.9.3 (r70) · নতুন ১০
+	   Ten more designs for the news family (নিউজ, ফিচার, বিভাগ, ব্রেকিং), ten for মতামত and ten উক্তি কার্ড. The studio
+	   shows them in their own section ("নতুন ১০"). They use the same words and photos as every other design. */
+	function zPath( ctx, pts ) { ctx.beginPath(); pts.forEach( function ( p, i ) { if ( i ) { ctx.lineTo( p[ 0 ], p[ 1 ] ); } else { ctx.moveTo( p[ 0 ], p[ 1 ] ); } } ); ctx.closePath(); }
+	function zClip( ctx, draw, fill ) { ctx.save(); draw(); ctx.clip(); fill(); ctx.restore(); }
+	function zShadow( ctx, a, b, y ) { ctx.shadowColor = 'rgba(8,20,36,' + ( a || 0.28 ) + ')'; ctx.shadowBlur = b || 30; ctx.shadowOffsetY = undefined === y ? 12 : y; }
+	/* a row of kantha stitches and diamonds */
+	function zStitch( ctx, x0, x1, y, c1, c2 ) {
+		var n = Math.max( 1, Math.round( ( x1 - x0 ) / 54 ) ), st = ( x1 - x0 ) / n;
+		for ( var i = 0; i < n; i++ ) {
+			var cx = x0 + st * ( i + 0.5 );
+			nPoly( ctx, [ [ cx - 15, y ], [ cx, y - 15 ], [ cx + 15, y ], [ cx, y + 15 ] ], i % 2 ? c1 : c2 );
+			nPoly( ctx, [ [ cx - 6, y ], [ cx, y - 6 ], [ cx + 6, y ], [ cx, y + 6 ] ], '#FFFFFF' );
+			ctx.fillStyle = c1; ctx.beginPath(); ctx.arc( cx + st / 2, y, 4, 0, Math.PI * 2 ); ctx.fill();
+		}
+	}
+	/* kicker + title + foot on a panel: the news family's common ending */
+	function zNews( ctx, R, P, W, CH, A, o, y, opt ) {
+		opt = opt || {};
+		var x = opt.x || 64, w = opt.w || W - 128, l = !! opt.light;
+		if ( R.breaking ) { nBadge( ctx, R.tag, x, y, 52 ); y += 72; } else if ( R.tag ) { nTag( ctx, R.tag, x, y, P, l ? 'line' : ( opt.tag || 'amber' ) ); y += l ? 58 : 74; }
+		nText( ctx, R, P, x, y, w, CH - ( opt.foot || 116 ), o, Object.assign( { light: l, max: 64, min: 36, maxLines: 4, by: R.long }, opt.t || {} ) );
+		nFoot( ctx, R, P, W, CH, A, Object.assign( { light: l, rule: true }, opt.f || {} ) );
+	}
+	var ZN = {
+		/* ১ · খবরের কাগজ */
+		zkagoj: [ 'খবরের কাগজ', 'rule', function ( ctx, W, CH, R, P, o, A ) {
+			paperBg( ctx, W, CH, '#F7F1E3' );
+			logo( ctx, W / 2, 44, 300, '#1B1B1B', 'center', A );
+			rect( ctx, 56, 116, W - 112, 5, '#1B1B1B' ); rect( ctx, 56, 126, W - 112, 1.5, '#1B1B1B' );
+			line( ctx, R.breaking ? 'ব্রেকিং নিউজ' : R.tag, { x: 56, top: 132, lh: 44, size: 26, weight: 700, color: '#B3141B', maxW: 420 } );
+			line( ctx, R.meta || watermark(), { x: W - 56, top: 132, lh: 44, size: 24, color: '#4A4334', align: 'right', maxW: 480 } );
+			rect( ctx, 56, 180, W - 112, 1.5, '#1B1B1B' );
+			var ph = Math.round( CH * ( CH > 1100 ? 0.42 : 0.37 ) ), py = CH - ph - 104;
+			var r = fit( ctx, R.title, { w: W - 128, h: py - 236, maxLines: 4, max: 86, min: 40, lh: 1.24 } );
+			drawFit( ctx, r, { x: 64, y: 206, w: W - 128, h: py - 236, valign: 'middle', align: 'center', color: '#15130E', hi: '#B3141B' } );
+			nPhotoOr( ctx, R, 56, py, W - 112, ph, P );
+			ctx.strokeStyle = '#1B1B1B'; ctx.lineWidth = 2; ctx.strokeRect( 56, py, W - 112, ph );
+			rect( ctx, 56, CH - 84, W - 112, 1.5, '#1B1B1B' );
+			if ( ! cta( ctx, R.cta, W / 2, CH - 72, { h: 50, size: 23, center: true, fill: '#1B1B1B', color: '#F7F1E3', maxW: 700 } ) ) { line( ctx, watermark(), { x: W / 2, top: CH - 68, lh: 40, size: 24, weight: 600, color: '#4A4334', align: 'center' } ); }
+		} ],
+		/* ২ · ম্যাগাজিন প্রচ্ছদ */
+		zmag: [ 'ম্যাগাজিন প্রচ্ছদ', 'shade', function ( ctx, W, CH, R, P, o, A ) {
+			nPhotoOr( ctx, R, 0, 0, W, CH, P ); nTopShade( ctx, W, 300, 0.7 );
+			shade( ctx, 0, CH * 0.4, W, CH * 0.6, [ [ 0, hexA( P.deep, 0 ) ], [ 0.55, hexA( P.deep, 0.78 ) ], [ 1, hexA( P.deep, 0.97 ) ] ] );
+			logo( ctx, W / 2, 56, 520, '#FFFFFF', 'center', A );
+			ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 3; ctx.strokeRect( 28, 28, W - 56, CH - 56 );
+			if ( R.tag ) { ctx.save(); ctx.translate( W - 28, CH * 0.26 ); ctx.rotate( Math.PI / 2 ); ctx.font = fontStr( 700, 26, 'sans' ); var tw = Math.min( CH * 0.4, width( ctx, R.tag ) + 48 ); rect( ctx, 0, 0, tw, 56, R.breaking ? '#D7261E' : P.acc ); line( ctx, R.tag, { x: 24, top: 0, lh: 56, size: 26, min: 18, weight: 700, color: R.breaking ? '#FFFFFF' : P.accInk, maxW: tw - 40 } ); ctx.restore(); }
+			var t = nText( ctx, R, P, 72, Math.round( CH * 0.46 ), W - 200, CH - 150, o, { valign: 'bottom', max: 84, min: 42, maxLines: 4, lh: 1.22, by: R.long } );
+			rect( ctx, 72, t.top - 26, 120, 8, P.acc );
+			nFoot( ctx, R, P, W, CH - 24, A, { rule: false, left: 72 } );
+		} ],
+		/* ৩ · লাইনে লাইনে পাটা */
+		zline: [ 'লাইনে লাইনে পাটা', 'shade', function ( ctx, W, CH, R, P, o, A ) {
+			nPhotoOr( ctx, R, 0, 0, W, CH, P ); nTopShade( ctx, W, 200, 0.5 );
+			shade( ctx, 0, CH * 0.5, W, CH * 0.5, [ [ 0, 'rgba(4,10,28,0)' ], [ 1, 'rgba(4,10,28,.7)' ] ] );
+			logo( ctx, W - 56, 50, 190, '#FFFFFF', 'right', A );
+			var r = fit( ctx, unmark( R.title ), { w: W - 176, h: CH * 0.44, maxLines: 4, max: 68, min: 36, lh: 1.5 } ), th = r.lines.length * r.lineH, y = CH - 124 - th;
+			r.lines.forEach( function ( l, i ) {
+				ctx.font = fontStr( r.weight, r.size, r.fam ); var lw = Math.round( width( ctx, l ) ), last = i === r.lines.length - 1;
+				rect( ctx, 56, Math.round( y + i * r.lineH ), lw + 60, r.lineH - 8, last ? P.acc : '#FFFFFF' );
+				line( ctx, l, { x: 86, top: y + i * r.lineH - 2, lh: r.lineH - 8, size: r.size, weight: r.weight, fam: r.fam, color: last ? P.accInk : P.deep } );
+			} );
+			if ( R.breaking ) { nBadge( ctx, R.tag, 56, y - 74, 56 ); } else if ( R.tag ) { rect( ctx, 56, y - 60, 8, 44, P.acc ); line( ctx, R.tag, { x: 78, top: y - 60, lh: 44, size: 30, weight: 700, color: '#FFFFFF', maxW: 700 } ); }
+			nFoot( ctx, R, P, W, CH, A, { rule: false } );
+		} ],
+		/* ৪ · জানালা */
+		zjanala: [ 'খিলান জানালা', 'minimal', function ( ctx, W, CH, R, P, o, A ) {
+			rect( ctx, 0, 0, W, CH, ukLight( P ) );
+			var pw = 640, ph = Math.round( CH * 0.5 ), px = W - pw - 56, py = 56;
+			ctx.fillStyle = P.acc; ctx.beginPath(); ctx.arc( px + 20, py + ph - 70, 130, 0, Math.PI * 2 ); ctx.fill();
+			ctx.save(); archPathR( ctx, px - 14, py - 14, pw + 28, ph + 14 ); ctx.fillStyle = P.b; ctx.fill(); ctx.restore();
+			zClip( ctx, function () { archPathR( ctx, px, py, pw, ph ); }, function () { nPhotoOr( ctx, R, px, py, pw, ph, P ); } );
+			logo( ctx, 56, 64, 200, P.b, 'left', A );
+			line( ctx, R.meta, { x: 56, top: 120, lh: 40, size: 25, min: 18, color: UKM, maxW: px - 80 } );
+			zNews( ctx, Object.assign( {}, R, { meta: '' } ), P, W, CH, A, o, py + ph + 44, { light: true, t: { max: 60, valign: 'top' } } );
+		} ],
+		/* ৫ · মোবাইলের নোটিফিকেশন */
+		zphone: [ 'মোবাইল নোটিফিকেশন', 'block', function ( ctx, W, CH, R, P, o, A ) {
+			if ( R.photo ) { ctx.save(); ctx.beginPath(); ctx.rect( 0, 0, W, CH ); ctx.clip(); if ( 'filter' in ctx ) { ctx.filter = 'blur(30px) brightness(.62) saturate(1.2)'; } var sv = MAINS; MAINS = null; cover( ctx, R.photo, -60, -60, W + 120, CH + 120, R.focus, 1 ); MAINS = sv; ctx.filter = 'none'; ctx.restore(); } else { nGrad( ctx, P, 0, 0, W, CH, 160 ); }
+			logo( ctx, W / 2, 52, 220, '#FFFFFF', 'center', A );
+			var x = 64, y = 128, w = W - 128, ph = Math.round( CH * 0.46 );
+			ctx.save(); zShadow( ctx, 0.4, 44 ); rfill( ctx, x, y, w, ph, 40, '#FFFFFF' ); ctx.restore();
+			zClip( ctx, function () { rrect( ctx, x, y, w, ph, 40 ); }, function () { nPhotoOr( ctx, R, x, y, w, ph, P ); } );
+			var ny = y + ph + 34, nh = CH - 104 - ny;
+			ctx.save(); zShadow( ctx, 0.35, 36 ); rfill( ctx, x, ny, w, nh, 40, 'rgba(255,255,255,.95)' ); ctx.restore();
+			rfill( ctx, x + 32, ny + 28, 60, 60, 16, R.breaking ? '#D7261E' : P.b ); nQuoteDot( ctx, x + 62, ny + 58 );
+			line( ctx, R.breaking ? 'ব্রেকিং নিউজ' : ( R.tag || 'মিহা নিউজ' ), { x: x + 112, top: ny + 30, lh: 56, size: 30, min: 20, weight: 700, color: R.breaking ? '#D7261E' : P.b, maxW: w - 440 } );
+			line( ctx, R.meta || 'এইমাত্র', { x: x + w - 34, top: ny + 30, lh: 56, size: 24, min: 18, color: UKM, align: 'right', maxW: 280 } );
+			nText( ctx, R, P, x + 34, ny + 100, w - 68, ny + nh - 26, o, { light: true, max: 58, min: 32, maxLines: 4, valign: 'middle', by: R.long } );
+			if ( ! cta( ctx, R.cta, W / 2, CH - 82, { h: 52, size: 24, center: true, fill: P.acc, color: P.accInk, maxW: 760 } ) ) { line( ctx, watermark(), { x: W / 2, top: CH - 78, lh: 44, size: 26, weight: 600, color: '#FFFFFF', align: 'center' } ); }
+		} ],
+		/* ৬ · ডাকটিকিট */
+		zticket: [ 'ডাকটিকিট', 'minimal', function ( ctx, W, CH, R, P, o, A ) {
+			nGrad( ctx, P, 0, 0, W, CH, 150 ); ukDots( ctx, W, CH, 'rgba(255,255,255,.07)', 40 );
+			var x = 70, y = 64, w = W - 140, h = Math.round( CH * 0.54 ), n, i;
+			ctx.save(); zShadow( ctx, 0.4, 34 ); rect( ctx, x, y, w, h, '#FFFFFF' ); ctx.restore();
+			ctx.fillStyle = P.b; n = Math.round( w / 44 ); for ( i = 0; i <= n; i++ ) { [ y, y + h ].forEach( function ( yy ) { ctx.beginPath(); ctx.arc( x + i * w / n, yy, 13, 0, Math.PI * 2 ); ctx.fill(); } ); }
+			n = Math.round( h / 44 ); for ( i = 0; i <= n; i++ ) { [ x, x + w ].forEach( function ( xx ) { ctx.beginPath(); ctx.arc( xx, y + i * h / n, 13, 0, Math.PI * 2 ); ctx.fill(); } ); }
+			nPhotoOr( ctx, R, x + 40, y + 40, w - 80, h - 80, P );
+			/* the postmark */
+			ctx.save(); ctx.translate( x + w - 150, y + h - 40 ); ctx.rotate( -0.2 ); ctx.strokeStyle = P.acc; ctx.lineWidth = 6; ctx.fillStyle = hexA( P.deep, 0.86 ); ctx.beginPath(); ctx.arc( 0, 0, 96, 0, Math.PI * 2 ); ctx.fill(); ctx.stroke(); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc( 0, 0, 80, 0, Math.PI * 2 ); ctx.stroke();
+			logo( ctx, 0, -34, 126, '#FFFFFF', 'center', A ); line( ctx, R.meta || watermark(), { x: 0, top: 2, lh: 34, size: 20, min: 13, weight: 600, color: P.acc, align: 'center', maxW: 134 } ); ctx.restore();
+			zNews( ctx, Object.assign( {}, R, { meta: '' } ), P, W, CH, A, o, y + h + 40, { t: { max: 60 }, f: { rule: false } } );
+		} ],
+		/* ৭ · ফিল্মের ফিতা */
+		zfilm: [ 'ফিল্মের ফিতা', 'block', function ( ctx, W, CH, R, P, o, A, d ) {
+			rect( ctx, 0, 0, W, CH, '#0D0F14' );
+			var fh = Math.round( CH * 0.56 ), y = 104, i;
+			rect( ctx, 0, y, W, fh, '#1B1E26' );
+			for ( i = 14; i < W; i += 62 ) { rfill( ctx, i, y + 14, 36, 26, 6, '#0D0F14' ); rfill( ctx, i, y + fh - 40, 36, 26, 6, '#0D0F14' ); }
+			var t = collageTiles( d, A ).slice( 0, 3 ), py = y + 54, ph = fh - 108;
+			if ( t.length < 2 ) { nPhotoOr( ctx, R, 24, py, W - 48, ph, P ); } else {
+				var big = Math.round( ( W - 60 ) * 0.62 ), rest = t.length - 1, rh = Math.round( ( ph - 12 * ( rest - 1 ) ) / rest );
+				nPhotoOr( ctx, R, 24, py, big, ph, P );
+				t.slice( 1 ).forEach( function ( g, j ) { cover( ctx, g.img, 36 + big, py + j * ( rh + 12 ), W - 60 - big, rh, g.focus, g.zoom ); } );
+			}
+			logo( ctx, 56, 36, 190, '#FFFFFF', 'left', A );
+			line( ctx, R.meta, { x: W - 56, top: 34, lh: 40, size: 25, color: 'rgba(255,255,255,.75)', align: 'right', maxW: 560 } );
+			zNews( ctx, Object.assign( {}, R, { meta: '' } ), P, W, CH, A, o, y + fh + 32, { foot: 106, t: { max: 58, min: 32, maxLines: 3 }, f: { rule: false, h: 90 } } );
+		} ],
+		/* ৮ · ভাঁজ করা কোণ */
+		zbhaj: [ 'ভাঁজ করা কোণ', 'rule', function ( ctx, W, CH, R, P, o, A ) {
+			var ph = Math.round( CH * 0.6 ), top = ph - 60, f = 130;
+			nPhotoOr( ctx, R, 0, 0, W, ph + 20, P ); nTopShade( ctx, W, 200, 0.5 );
+			logo( ctx, W - 56, 50, 190, '#FFFFFF', 'right', A );
+			rect( ctx, 0, ph + 20, W, CH - ph - 20, P.b );
+			ctx.save(); zShadow( ctx, 0.32, 34, -6 ); zPath( ctx, [ [ 40, top ], [ W - 40 - f, top ], [ W - 40, top + f ], [ W - 40, CH - 40 ], [ 40, CH - 40 ] ] ); ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.restore();
+			ctx.save(); zShadow( ctx, 0.25, 16, 4 ); nPoly( ctx, [ [ W - 40 - f, top ], [ W - 40, top + f ], [ W - 40 - f, top + f ] ], P.acc ); ctx.restore();
+			var y = top + 40;
+			if ( R.breaking ) { nBadge( ctx, R.tag, 84, y, 50 ); } else if ( R.tag ) { nTag( ctx, R.tag, 84, y, P, 'line' ); }
+			nText( ctx, R, P, 84, y + 66, W - 168, CH - 134, o, { light: true, max: 58, min: 34, maxLines: 4, by: R.long } );
+			line( ctx, R.meta, { x: 84, top: CH - 112, lh: 48, size: 25, min: 18, color: UKM, maxW: 400 } );
+			if ( ! cta( ctx, R.cta, W - 84, CH - 114, { h: 50, size: 23, align: 'right', fill: P.b, color: '#FFFFFF', maxW: 480 } ) ) { line( ctx, watermark(), { x: W - 84, top: CH - 110, lh: 44, size: 24, weight: 600, color: P.b, align: 'right' } ); }
+		} ],
+		/* ৯ · গোল ফোকাস */
+		zfocus: [ 'সাদা-কালোয় রঙিন ফোকাস', 'circle', function ( ctx, W, CH, R, P, o, A ) {
+			var ph = Math.round( CH * 0.66 ), D = Math.round( Math.min( W * 0.5, CH * 0.42 ) ), cy = Math.round( ph * 0.5 );
+			rect( ctx, 0, 0, W, CH, P.deep );
+			if ( R.photo ) {
+				ctx.drawImage( grayscaleCopy( R.photo, W, ph, R.focus, R.zoom ), 0, 0 );
+				rect( ctx, 0, 0, W, ph, hexA( P.deep, 0.45 ) );
+				circleImage( ctx, R.photo, W / 2 - D / 2, cy - D / 2, D, { rings: [ [ 14, P.acc ], [ 5, '#FFFFFF' ] ], focus: R.focus, zoom: Math.max( 1, +R.zoom || 1 ) } );
+			} else { nGrad( ctx, P, 0, 0, W, ph, 140 ); nGlow( ctx, P, W / 2, cy, D, 0.6 ); }
+			ctx.fillStyle = cssLinear( ctx, 180, 0, ph - 160, W, 160, [ [ 0, hexA( P.deep, 0 ) ], [ 1, P.deep ] ] ); ctx.fillRect( 0, ph - 160, W, 162 );
+			logo( ctx, 56, 50, 190, '#FFFFFF', 'left', A );
+			var y = ph - 34;
+			if ( R.breaking ) { nBadge( ctx, R.tag, W / 2 - 140, y, 54 ); } else if ( R.tag ) { nTag( ctx, R.tag, W / 2, y, P, 'amber', 'center' ); }
+			nText( ctx, R, P, 72, y + 70, W - 144, CH - 112, o, { align: 'center', max: 58, min: 34, maxLines: 3, by: R.long } );
+			nFoot( ctx, R, P, W, CH, A, { rule: false, h: 92 } );
+		} ],
+		/* ১০ · রঙের ধাপ */
+		zdhap: [ 'রঙের ধাপ', 'diag', function ( ctx, W, CH, R, P, o, A ) {
+			rect( ctx, 0, 0, W, CH, P.a );
+			var ph = Math.round( CH * 0.56 );
+			zClip( ctx, function () { zPath( ctx, [ [ 0, 0 ], [ W, 0 ], [ W, ph - 120 ], [ W * 0.66, ph - 120 ], [ W * 0.66, ph - 40 ], [ W * 0.33, ph - 40 ], [ W * 0.33, ph + 40 ], [ 0, ph + 40 ] ] ); }, function () { nPhotoOr( ctx, R, 0, 0, W, ph + 40, P ); nTopShade( ctx, W, 200, 0.45 ); } );
+			rect( ctx, W * 0.66, ph - 120, W * 0.34 + 1, 14, P.acc ); rect( ctx, W * 0.33, ph - 40, W * 0.33 + 1, 14, P.soft ); rect( ctx, 0, ph + 40, W * 0.33 + 1, 14, '#FFFFFF' );
+			ctx.fillStyle = hexA( P.mid, 0.4 ); ctx.fillRect( W * 0.66, ph - 106, W * 0.34, CH - ph + 106 );
+			logo( ctx, 56, 50, 190, '#FFFFFF', 'left', A );
+			zNews( ctx, R, P, W, CH, A, o, ph + 82, { t: { max: 60, min: 34 } } );
+		} ]
+	};
+	function nQuoteDot( ctx, cx, cy ) { ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc( cx, cy, 9, 0, Math.PI * 2 ); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc( cx, cy, 18, 0, Math.PI * 2 ); ctx.stroke(); }
+	/* an arch whose round top is not deeper than the box allows */
+	function archPathR( ctx, x, y, w, h ) { var r = Math.min( w / 2, h * 0.7 ); ctx.beginPath(); ctx.moveTo( x, y + h ); ctx.lineTo( x, y + r ); ctx.ellipse( x + w / 2, y + r, w / 2, r, 0, Math.PI, 0 ); ctx.lineTo( x + w, y + h ); ctx.closePath(); }
+
+	/* ---- মতামত: each entry [ label, ink set, draw ]. The words are never cut: the size steps down until all fit. */
+	function zoText( ctx, d, box, t, s ) {
+		s = s || {};
+		var r = ukFit( ctx, strKeepNl( d.title ), { w: box.w, h: box.h, max: s.max || 68, min: 26, fam: s.fam || 'serif', weight: s.weight || 700, lh: s.lh } );
+		return drawFit( ctx, r, { x: box.x, y: box.y, w: box.w, h: box.h, valign: s.valign || 'middle', align: s.align || 'left', color: t.ink, hi: t.hi, hiBg: t.hiBg } );
+	}
+	function zoEnd( ctx, W, CH, t, ct, A, o ) {
+		o = o || {};
+		if ( ! cta( ctx, ct, W - ( o.m || 64 ), CH - ( o.y || 92 ), { h: 50, size: 23, align: 'right', fill: t.acc, color: t.accInk || '#FFFFFF', maxW: 460 } ) ) { line( ctx, watermark(), { x: W - ( o.m || 64 ), top: CH - ( o.y || 92 ) + 8, lh: 36, size: 23, weight: 600, color: t.sub, align: 'right' } ); }
+	}
+	var ZO = {
+		khata: [ 'খাতার পাতা', { ink: '#1D2B4A', sub: '#5B6676', acc: '#C8102E', hi: '#C8102E', logo: '#025AB2', ring: '#C8102E', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			rect( ctx, 0, 0, W, CH, '#FFFDF5' );
+			for ( var y = 220; y < CH - 110; y += 58 ) { rect( ctx, 0, y, W, 2, 'rgba(2,90,178,.13)' ); }
+			rect( ctx, 128, 0, 3, CH, 'rgba(200,16,46,.45)' );
+			ctx.fillStyle = '#E4DFD0'; [ 0.14, 0.5, 0.86 ].forEach( function ( k ) { ctx.beginPath(); ctx.arc( 62, CH * k, 24, 0, Math.PI * 2 ); ctx.fill(); } );
+			logo( ctx, W - 64, 62, 180, t.logo, 'right', A ); line( ctx, label, { x: 164, top: 56, lh: 60, size: 44, min: 26, weight: 700, fam: 'serif', color: t.acc, maxW: 560 } );
+			ctx.strokeStyle = t.acc; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo( 166, 126 ); ctx.quadraticCurveTo( 260, 114, 370, 128 ); ctx.stroke(); ctx.lineCap = 'butt';
+			zoText( ctx, d, { x: 164, y: 170, w: W - 228, h: CH - 170 - 290 }, t, { fam: 'lit', weight: 400, max: 70 } );
+			authorRow( ctx, d, A, 164, CH - 256, 120, t.ink, t.sub, t.ring, W - 228 ); zoEnd( ctx, W, CH, t, ct, A );
+		} ],
+		rongblock: [ 'রঙের ব্লক', { ink: '#101828', sub: '#475467', acc: '#E5252A', hi: '#025AB2', logo: '#FFFFFF', ring: '#FFFFFF', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			var bh = Math.round( CH * 0.3 ), hasPh = false !== d.show_photo;
+			rect( ctx, 0, 0, W, CH, '#FFFFFF' ); rect( ctx, 0, 0, W * 0.5, bh, '#025AB2' ); rect( ctx, W * 0.5, 0, W * 0.25, bh / 2, '#FFC20E' ); rect( ctx, W * 0.75, 0, W * 0.25, bh / 2, '#E5252A' ); rect( ctx, W * 0.5, bh / 2, W * 0.5, bh / 2, '#0B2746' );
+			ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc( W * 0.75, 0, bh / 2, 0, Math.PI ); ctx.globalAlpha = 0.25; ctx.fill(); ctx.globalAlpha = 1;
+			logo( ctx, 56, 56, 200, '#FFFFFF', 'left', A ); line( ctx, label, { x: 56, top: bh - 100, lh: 64, size: 50, min: 28, weight: 700, fam: 'serif', color: '#FFFFFF', maxW: W * 0.5 - 90 } );
+			if ( hasPh ) { circleImage( ctx, A.authorPhoto, W - 64 - 220, bh - 130, 220, { rings: [ [ 10, '#FFFFFF' ] ], name: d.author_name } ); }
+			var y = bh + 40; line( ctx, d.author_name, { x: 64, top: y, lh: 52, size: 40, min: 26, weight: 700, fam: 'serif', color: t.ink, maxW: W - 400 } ); line( ctx, d.author_title, { x: 64, top: y + 52, lh: 38, size: 27, min: 18, color: t.sub, maxW: W - 400 } );
+			zoText( ctx, d, { x: 64, y: bh + 160, w: W - 128, h: CH - bh - 160 - 120 }, t, { max: 66 } ); rect( ctx, 0, CH - 14, W, 14, '#025AB2' ); zoEnd( ctx, W, CH, t, ct, A, { y: 88 } );
+		} ],
+		shadaporisor: [ 'সাদা পরিসর', { ink: '#111827', sub: '#6B7280', acc: '#111827', hi: '#025AB2', logo: '#111827', ring: '#111827', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			rect( ctx, 0, 0, W, CH, '#FFFFFF' ); ctx.strokeStyle = '#111827'; ctx.lineWidth = 2; ctx.strokeRect( 36, 36, W - 72, CH - 72 );
+			line( ctx, label, { x: 88, top: 84, lh: 44, size: 28, weight: 600, color: t.sub, maxW: 500 } ); logo( ctx, W - 88, 88, 170, t.logo, 'right', A ); rect( ctx, 88, 150, 90, 4, '#025AB2' );
+			zoText( ctx, d, { x: 88, y: 190, w: W - 176, h: CH - 190 - 270 }, t, { max: 78 } );
+			authorRow( ctx, d, A, 88, CH - 222, 110, t.ink, t.sub, '#025AB2', 560 ); zoEnd( ctx, W, CH, t, ct, A, { m: 88, y: 128 } );
+		} ],
+		raatkolam: [ 'রাতের কলাম', { ink: '#F8FAFC', sub: '#A9B8D0', acc: '#E9C46A', accInk: '#1A1305', hi: '#E9C46A', logo: '#E9C46A', ring: '#E9C46A' }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			shade( ctx, 0, 0, W, CH, [ [ 0, '#0B1230' ], [ 0.7, '#1A2456' ], [ 1, '#2B2A5E' ] ] ); starField( ctx, W, CH * 0.6, 90, 21 );
+			ctx.fillStyle = '#F4E3B2'; ctx.beginPath(); ctx.arc( W - 170, 170, 74, 0, Math.PI * 2 ); ctx.fill(); ctx.fillStyle = '#101A40'; ctx.beginPath(); ctx.arc( W - 200, 150, 66, 0, Math.PI * 2 ); ctx.fill();
+			logo( ctx, 64, 64, 180, t.logo, 'left', A ); line( ctx, label, { x: 64, top: 126, lh: 50, size: 36, min: 24, weight: 700, fam: 'serif', color: '#FFFFFF', maxW: 560 } );
+			zoText( ctx, d, { x: 64, y: 270, w: W - 128, h: CH - 270 - 270 }, t, { max: 70 } );
+			rect( ctx, 64, CH - 236, W - 128, 1.5, 'rgba(233,196,106,.5)' ); authorRow( ctx, d, A, 64, CH - 206, 124, t.ink, t.sub, t.ring, 580 ); zoEnd( ctx, W, CH, t, ct, A );
+		} ],
+		chithi: [ 'খোলা চিঠি', { ink: '#3A2A1A', sub: '#8A6B4A', acc: '#A63D2F', hi: '#A63D2F', logo: '#A63D2F', ring: '#A63D2F', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			rect( ctx, 0, 0, W, CH, '#D9C3A0' ); var i;
+			nPoly( ctx, [ [ 0, CH * 0.52 ], [ W / 2, CH * 0.8 ], [ W, CH * 0.52 ], [ W, CH ], [ 0, CH ] ], '#CDB38B' );
+			ctx.save(); zShadow( ctx, 0.3, 34 ); rect( ctx, 70, 56, W - 140, CH - 230, '#FFFBF2' ); ctx.restore();
+			for ( i = 70; i < W - 70; i += 60 ) { nPoly( ctx, [ [ i, 56 ], [ i + 26, 56 ], [ i + 16, 72 ], [ i - 10 < 70 ? 70 : i - 10, 72 ] ], ( i / 60 ) % 2 < 1 ? '#C8102E' : '#025AB2' ); }
+			line( ctx, label, { x: 118, top: 104, lh: 56, size: 40, min: 24, weight: 700, fam: 'serif', color: t.acc, maxW: 520 } ); logo( ctx, W - 118, 114, 170, t.logo, 'right', A );
+			zoText( ctx, d, { x: 118, y: 190, w: W - 236, h: CH - 230 + 56 - 190 - 40 }, t, { fam: 'lit', weight: 400, max: 64 } );
+			rect( ctx, 0, CH - 158, W, 158, '#A63D2F' ); authorRow( ctx, d, A, 70, CH - 134, 110, '#FFFFFF', '#F3D9C9', '#FFFFFF', 540 );
+			zoEnd( ctx, W, CH, { acc: '#FFFFFF', accInk: '#A63D2F', sub: '#F3D9C9' }, ct, A, { m: 70, y: 104 } );
+		} ],
+		typo: [ 'টাইপরাইটার', { ink: '#1C1C1C', sub: '#6B6B6B', acc: '#1C1C1C', accInk: '#FFFFFF', hi: '#C8102E', logo: '#1C1C1C', ring: '#1C1C1C', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			rect( ctx, 0, 0, W, CH, '#23272E' ); var by = CH - 210, i;
+			ctx.save(); zShadow( ctx, 0.5, 30, 4 ); rect( ctx, 90, 48, W - 180, by - 20, '#FBFAF6' ); ctx.restore();
+			rfill( ctx, 40, by, W - 80, 40, 20, '#0E1014' ); ctx.fillStyle = '#C8102E'; ctx.fillRect( W / 2 - 60, by + 14, 120, 12 );
+			for ( i = 0; i < 12; i++ ) { ctx.fillStyle = 'rgba(255,255,255,.07)'; ctx.beginPath(); ctx.arc( 70 + i * 86, CH - 20, 26, 0, Math.PI * 2 ); ctx.fill(); }
+			line( ctx, label, { x: 140, top: 92, lh: 50, size: 34, weight: 700, color: '#C8102E', maxW: 500 } ); logo( ctx, W - 140, 98, 170, t.logo, 'right', A );
+			ctx.setLineDash( [ 12, 8 ] ); ctx.strokeStyle = '#9A9A9A'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo( 140, 156 ); ctx.lineTo( W - 140, 156 ); ctx.stroke(); ctx.setLineDash( [] );
+			zoText( ctx, d, { x: 140, y: 180, w: W - 280, h: by - 210 }, t, { max: 62, lh: 1.5 } );
+			authorRow( ctx, d, A, 64, CH - 146, 110, '#FFFFFF', '#B9C0CB', '#FFFFFF', 540 ); zoEnd( ctx, W, CH, { acc: '#FFFFFF', accInk: '#1C1C1C', sub: '#B9C0CB' }, ct, A, { y: 116 } );
+		} ],
+		lekhokjanala: [ 'লেখকের জানালা', { ink: '#0B1E3F', sub: '#4A5568', acc: '#025AB2', hi: '#025AB2', hiBg: 'rgba(255,194,14,.4)', logo: '#025AB2', ring: '#025AB2', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			rect( ctx, 0, 0, W, CH, '#EAF2FB' ); var has = false !== d.show_photo && A.authorPhoto, pw = 330, ph = Math.min( 460, Math.round( CH * 0.36 ) ), px = W - pw - 64, py = CH - ph - 24;
+			ctx.fillStyle = '#FFC20E'; ctx.beginPath(); ctx.arc( W - 60, 60, 200, 0, Math.PI * 2 ); ctx.fill();
+			logo( ctx, 64, 64, 190, t.logo, 'left', A ); pill( ctx, label, 64, 126, { fill: t.acc, color: '#FFFFFF', size: 28, h: 56, weight: 700 } );
+			zoText( ctx, d, { x: 64, y: 230, w: W - 128, h: py - 270 }, t, { max: 68 } );
+			if ( has ) { archPathR( ctx, px - 12, py - 12, pw + 24, ph + 36 ); ctx.fillStyle = t.acc; ctx.fill(); zClip( ctx, function () { archPathR( ctx, px, py, pw, ph + 24 ); }, function () { cover( ctx, A.authorPhoto, px, py, pw, ph + 24, d.author_focus, 1 ); } ); }
+			var mw = has ? px - 110 : W - 128, ny = py + 40; rect( ctx, 64, ny - 14, 80, 6, '#FFC20E' );
+			line( ctx, d.author_name, { x: 64, top: ny + 8, lh: 66, size: 50, min: 28, weight: 700, fam: 'serif', color: t.ink, maxW: mw } ); line( ctx, d.author_title, { x: 64, top: ny + 76, lh: 42, size: 28, min: 18, color: t.sub, maxW: mw } );
+			if ( ! cta( ctx, ct, 64, CH - 92, { h: 50, size: 23, fill: t.acc, color: '#FFFFFF', maxW: mw } ) ) { line( ctx, watermark(), { x: 64, top: CH - 84, lh: 36, size: 23, weight: 600, color: t.sub } ); }
+		} ],
+		noromrong: [ 'নরম রং', { ink: '#2B2140', sub: '#6A5F80', acc: '#7A4FD0', hi: '#7A4FD0', logo: '#5B3BA8', ring: '#FFFFFF', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			rect( ctx, 0, 0, W, CH, '#FBF7FF' );
+			[ [ 0.05, 0.08, 420, '#FFD6E8' ], [ 0.95, 0.2, 460, '#D9D2FF' ], [ 0.12, 0.92, 440, '#CFEFFF' ], [ 0.9, 0.95, 420, '#FFE9C7' ] ].forEach( function ( b ) { var g = ctx.createRadialGradient( W * b[ 0 ], CH * b[ 1 ], 0, W * b[ 0 ], CH * b[ 1 ], b[ 2 ] ); g.addColorStop( 0, b[ 3 ] ); g.addColorStop( 1, hexA( b[ 3 ], 0 ) ); ctx.fillStyle = g; ctx.fillRect( 0, 0, W, CH ); } );
+			logo( ctx, W / 2, 60, 200, t.logo, 'center', A );
+			var has = false !== d.show_photo, D = has ? 180 : 0, y = 130; if ( has ) { circleImage( ctx, A.authorPhoto, W / 2 - 90, y, D, { rings: [ [ 8, '#FFFFFF' ] ], name: d.author_name } ); y += D + 20; }
+			line( ctx, d.author_name, { x: W / 2, top: y, lh: 52, size: 38, min: 24, weight: 700, fam: 'serif', color: t.ink, align: 'center', maxW: 800 } ); line( ctx, [ str( d.author_title ), label ].filter( Boolean ).join( ' · ' ), { x: W / 2, top: y + 52, lh: 38, size: 25, min: 17, color: t.sub, align: 'center', maxW: 840 } );
+			y += 118; ctx.save(); zShadow( ctx, 0.12, 40 ); rfill( ctx, 56, y, W - 112, CH - y - 116, 36, 'rgba(255,255,255,.88)' ); ctx.restore();
+			zoText( ctx, d, { x: 104, y: y + 30, w: W - 208, h: CH - y - 176 }, t, { max: 62, align: 'center' } );
+			if ( ! cta( ctx, ct, W / 2, CH - 86, { h: 50, size: 23, center: true, fill: t.acc, color: '#FFFFFF', maxW: 700 } ) ) { line( ctx, watermark(), { x: W / 2, top: CH - 80, lh: 36, size: 23, weight: 600, color: t.sub, align: 'center' } ); }
+		} ],
+		prothompata: [ 'প্রথম পাতা', { ink: '#15130E', sub: '#5A5240', acc: '#B3141B', hi: '#B3141B', logo: '#15130E', ring: '#15130E', light: true }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			paperBg( ctx, W, CH, '#F7F1E3' ); logo( ctx, W / 2, 44, 300, t.logo, 'center', A ); rect( ctx, 56, 114, W - 112, 5, t.ink ); rect( ctx, 56, 124, W - 112, 1.5, t.ink );
+			line( ctx, label, { x: W / 2, top: 130, lh: 50, size: 30, weight: 700, color: t.acc, align: 'center', maxW: 700 } ); rect( ctx, 56, 184, W - 112, 1.5, t.ink );
+			var cw = 280, x = 56 + cw + 34, bot = CH - 110, has = false !== d.show_photo && A.authorPhoto, ph = Math.min( 360, Math.round( CH * 0.32 ) ), y = 216;
+			rect( ctx, x - 17, 206, 1.5, bot - 206, t.ink );
+			if ( has ) { ctx.drawImage( grayscaleCopy( A.authorPhoto, cw, ph, d.author_focus, 1 ), 56, y ); ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.strokeRect( 56, y, cw, ph ); y += ph + 20; }
+			var r = fit( ctx, str( d.author_name ), { w: cw, maxLines: 2, max: 38, min: 24, lh: 1.25 } ), b = drawFit( ctx, r, { x: 56, y: y, w: cw, color: t.ink } ); r = fit( ctx, str( d.author_title ), { w: cw, maxLines: 4, max: 25, min: 18, lh: 1.4, weight: 400, fam: 'sans' } ); drawFit( ctx, r, { x: 56, y: b.bottom + 8, w: cw, color: t.sub } );
+			zoText( ctx, d, { x: x, y: 212, w: W - 56 - x, h: bot - 230 }, t, { max: 62 } ); rect( ctx, 56, bot, W - 112, 3, t.ink ); zoEnd( ctx, W, CH, t, ct, A, { m: 56, y: 82 } );
+		} ],
+		kothabolun: [ 'কথার বুদবুদ', { ink: '#FFFFFF', sub: '#D7F5EC', acc: '#FFC20E', accInk: '#1B1400', hi: '#FFE08A', logo: '#FFFFFF', ring: '#FFC20E' }, function ( ctx, W, CH, d, A, t, label, ct ) {
+			shade( ctx, 0, 0, W, CH, [ [ 0, '#0E8F78' ], [ 1, '#075E54' ] ] ); ukDots( ctx, W, CH, 'rgba(255,255,255,.08)', 44 );
+			logo( ctx, 64, 60, 190, '#FFFFFF', 'left', A ); line( ctx, label, { x: W - 64, top: 56, lh: 50, size: 34, min: 22, weight: 700, color: t.acc, align: 'right', maxW: 480 } );
+			var bx = 56, by = 140, bw = W - 112, bh = CH - 140 - 290; ctx.save(); zShadow( ctx, 0.3, 30 ); ctx.fillStyle = '#FFFFFF'; rrect( ctx, bx, by, bw, bh, 44 ); ctx.fill(); nPoly( ctx, [ [ 130, by + bh - 4 ], [ 250, by + bh - 4 ], [ 142, by + bh + 58 ] ], '#FFFFFF' ); ctx.restore();
+			zoText( ctx, d, { x: bx + 50, y: by + 34, w: bw - 100, h: bh - 68 }, { ink: '#0B2A26', hi: '#0E8F78', hiBg: 'rgba(255,194,14,.35)' }, { max: 68 } );
+			authorRow( ctx, d, A, 64, CH - 206, 136, '#FFFFFF', t.sub, t.ring, 600 ); zoEnd( ctx, W, CH, t, ct, A );
+		} ]
+	};
+
+	/* ---- উক্তি কার্ড ৩১–৪০ */
+	function ukFoot( ctx, R, W, CH, x, maxW, c, al ) { var h = ukWhoH( R ), y = CH - 84 - h; ukWho( ctx, R, x, y, maxW, c, al ); return y; }
+	Object.assign( UK, {
+		ukkhaam: [ function ( ctx, W, CH, R, P, o, A ) {
+			rect( ctx, 0, 0, W, CH, mixHex( P.tint, '#FFFFFF', 0.35 ) ); var hi = nHi( P, true, o ), i, x = 48, y = 48, w = W - 96, h = CH - 96;
+			for ( i = 0; i < W + CH; i += 72 ) { zClip( ctx, function () { ctx.beginPath(); ctx.rect( x, y, w, h ); ctx.rect( x + w - 26, y + 26, -( w - 52 ), h - 52 ); }, function () { nPoly( ctx, [ [ i, 0 ], [ i + 36, 0 ], [ i + 36 - CH, CH ], [ i - CH, CH ] ], ( i / 72 ) % 2 ? P.b : '#D7261E' ); } ); }
+			rect( ctx, x + 26, y + 26, w - 52, h - 52, '#FFFFFF' );
+			var sw = 250, sh = 300, sx = W - 48 - 26 - 40 - sw, sy = 114; ctx.save(); zShadow( ctx, 0.22, 18, 6 ); rect( ctx, sx, sy, sw, sh, '#FFFFFF' ); ctx.restore(); ctx.fillStyle = '#FFFFFF';
+			for ( i = 0; i <= 10; i++ ) { [ sy, sy + sh ].forEach( function ( yy ) { ctx.beginPath(); ctx.arc( sx + i * sw / 10, yy, 8, 0, 7 ); ctx.fill(); } ); }
+			zClip( ctx, function () { ctx.beginPath(); ctx.rect( sx + 18, sy + 18, sw - 36, sh - 36 ); }, function () { ukImg( ctx, R, P, sx + 18, sy + 18, sw - 36, sh - 36 ); } );
+			ctx.strokeStyle = hexA( P.a, 0.55 ); ctx.lineWidth = 4; ctx.beginPath(); ctx.arc( sx - 6, sy + sh - 20, 70, 0, 7 ); ctx.stroke(); ctx.lineWidth = 3; [ 0, 16, 32 ].forEach( function ( k ) { ctx.beginPath(); ctx.moveTo( sx - 200, sy + sh - 40 + k ); ctx.bezierCurveTo( sx - 160, sy + sh - 60 + k, sx - 120, sy + sh - 20 + k, sx - 76, sy + sh - 40 + k ); ctx.stroke(); } );
+			logo( ctx, 114, 122, 190, P.b, 'left', A ); ukPill( ctx, R.tag, 114, 190, 'left', { fill: P.acc, color: P.accInk } );
+			var wt = CH - 130 - ukWhoH( R ), top = sy + sh + 56; ukText( ctx, R, { x: 114, y: top, w: W - 228, h: wt - 36 - top }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 62, min: 24 } );
+			rect( ctx, 114, wt - 18, 70, 5, '#D7261E' ); ukWho( ctx, R, 114, wt, W - 460, { name: P.deep, role: UKM } ); ukSite( ctx, W - 114, CH - 138, UKM, 'right' );
+		}, 'চিঠির খাম', { shape: 'side', tone: 'light', cap: 2, photo: 'opt', wants: 'tall', isNew: true } ],
+		ukinbox: [ function ( ctx, W, CH, R, P, o, A ) {
+			rect( ctx, 0, 0, W, CH, '#EEF2F7' ); rect( ctx, 0, 0, W, 176, P.b ); var hi = nHi( P, true, o );
+			ukCircle( ctx, R, P, 56, 32, 112, [ [ 5, '#FFFFFF' ] ] ); line( ctx, R.name || 'উক্তি', { x: 196, top: 40, lh: 54, size: 38, min: 24, weight: 700, color: '#FFFFFF', maxW: W - 480 } ); line( ctx, R.role || R.tag, { x: 196, top: 94, lh: 38, size: 25, min: 17, color: P.tint, maxW: W - 480 } ); logo( ctx, W - 56, 68, 190, '#FFFFFF', 'right', A );
+			var x = 56, y = 226, w = W - 150, h = CH - 226 - 190; ctx.save(); zShadow( ctx, 0.14, 24, 8 ); rfill( ctx, x, y, w, h, 44, '#FFFFFF' ); nPoly( ctx, [ [ x + 70, y + h - 2 ], [ x + 170, y + h - 2 ], [ x + 76, y + h + 46 ] ], '#FFFFFF' ); ctx.restore();
+			ukText( ctx, R, { x: x + 48, y: y + 40, w: w - 96, h: h - 110 }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 66, min: 24, fam: 'sans', weight: 600 } );
+			line( ctx, R.src || watermark(), { x: x + w - 40, top: y + h - 58, lh: 36, size: 22, min: 16, color: UKM, align: 'right', maxW: w - 120 } );
+			var by = CH - 146, bw = 300; rfill( ctx, W - 56 - bw, by, bw, 84, 42, P.b ); line( ctx, 'আপনি কী বলেন?', { x: W - 56 - bw / 2, top: by, lh: 84, size: 29, min: 20, weight: 600, color: '#FFFFFF', align: 'center', maxW: bw - 40 } ); ukSite( ctx, 56, CH - 118, UKM, 'left' );
+		}, 'ইনবক্সের বার্তা', { shape: 'circle', tone: 'light', cap: 3, photo: 'opt', wants: 'any', isNew: true } ],
+		uktorongo: [ function ( ctx, W, CH, R, P, o, A ) {
+			nGrad( ctx, P, 0, 0, W, CH, 150 ); var rnd = ukRand( 41 ), my = Math.round( CH * 0.23 ), D = Math.round( Math.min( 270, CH * 0.24 ) ), i;
+			for ( i = 0; i < 54; i++ ) { var bx = 20 + i * ( W - 40 ) / 54, far = Math.abs( bx - W / 2 ) / ( W / 2 ), bh = ( 24 + rnd() * 150 ) * ( 1 - far * 0.55 ); rfill( ctx, bx, my - bh / 2, 10, bh, 5, i % 5 ? hexA( '#FFFFFF', 0.28 ) : P.acc ); }
+			ukCircle( ctx, R, P, W / 2 - D / 2, my - D / 2, D, [ [ 9, P.acc ], [ 24, hexA( P.deep, 0.75 ) ] ] ); logo( ctx, 60, 48, 170, '#FFFFFF', 'left', A ); ukPill( ctx, R.tag, W - 60, 40, 'right', { fill: hexA( '#FFFFFF', 0.16 ), color: '#FFFFFF' } );
+			var wt = ukFoot( ctx, R, W, CH, W / 2, W - 200, { name: '#FFFFFF', role: P.tint }, 'center' ), top = my + D / 2 + 60; ukText( ctx, R, { x: 80, y: top, w: W - 160, h: wt - 34 - top }, { align: 'center', ink: '#FFFFFF', hi: P.acc, max: 66, min: 26 } ); ukSite( ctx, W / 2, CH - 62, 'rgba(255,255,255,.7)', 'center' );
+		}, 'কণ্ঠের তরঙ্গ', { shape: 'circle', tone: 'dark', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		uknokshi: [ function ( ctx, W, CH, R, P, o, A ) {
+			rect( ctx, 0, 0, W, CH, '#FFF9EC' ); var hi = { hi: '#B3141B' }, m = 44;
+			zStitch( ctx, m, W - m, m, '#B3141B', '#0A6B4B' ); zStitch( ctx, m, W - m, CH - m, '#B3141B', '#0A6B4B' ); ctx.save(); ctx.translate( m, 0 ); ctx.rotate( Math.PI / 2 ); zStitch( ctx, m + 30, CH - m - 30, 0, '#B3141B', '#0A6B4B' ); ctx.restore(); ctx.save(); ctx.translate( W - m, 0 ); ctx.rotate( Math.PI / 2 ); zStitch( ctx, m + 30, CH - m - 30, 0, '#B3141B', '#0A6B4B' ); ctx.restore();
+			var D = Math.round( Math.min( 270, CH * 0.22 ) ), top = 150, i; logo( ctx, W / 2, 84, 190, '#0A6B4B', 'center', A );
+			for ( i = 0; i < 16; i++ ) { ctx.save(); ctx.translate( W / 2, top + D / 2 + 20 ); ctx.rotate( i * Math.PI / 8 ); ctx.fillStyle = i % 2 ? '#E9A23B' : '#B3141B'; ctx.beginPath(); ctx.ellipse( 0, -D / 2 - 16, 17, 26, 0, 0, 7 ); ctx.fill(); ctx.restore(); }
+			ukCircle( ctx, R, P, W / 2 - D / 2, top + 20, D, [ [ 8, '#FFF9EC' ] ] );
+			var wt = CH - 122 - ukWhoH( R ), y = top + D + 84; ukText( ctx, R, { x: 120, y: y, w: W - 240, h: wt - 40 - y }, { align: 'center', ink: '#2A2115', hi: hi.hi, max: 60, min: 24 } ); flourish( ctx, W / 2, wt - 18, 200, '#0A6B4B' ); ukWho( ctx, R, W / 2, wt, W - 260, { name: '#B3141B', role: '#5F533C' }, 'center' ); ukSite( ctx, W / 2, CH - 112, '#5F533C', 'center' );
+		}, 'নকশিকাঁথা', { shape: 'circle', tone: 'light', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		ukneon: [ function ( ctx, W, CH, R, P, o, A ) {
+			rect( ctx, 0, 0, W, CH, '#0A0B14' ); var c1 = o.palette && 'auto' !== o.palette ? P.soft : '#22D3EE', c2 = '#F472B6', i; for ( i = 0; i < CH; i += 90 ) { rect( ctx, 0, i, W, 1, 'rgba(255,255,255,.035)' ); }
+			var glow = function ( c, lw, f ) { ctx.save(); ctx.strokeStyle = c; ctx.lineWidth = lw; ctx.shadowColor = c; ctx.shadowBlur = 38; f(); ctx.stroke(); ctx.shadowBlur = 14; ctx.stroke(); ctx.restore(); };
+			var D = Math.round( Math.min( 290, CH * 0.25 ) ), x = 64, y = 130; glow( c1, 6, function () { rrect( ctx, 40, y + D / 2, W - 80, CH - y - D / 2 - 40, 46 ); } ); rect( ctx, x + 14, y + D / 2 - 20, D + 40, 40, '#0A0B14' ); ukCircle( ctx, R, P, x + 34, y, D, [] ); glow( c2, 7, function () { ctx.beginPath(); ctx.arc( x + 34 + D / 2, y + D / 2, D / 2 + 12, 0, 7 ); } );
+			logo( ctx, W - 64, 56, 190, '#FFFFFF', 'right', A ); ukPill( ctx, R.tag, W - 84, y + D / 2 + 34, 'right', { border: c2, color: '#FFFFFF' } );
+			var wt = CH - 84 - ukWhoH( R ), top = y + D + 50; ukText( ctx, R, { x: 90, y: top, w: W - 180, h: wt - 30 - top }, { ink: '#FFFFFF', hi: c1, max: 64, min: 24, fam: 'sans' } ); ukWho( ctx, R, 90, wt, W - 420, { name: c1, role: '#C7CBE0' } ); ukSite( ctx, W - 90, CH - 100, '#C7CBE0', 'right' );
+		}, 'নিয়ন আলো', { shape: 'circle', tone: 'dark', cap: 2, photo: 'opt', wants: 'any', isNew: true } ],
+		uktiket: [ function ( ctx, W, CH, R, P, o, A ) {
+			nGrad( ctx, P, 0, 0, W, CH, 145 ); var hi = nHi( P, true, o ), x = 52, y = 124, w = W - 104, h = CH - 200, st = Math.round( h * 0.4 ), cy = y + st, i;
+			logo( ctx, W / 2, 50, 220, '#FFFFFF', 'center', A ); ctx.save(); zShadow( ctx, 0.35, 34 ); rfill( ctx, x, y, w, h, 34, '#FFFFFF' ); ctx.restore();
+			zClip( ctx, function () { rrect( ctx, x, y, w, h, 34 ); }, function () { nGrad( ctx, { a: P.deep, b: P.mid }, x, y, w, st, 200 ); zClip( ctx, function () { ctx.beginPath(); ctx.rect( x, y, w, st ); }, function () { nGlow( ctx, P, x + w * 0.74, y + st * 0.4, st * 0.9, 0.7 ); } ); if ( ! ukPerson( ctx, R.img, x + w * 0.5, y + 14, w * 0.48, st - 14, R.pf, R.pz ) ) { ukMarks66( ctx, x + w - 300, y + st * 0.3, 120, P.acc ); } } );
+			ukWho( ctx, R, x + 44, cy - 34 - ukWhoH( R ), w * 0.5 - 50, { name: '#FFFFFF', role: '#E5ECF6' } ); ctx.fillStyle = P.b; [ x, x + w ].forEach( function ( q ) { ctx.beginPath(); ctx.arc( q, cy, 30, 0, 7 ); ctx.fill(); } );
+			ctx.save(); ctx.setLineDash( [ 16, 14 ] ); ctx.strokeStyle = hexA( P.a, 0.4 ); ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo( x + 44, cy + 14 ); ctx.lineTo( x + w - 44, cy + 14 ); ctx.stroke(); ctx.restore();
+			ukText( ctx, R, { x: x + 50, y: cy + 40, w: w - 100, h: h - st - 130 }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 60, min: 22 } ); for ( i = 0; i < 30; i++ ) { rect( ctx, x + 50 + i * 8, y + h - 66, i % 3 ? 3 : 5, 40, UKI ); } line( ctx, R.tag, { x: x + w - 50, top: y + h - 66, lh: 40, size: 25, min: 18, weight: 700, color: P.b, align: 'right', maxW: 480 } ); ukSite( ctx, W / 2, CH - 56, 'rgba(255,255,255,.8)', 'center' );
+		}, 'টিকিট', { shape: 'top', tone: 'dark', cap: 2, photo: 'need', wants: 'wide', isNew: true } ],
+		ukdeyal: [ function ( ctx, W, CH, R, P, o, A ) {
+			var wall = mixHex( P.b, '#FFFFFF', 0.12 ); rect( ctx, 0, 0, W, CH, wall ); nGlow( ctx, P, W / 2, 80, 620, 0.6 ); var fw = 400, fh = Math.round( Math.min( 470, CH * 0.36 ) ), x = ( W - fw ) / 2, y = 120;
+			ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo( x + 40, y ); ctx.lineTo( W / 2, 40 ); ctx.lineTo( x + fw - 40, y ); ctx.stroke(); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.arc( W / 2, 40, 9, 0, 7 ); ctx.fill();
+			ctx.save(); zShadow( ctx, 0.45, 40, 20 ); rect( ctx, x, y, fw, fh, '#C79A3B' ); ctx.restore(); ctx.fillStyle = cssLinear( ctx, 135, x, y, fw, fh, [ [ 0, '#F1D58A' ], [ 0.5, '#A97B25' ], [ 1, '#E9C76F' ] ] ); ctx.fillRect( x, y, fw, fh ); rect( ctx, x + 20, y + 20, fw - 40, fh - 40, '#FFFDF6' ); zClip( ctx, function () { ctx.beginPath(); ctx.rect( x + 42, y + 42, fw - 84, fh - 84 ); }, function () { ukImg( ctx, R, P, x + 42, y + 42, fw - 84, fh - 84 ); } );
+			logo( ctx, 56, 52, 170, '#FFFFFF', 'left', A ); ukPill( ctx, R.tag, W - 56, 46, 'right', { fill: P.acc, color: P.accInk } );
+			var wt = ukFoot( ctx, R, W, CH, W / 2, W - 200, { name: P.acc, role: '#FFFFFF' }, 'center' ), top = y + fh + 46; ukText( ctx, R, { x: 76, y: top, w: W - 152, h: wt - 26 - top }, { align: 'center', ink: '#FFFFFF', hi: P.acc, max: 62, min: 24 } ); ukSite( ctx, W / 2, CH - 62, 'rgba(255,255,255,.8)', 'center' );
+		}, 'দেয়ালের ছবি', { shape: 'top', tone: 'dark', cap: 2, photo: 'need', wants: 'tall', isNew: true } ],
+		ukjyamiti: [ function ( ctx, W, CH, R, P, o, A ) {
+			rect( ctx, 0, 0, W, CH, '#FFFFFF' ); var hi = nHi( P, true, o ), u = Math.round( W / 4 ), k = Math.min( u, Math.round( CH * 0.2 ) ), i; var cell = [ [ 0, 0, P.b ], [ 1, 0, P.acc ], [ 0, 1, '#E5252A' ], [ 1, 1, P.deep ] ];
+			cell.forEach( function ( c ) { rect( ctx, c[ 0 ] * u, c[ 1 ] * k, u + 1, k + 1, c[ 2 ] ); } ); ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); ctx.moveTo( 0, k ); ctx.arc( 0, 0, Math.min( u, k ), Math.PI / 2, 0, true ); ctx.lineTo( 0, 0 ); ctx.fill(); ctx.fillStyle = P.deep; ctx.beginPath(); ctx.arc( u * 1.5, k / 2, k * 0.3, 0, 7 ); ctx.fill(); nPoly( ctx, [ [ 0, 2 * k ], [ u, k ], [ u, 2 * k ] ], '#FFFFFF' ); for ( i = 0; i < 4; i++ ) { rect( ctx, u, k + 14 + i * k / 4, u, k / 8, P.soft ); }
+			zClip( ctx, function () { ctx.beginPath(); ctx.rect( 2 * u, 0, 2 * u, 2 * k ); }, function () { ukImg( ctx, R, P, 2 * u, 0, 2 * u, 2 * k ); } );
+			logo( ctx, 64, 2 * k + 40, 190, P.b, 'left', A ); ukPill( ctx, R.tag, W - 64, 2 * k + 32, 'right', { fill: '#E5252A', color: '#FFFFFF' } );
+			var wt = CH - 80 - ukWhoH( R ), top = 2 * k + 116; ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wt - 34 - top }, { ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 68, min: 24, fam: 'sans' } ); rect( ctx, 64, wt - 18, 40, 10, P.b ); rect( ctx, 104, wt - 18, 40, 10, P.acc ); rect( ctx, 144, wt - 18, 40, 10, '#E5252A' ); ukWho( ctx, R, 64, wt, W - 400, { name: P.deep, role: UKM } ); ukSite( ctx, W - 64, CH - 78, UKM, 'right' );
+		}, 'জ্যামিতিক রং', { shape: 'side', tone: 'light', cap: 2, photo: 'need', wants: 'wide', isNew: true } ],
+		uklalsobuj: [ function ( ctx, W, CH, R, P, o, A ) {
+			shade( ctx, 0, 0, W, CH, [ [ 0, '#00745A' ], [ 1, '#00483A' ] ] ); var D = Math.round( Math.min( 560, CH * 0.5 ) ), cx = W - D / 2 - 30, cy = D / 2 + 70; ctx.fillStyle = '#E5252A'; ctx.beginPath(); ctx.arc( cx, cy, D / 2, 0, 7 ); ctx.fill();
+			if ( R.img && ukAlpha( R.img ) ) { ukPerson( ctx, R.img, cx - D / 2, cy - D / 2 - 30, D, D + 30, R.pf, R.pz ); } else { ukCircle( ctx, R, P, cx - D * 0.42, cy - D * 0.42, D * 0.84, [] ); }
+			logo( ctx, 64, 64, 200, '#FFFFFF', 'left', A ); ukPill( ctx, R.tag, 64, 130, 'left', { fill: '#FFFFFF', color: '#00614B' } ); ukMarks66( ctx, 64, cy - 60, 110, '#FFC20E' );
+			var wt = CH - 74 - ukWhoH( R ), top = cy + D / 2 + 36; ukText( ctx, R, { x: 64, y: top, w: W - 128, h: wt - 40 - top }, { ink: '#FFFFFF', hi: '#FFC20E', max: 62, min: 22 } ); rect( ctx, 64, wt - 20, 90, 6, '#E5252A' ); ukWho( ctx, R, 64, wt, W - 400, { name: '#FFC20E', role: '#D3EDE5' } ); ukSite( ctx, W - 64, CH - 76, '#D3EDE5', 'right' );
+		}, 'লাল-সবুজ', { shape: 'circle', tone: 'dark', cap: 2, photo: 'need', wants: 'any', isNew: true } ],
+		ukardho: [ function ( ctx, W, CH, R, P, o, A ) {
+			var hi = nHi( P, true, o ), rr = W * 0.62, cy = Math.round( CH * ( ukLong( R ) ? 1.1 : 1.04 ) ); rect( ctx, 0, 0, W, CH, ukLight( P ) ); [ [ 46, P.acc ], [ 24, P.b ] ].forEach( function ( q ) { ctx.fillStyle = q[ 1 ]; ctx.beginPath(); ctx.arc( W / 2, cy, rr * 0.8 + q[ 0 ], 0, 7 ); ctx.fill(); } );
+			var top0 = cy - rr * 0.8; zClip( ctx, function () { ctx.beginPath(); ctx.arc( W / 2, cy, rr * 0.8, 0, 7 ); }, function () { nGrad( ctx, { a: P.deep, b: P.mid }, 0, top0, W, CH - top0, 180 ); if ( ! ukPerson( ctx, R.img, W * 0.24, top0 + 24, W * 0.52, CH - top0 - 60, R.pf, R.pz ) ) { ukMarks66( ctx, W / 2 - 105, top0 + 60, 104, P.acc ); } shade( ctx, 0, CH - 150, W, 150, [ [ 0, hexA( P.deep, 0 ) ], [ 1, P.deep ] ] ); } );
+			logo( ctx, 64, 60, 190, P.b, 'left', A ); ukPill( ctx, R.tag, W - 64, 52, 'right', { fill: P.b, color: '#FFFFFF' } ); ukText( ctx, R, { x: 72, y: 136, w: W - 144, h: top0 - 84 - 136 - ukWhoH( R ) }, { align: 'center', ink: UKI, hi: hi.hi, hiBg: hi.hiBg, max: 70, min: 22 } );
+			ukWho( ctx, R, W / 2, top0 - 62 - ukWhoH( R ), W - 200, { name: P.b, role: UKM }, 'center' ); ukSite( ctx, W / 2, CH - 50, 'rgba(255,255,255,.8)', 'center' );
+		}, 'অর্ধবৃত্ত', { shape: 'top', tone: 'light', cap: 2, photo: 'need', wants: 'any', isNew: true } ]
+	} );
+	var NOTUN = { quote: {}, news: {}, feature: {}, category: {}, breaking: {}, opinion: {} };
+	( function () {
+		[ 'ukkhaam', 'ukinbox', 'uktorongo', 'uknokshi', 'ukneon', 'uktiket', 'ukdeyal', 'ukjyamiti', 'uklalsobuj', 'ukardho' ].forEach( function ( id ) { NOTUN.quote[ id ] = 1; } );
+		[ 'news', 'feature', 'category', 'breaking' ].forEach( function ( ty ) {
+			XDRAW[ ty ] = XDRAW[ ty ] || {};
+			Object.keys( ZN ).forEach( function ( id ) {
+				templates[ ty ].presets[ id ] = ZN[ id ][ 0 ]; NOTUN[ ty ][ id ] = 1;
+				XDRAW[ ty ][ id ] = function ( c, W, H, d, o, A ) {
+					var CH = H - ( o.ad ? STRIP_H : 0 ), R = nRoles( ty, d, A, o ), P = npal( d, o );
+					if ( 1200 === W ) { nLand( ZN[ id ][ 1 ], c, W, CH, R, P, o, A, d, {}, ty ); return; }
+					if ( R.breaking && R.tag === 'ব্রেকিং' ) { R.tag = 'ব্রেকিং নিউজ'; }
+					ZN[ id ][ 2 ]( c, W, CH, R, P, o, A, d );
+				};
+			} );
+		} );
+		Object.keys( ZO ).forEach( function ( id ) {
+			templates.opinion.presets[ id ] = ZO[ id ][ 0 ]; NOTUN.opinion[ id ] = 1;
+			XDRAW.opinion[ id ] = function ( c, W, H, d, o, A ) {
+				var CH = H - ( o.ad ? STRIP_H : 0 ), t = ZO[ id ][ 1 ], label = str( d.label ) || 'মতামত';
+				if ( 1200 === W ) { rect( c, 0, 0, W, H, t.light ? '#FFFDF7' : '#0B1230' ); opinionXLand( c, W, H, d, o, A, t.light ? Object.assign( {}, t, { logo: '#FFFFFF' === t.logo ? '#025AB2' : t.logo } ) : t, label ); return; }
+				ZO[ id ][ 2 ]( c, W, CH, d, A, t, label, ctaText( d, o ) );
+			};
+		} );
+	}() );
+	GROUP_LABELS.notun = 'নতুন ১০';
+
 	/* 2.4.14 উক্তি কার্ড: after every older quote design, in their own section */
 	( function () {
 		var pr = Object.assign( {}, templates.quote.presets );
@@ -4494,7 +4867,57 @@
 		sada:  { label: 'সাদা ও নীল', dark: false },
 		kalo:  { label: 'কালো ও হলুদ', dark: true }
 	};
+	/* 2.9.3 (r70): ten more looks. `deco` paints the page, `lay` places the words: left, center or card (a white sheet). */
+	var CRX = {
+		akash:   { label: 'ভোরের আকাশ', bg: [ [ 0, '#BFE3FF' ], [ 0.6, '#FFF1DC' ], [ 1, '#FFD9B8' ] ], ink: '#14304D', sub: '#4B6480', acc: '#F0762B', hi: '#C2410C', logo: '#025AB2', deco: 'sun' },
+		banglar: { label: 'লাল-সবুজ', bg: [ [ 0, '#00745A' ], [ 1, '#00483A' ] ], ink: '#FFFFFF', sub: '#CDEBE2', acc: '#E5252A', hi: '#FFD75E', logo: '#FFFFFF', swipe: '#FFD75E', deco: 'disc' },
+		nokshi:  { label: 'নকশিকাঁথা', bg: [ [ 0, '#FFF9EC' ], [ 1, '#FBEFD6' ] ], ink: '#2A2115', sub: '#6B5C40', acc: '#B3141B', hi: '#B3141B', logo: '#0A6B4B', deco: 'stitch', lay: 'center' },
+		khata:   { label: 'খাতার পাতা', bg: [ [ 0, '#FFFEF8' ], [ 1, '#FFFDF0' ] ], ink: '#1D2B4A', sub: '#5B6676', acc: '#025AB2', hi: '#C8102E', hiBg: 'rgba(255,214,90,.45)', logo: '#025AB2', deco: 'grid' },
+		begun:   { label: 'বেগুনি আভা', bg: [ [ 0, '#2A0F5C' ], [ 0.55, '#6D28D9' ], [ 1, '#DB2777' ] ], ink: '#FFFFFF', sub: '#EBDDFF', acc: '#FDE047', accInk: '#2A0F5C', hi: '#FDE047', logo: '#FFFFFF', deco: 'mesh', lay: 'center' },
+		komola:  { label: 'কমলা পোস্টার', bg: [ [ 0, '#FF7A1A' ], [ 1, '#F2500F' ] ], ink: '#FFFFFF', sub: '#FFE7D6', acc: '#1B1B1B', hi: '#1B1B1B', logo: '#FFFFFF', deco: 'number' },
+		kachh:   { label: 'সাদা কার্ড', bg: [ [ 0, '#0A6FD1' ], [ 1, '#013A75' ] ], ink: '#0B1E3F', sub: '#4A5568', acc: '#FFC20E', accInk: '#1B1400', hi: '#025AB2', hiBg: 'rgba(255,194,14,.35)', logo: '#FFFFFF', deco: 'dots', lay: 'card' },
+		mati:    { label: 'মাটির রং', bg: [ [ 0, '#F3E3D3' ], [ 1, '#E7CDB4' ] ], ink: '#43261A', sub: '#7B5A45', acc: '#A4492B', hi: '#A4492B', logo: '#A4492B', deco: 'hills' },
+		neon:    { label: 'নিয়ন রাত', bg: [ [ 0, '#0A0B14' ], [ 1, '#14152A' ] ], ink: '#FFFFFF', sub: '#BFC5E6', acc: '#22D3EE', accInk: '#05202A', hi: '#F9A8D4', logo: '#FFFFFF', deco: 'neon' },
+		sobuj:   { label: 'চায়ের বাগান', bg: [ [ 0, '#ECF8EC' ], [ 1, '#D2EBD3' ] ], ink: '#123524', sub: '#4B6B59', acc: '#1F7A46', hi: '#1F7A46', logo: '#1F7A46', deco: 'leaf', lay: 'card' }
+	};
+	function crxDark( t ) { return lum( t.bg[ 0 ][ 1 ] ) < 0.45; }
+	function crxTheme( id ) {
+		var t = CRX[ id ], dk = crxDark( t ) || 'komola' === id;
+		return Object.assign( { accInk: '#FFFFFF', mark: hexA( dk ? '#FFFFFF' : t.acc, dk ? 0.18 : 0.2 ), pill: dk ? 'rgba(255,255,255,.18)' : hexA( t.ink, 0.08 ), line: dk ? 'rgba(255,255,255,.25)' : hexA( t.ink, 0.16 ) }, t, 'card' === t.lay && dk ? { outInk: '#FFFFFF', swipe: t.acc } : {} );
+	}
+	function crxDeco( ctx, W, H, T, d ) {
+		var i, k = T.deco; ctx.save();
+		if ( 'sun' === k ) { ctx.globalAlpha = 0.5; [ 260, 190, 120 ].forEach( function ( r, j ) { ctx.fillStyle = [ '#FFE3B8', '#FFD08A', '#FFB04D' ][ j ]; ctx.beginPath(); ctx.arc( W - 90, H - 40, r, 0, 7 ); ctx.fill(); } ); }
+		else if ( 'disc' === k ) { ctx.fillStyle = '#E5252A'; ctx.beginPath(); ctx.arc( W - 40, H * 0.13, 210, 0, 7 ); ctx.fill(); ctx.globalAlpha = 0.08; ctx.fillStyle = '#FFFFFF'; for ( i = 0; i < 8; i++ ) { ctx.beginPath(); ctx.arc( i * W / 7, H + 30, 130, 0, 7 ); ctx.fill(); } }
+		else if ( 'stitch' === k ) { zStitch( ctx, 30, W - 30, 26, '#B3141B', '#0A6B4B' ); zStitch( ctx, 30, W - 30, H - 36, '#0A6B4B', '#B3141B' ); }
+		else if ( 'grid' === k ) { for ( i = 0; i < W; i += 40 ) { rect( ctx, i, 0, 1, H, 'rgba(37,99,235,.09)' ); } for ( i = 0; i < H; i += 40 ) { rect( ctx, 0, i, W, 1, 'rgba(37,99,235,.09)' ); } rect( ctx, 36, 0, 3, H, 'rgba(229,37,42,.4)' ); }
+		else if ( 'mesh' === k ) { [ [ 0.1, 0.15, 480, '#F472B6' ], [ 0.95, 0.6, 520, '#38BDF8' ], [ 0.3, 1, 460, '#FB923C' ] ].forEach( function ( b ) { var g = ctx.createRadialGradient( W * b[ 0 ], H * b[ 1 ], 0, W * b[ 0 ], H * b[ 1 ], b[ 2 ] ); g.addColorStop( 0, hexA( b[ 3 ], 0.5 ) ); g.addColorStop( 1, hexA( b[ 3 ], 0 ) ); ctx.fillStyle = g; ctx.fillRect( 0, 0, W, H ); } ); }
+		else if ( 'number' === k ) { ctx.globalAlpha = 0.16; line( ctx, bnDigits( Math.max( 1, +d.n || 1 ) ), { x: W + 20, top: H - 640, lh: 640, size: 720, weight: 700, color: '#FFFFFF', align: 'right' } ); ctx.globalAlpha = 1; rect( ctx, 0, 0, 22, H, '#1B1B1B' ); }
+		else if ( 'dots' === k ) { ukDots( ctx, W, H, 'rgba(255,255,255,.12)', 40 ); }
+		else if ( 'hills' === k ) { [ [ 0.86, '#D9B08C' ], [ 0.91, '#C78B62' ], [ 0.955, '#A4492B' ] ].forEach( function ( q, j ) { waveFill( ctx, 0, W, H * q[ 0 ], 24, j * 1.9, hexA( q[ 1 ], 0.38 ), H ); } ); }
+		else if ( 'neon' === k ) { [ [ 26, '#22D3EE' ], [ 40, '#F472B6' ] ].forEach( function ( q ) { ctx.strokeStyle = q[ 1 ]; ctx.lineWidth = 4; ctx.shadowColor = q[ 1 ]; ctx.shadowBlur = 26; rrect( ctx, q[ 0 ], q[ 0 ], W - 2 * q[ 0 ], H - 2 * q[ 0 ], 40 ); ctx.stroke(); } ); }
+		else if ( 'leaf' === k ) { vine( ctx, 0, 0, 1.5, 'rgba(31,122,70,.28)', 0 ); vine( ctx, W, H, 1.5, 'rgba(31,122,70,.28)', 2 ); }
+		ctx.restore();
+	}
+	/* the cover and the last slide have no white sheet, so they use the ink for the page itself */
+	function crxOut( T ) { return T.outInk ? Object.assign( {}, T, { ink: T.outInk, sub: 'rgba(255,255,255,.82)', hi: T.acc, hiBg: '' } ) : T; }
+	/* a quote slide of the new looks */
+	function crxLine( ctx, W, H, d, o, A, id ) {
+		var T = crTheme( id, o ), tall = H > 1150, card = 'card' === T.lay, mid = 'center' === T.lay, out = T.outInk || T.ink, m = 76;
+		crBg( ctx, W, H, T, id, d ); logo( ctx, m, 62, 170, T.logo, 'left', A ); crPage( ctx, W, H, Object.assign( {}, T, { ink: out } ), d );
+		var tag = [ str( d.kicker ), str( d.title ) ].filter( Boolean ).join( ' · ' ), foot = tall ? 220 : 190, top = tall ? 250 : ( card ? 234 : 210 );
+		if ( tag ) { line( ctx, tag, { x: mid ? W / 2 : m, top: 128, lh: 40, size: 24, min: 18, weight: 600, color: out, align: mid ? 'center' : 'left', maxW: W - 2 * m } ); }
+		var bx = { x: m, y: top, w: W - 2 * m, h: H - top - foot };
+		if ( card ) { ctx.save(); zShadow( ctx, 0.25, 34 ); rfill( ctx, 56, top - 50, W - 112, bx.h + 60, 40, '#FFFFFF' ); ctx.restore(); ukBadge( ctx, W - 140, top - 50, 46, T.acc, T.accInk ); bx = { x: 104, y: top + 14, w: W - 208, h: bx.h - 40 }; }
+		else { ukMarks66( ctx, mid ? W / 2 - 74 : m - 4, top - ( tall ? 40 : 36 ), 72, 'number' === T.deco ? '#1B1B1B' : T.acc ); bx.y += 60; bx.h -= 70; }
+		var len = unmark( str( d.text ) ).length, r = ukFit( ctx, strKeepNl( d.text ), { w: bx.w, h: bx.h, max: len < 70 ? 86 : len < 130 ? 72 : len < 200 ? 62 : 54, min: 28, lh: 1.36, fam: 'grid' === T.deco ? 'lit' : 'serif', weight: 'grid' === T.deco ? 400 : 700 } );
+		drawFit( ctx, r, { x: bx.x, y: bx.y, w: bx.w, h: bx.h, valign: 'middle', align: mid ? 'center' : 'left', color: T.ink, hi: T.hi, hiBg: T.hiBg } );
+		var To = Object.assign( {}, T, { ink: out, sub: T.outInk ? 'rgba(255,255,255,.82)' : T.sub } );
+		crWho( ctx, m, H - foot + ( card ? 60 : 44 ), W - 2 * m - 290, To, d, A, 84 ); crSwipe( ctx, W - 12, H - foot + ( card ? 80 : 64 ), To, d );
+	}
+	Object.keys( CRX ).forEach( function ( k ) { CR[ k ] = { label: CRX[ k ].label, dark: crxDark( CRX[ k ] ), isNew: true }; } );
 	function crTheme( id, o ) {
+		if ( CRX[ id ] ) { return crxTheme( id ); }
 		var P = o.palette && NP[ o.palette ] && 'shok' !== o.palette ? NP[ o.palette ] : ( 'lal' === id ? UK_RED : UK_BLUE );
 		var T = {
 			nil:   { bg: [ [ 0, P.deep ], [ 0.65, P.a ], [ 1, P.b ] ], ink: '#FFFFFF', sub: 'rgba(255,255,255,.78)', acc: P.acc, accInk: P.accInk, hi: P.acc, mark: 'rgba(255,255,255,.16)', logo: '#FFFFFF', pill: 'rgba(255,255,255,.16)', line: 'rgba(255,255,255,.22)' },
@@ -4506,9 +4929,10 @@
 		return T || crTheme( 'nil', o );
 	}
 	var CR_STORY = 0;
-	function crBg( ctx, W, H, T, id ) {
+	function crBg( ctx, W, H, T, id, d ) {
 		if ( CR_STORY ) { return; }
 		ctx.fillStyle = cssLinear( ctx, 160, 0, 0, W, H, T.bg ); ctx.fillRect( 0, 0, W, H );
+		if ( T.deco ) { crxDeco( ctx, W, H, T, d || {} ); return; }
 		if ( 'kagoj' === id ) { /* faint ruled lines, like a page */
 			ctx.save(); ctx.strokeStyle = 'rgba(31,42,55,.05)'; ctx.lineWidth = 2;
 			for ( var y = 140; y < H; y += 64 ) { ctx.beginPath(); ctx.moveTo( 0, y ); ctx.lineTo( W, y ); ctx.stroke(); }
@@ -4545,8 +4969,8 @@
 		line( ctx, 'সোয়াইপ করুন', { x: ax - 62, top: y, lh: 44, size: 27, weight: 700, color: col, align: 'right' } );
 	}
 	function crCover( ctx, W, H, d, o, A, id ) {
-		var T = crTheme( id, o ), tall = H > 1150;
-		crBg( ctx, W, H, T, id );
+		var T = crxOut( crTheme( id, o ) ), tall = H > 1150;
+		crBg( ctx, W, H, T, id, d );
 		var ph = A.image ? Math.round( H * ( tall ? 0.46 : 0.42 ) ) : 0;
 		if ( ph ) {
 			if ( ! CR_STORY ) { cover( ctx, A.image, 0, 0, W, ph, d.focus, d.zoom ); }
@@ -4565,8 +4989,9 @@
 		crSwipe( ctx, W, H - 92, T, d );
 	}
 	function crLine( ctx, W, H, d, o, A, id ) {
+		if ( CRX[ id ] ) { crxLine( ctx, W, H, d, o, A, id ); return; }
 		var T = crTheme( id, o ), tall = H > 1150;
-		crBg( ctx, W, H, T, id );
+		crBg( ctx, W, H, T, id, d );
 		logo( ctx, 64, 54, 160, T.logo, 'left', A );
 		crPage( ctx, W, H, T, d );
 		var y = 128;
@@ -4584,8 +5009,8 @@
 		crSwipe( ctx, W, H - foot + 60, T, d );
 	}
 	function crEnd( ctx, W, H, d, o, A, id ) {
-		var T = crTheme( id, o ), tall = H > 1150;
-		crBg( ctx, W, H, T, id );
+		var T = crxOut( crTheme( id, o ) ), tall = H > 1150;
+		crBg( ctx, W, H, T, id, d );
 		crPage( ctx, W, H, T, d );
 		/* measure first, then centre the block between the page number and the logo */
 		var cta = str( d.cta ) || 'পুরো লেখাটি পড়ুন', tr = null, D = tall ? 150 : 120, who = str( d.author );
@@ -4620,7 +5045,7 @@
 				/* 9:16 story/reel: the same slide inside the safe zone (Facebook/Instagram bars cover about 250 px on top and
 				   300 px at the bottom); the background runs edge to edge, the cover photo reaches the top edge */
 				var top = 220, ih = H - top - 280, T = crTheme( id, o );
-				crBg( c, W, H, T, id );
+				crBg( c, W, H, T, id, d );
 				if ( 'cover' === k && A.image ) { cover( c, A.image, 0, 0, W, top + Math.round( ih * 0.46 ), d.focus, d.zoom ); }
 				c.save(); c.translate( 0, top ); CR_STORY = top;
 				try { f( c, W, ih, d, o, A, id ); } finally { CR_STORY = 0; c.restore(); }
@@ -5183,6 +5608,8 @@
 		/* 2.4.4 */
 		groupOf: groupOf,
 		isNil: function ( preset ) { return !! NIL[ preset ]; },
+		/* 2.9.3: the designs added last, per type — the studios mark them "নতুন" */
+		newDesigns: ( function () { var m = {}; Object.keys( NOTUN ).forEach( function ( k ) { m[ k ] = Object.keys( NOTUN[ k ] ); } ); m.carousel = Object.keys( CRX ); return m; }() ),
 		quoteDesigns: ( function () { var m = {}; Object.keys( UK ).forEach( function ( k ) { m[ k ] = Object.assign( { label: UK[ k ][ 1 ] }, UK[ k ][ 2 ] ); } ); return m; }() ),
 		groupLabels: GROUP_LABELS,
 		palettes: ( function () { var o = {}; Object.keys( NP ).forEach( function ( k ) { if ( 'shok' !== k ) { o[ k ] = NP[ k ].label; } } ); return o; }() ),

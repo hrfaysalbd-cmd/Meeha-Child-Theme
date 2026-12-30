@@ -98,7 +98,28 @@ function meeha_studio_types() {
 			$types[ $type ]['presets'] += $nil;
 		}
 	}
+	foreach ( meeha_studio_notun_presets() as $type => $new ) {
+		if ( isset( $types[ $type ] ) ) {
+			$types[ $type ]['presets'] += $new;
+		}
+	}
 	return apply_filters( 'meeha_studio_types', $types );
+}
+
+/**
+ * নতুন ১০ (2.9.3): ten designs for the news family and ten for মতামত. They are drawn in cards.js (ZN, ZO); keep the ids in sync.
+ *
+ * @return array type => [ preset => label ]
+ */
+function meeha_studio_notun_presets() {
+	$news = array( 'zkagoj' => 'খবরের কাগজ', 'zmag' => 'ম্যাগাজিন প্রচ্ছদ', 'zline' => 'লাইনে লাইনে পাটা', 'zjanala' => 'খিলান জানালা', 'zphone' => 'মোবাইল নোটিফিকেশন', 'zticket' => 'ডাকটিকিট', 'zfilm' => 'ফিল্মের ফিতা', 'zbhaj' => 'ভাঁজ করা কোণ', 'zfocus' => 'সাদা-কালোয় রঙিন ফোকাস', 'zdhap' => 'রঙের ধাপ' );
+	return array(
+		'news'     => $news,
+		'feature'  => $news,
+		'category' => $news,
+		'breaking' => $news,
+		'opinion'  => array( 'khata' => 'খাতার পাতা', 'rongblock' => 'রঙের ব্লক', 'shadaporisor' => 'সাদা পরিসর', 'raatkolam' => 'রাতের কলাম', 'chithi' => 'খোলা চিঠি', 'typo' => 'টাইপরাইটার', 'lekhokjanala' => 'লেখকের জানালা', 'noromrong' => 'নরম রং', 'prothompata' => 'প্রথম পাতা', 'kothabolun' => 'কথার বুদবুদ' ),
+	);
 }
 
 /**

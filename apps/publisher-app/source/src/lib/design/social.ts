@@ -55,7 +55,6 @@ const coverBrand: Template = {
   about: 'লোগো, স্লোগান, ওয়েবসাইট ও সোশ্যাল ঠিকানা — সব ডিভাইসে দেখা যায় এমন জায়গায়',
   sizes: COVER_SIZES,
   pal: 'nil',
-  isNew: true,
   fields: [
     { key: 'tagline', label: 'স্লোগান', type: 'textarea', rows: 2, mark: true },
     { key: 'sub', label: 'ছোট লেখা', type: 'text' },
@@ -131,7 +130,6 @@ const feature: Template = {
   about: 'ওয়েবসাইটের ফিচার ছবি ও লিংক প্রিভিউ: বিভাগ, শিরোনাম, ছবি, লোগো',
   sizes: ['og', 'sq', 'pt', 'yt', 'story'],
   pal: 'nil',
-  isNew: true,
   fields: [
     { key: 'cat', label: 'বিভাগ', type: 'text', half: true },
     { key: 'style', label: 'ধরন', type: 'select', half: true, options: [{ value: 'split', label: 'ছবি পাশে' }, { value: 'full', label: 'পুরো ছবিতে' }, { value: 'card', label: 'সাদা কার্ড' }] },
@@ -220,7 +218,6 @@ const msConfetti: Template = {
   name: 'কনফেটি উৎসব',
   about: 'প্ল্যাটফর্মের রঙে বিশাল সংখ্যা, চারপাশে কনফেটি',
   sizes: MS_SIZES,
-  isNew: true,
   fields: MS_FIELDS,
   defaults: msDefaults('আমরা এখন'),
   draw(v, c) {
@@ -350,7 +347,6 @@ const msTotal: Template = {
   about: 'মোট পাঠক-দর্শক আর প্রতিটি প্ল্যাটফর্মের সংখ্যা এক কার্ডে',
   sizes: ['sq', 'pt', 'story'],
   pal: 'nil',
-  isNew: true,
   fields: [
     { key: 'title', label: 'বড় লেখা', type: 'textarea', rows: 2, mark: true },
     { key: 'total', label: 'মোট (খালি = যোগফল)', type: 'text', half: true },

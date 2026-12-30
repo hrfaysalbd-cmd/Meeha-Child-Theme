@@ -6,16 +6,21 @@
  * The news frames, name plates, intros, graphics, stickers and stingers are the ones of the
  * existing editor (lib/videoEdit), placed here as clips on the timeline.
  */
-import { DEFAULT_CONFIG, lookFilter, type EditConfig } from '../lib/videoEdit/config'
+import { DEFAULT_CONFIG, lookFilter, type EditConfig, type TransitionId } from '../lib/videoEdit/config'
+import { adClipFrame, type AdClip } from '../lib/videoEdit/adclip'
+import { drawTransition as drawMix, type TransitionKind } from '../lib/videoEdit/join'
 import { BRAND, FONT_BODY, FONT_DISPLAY, type LogoAsset } from '../lib/videoEdit/assets'
-import { drawCaption, drawFrameBands, drawLogoBug, drawScene, drawWatermark, makeScratch, sfxCues, themeOf, type DrawEnv, type Picture, type SfxKind } from '../lib/videoEdit/draw'
+import { drawCaption, drawCornerAd, drawFrameBands, drawLogoBug, drawProgress, drawScene, drawWatermark, makeScratch, sfxCues, themeOf, type DrawEnv, type Picture, type SfxKind } from '../lib/videoEdit/draw'
 import { drawGraphic, graphicRect } from '../lib/videoEdit/graphics'
 import type { HouseInfo } from '../lib/videoEdit/houseads'
 import { drawSticker, drawTransition } from '../lib/videoEdit/overlays'
 import { clamp, ease, lerp, win, type Ctx } from '../lib/videoEdit/motion'
 import { computeLayout, type Layout, type Rect, type SceneId } from '../lib/videoEdit/timeline'
 import { drawInfo } from './info'
-import { BASIC_SHAPES, canvasOf, clipEnd, mediaOf, type Clip, type Project, type TextProps, type View } from './model'
+import { drawMotion, moOf } from './motion'
+import { BASIC_SHAPES, canvasOf, clipEnd, isMix, mediaOf, type Clip, type MixId, type Project, type TextProps, type View } from './model'
+import { drawCall } from './call/draw'
+import { drawSubs } from './subsDraw'
 
 export interface Kit {
   logo: LogoAsset
@@ -33,6 +38,10 @@ export interface Pictures {
   /** The picture of a video / image clip at its source second (null while it loads). */
   get(c: Clip, src: number): Picture | null
   missing(mediaId: string): boolean
+  /** A picture of the project by its file (an advertiser's banner). */
+  still?(mediaId: string): Picture | null
+  /** A moving ad, decoded once and shown on a loop. */
+  loop?(mediaId: string): AdClip | null
 }
 
 export const srcTime = (c: Clip, T: number) => c.in + (T - c.start) * c.speed
@@ -48,20 +57,22 @@ export function activeClips(p: Project, T: number): Clip[] {
   return out
 }
 
-function configFor(p: Project, frame: Clip | undefined, brand?: Clip): EditConfig {
+export function configFor(p: Project, frame: Clip | undefined, brand?: Clip): EditConfig {
   const f = frame?.frame
   const b = brand?.brand
+  const a = brand?.ad
   return {
     ...DEFAULT_CONFIG,
     format: p.canvas,
     quality: '1080',
-    frame: f ? { ...DEFAULT_CONFIG.frame, id: f.id, title: f.title, kicker: f.kicker, footer: f.footer, ticker: f.ticker, adText: f.adText, date: f.date, titlePos: f.titlePos, titleScale: f.titleScale, badgeMode: f.badgeMode, badge: f.badge } : DEFAULT_CONFIG.frame,
-    logo: { ...DEFAULT_CONFIG.logo, on: b?.kind === 'logo', corner: b?.corner ?? 'tr', size: b?.size ?? 6, plate: b?.plate ?? true, style: b?.anim ?? 'reveal' },
-    watermark: { ...DEFAULT_CONFIG.watermark, on: b?.kind === 'watermark', size: b?.size ?? 6 },
+    frame: f ? { ...DEFAULT_CONFIG.frame, id: f.id, title: f.title, kicker: f.kicker, footer: f.footer, ticker: f.ticker, adText: f.adText, date: f.date, titlePos: f.titlePos, titleScale: f.titleScale, titleFont: f.titleFont, size: f.size, top: f.top, bottom: f.bottom, motion: f.motion, badgeMode: f.badgeMode, badge: f.badge } : DEFAULT_CONFIG.frame,
+    logo: { ...DEFAULT_CONFIG.logo, on: b?.kind === 'logo', corner: b?.corner ?? 'tr', size: b?.size ?? 6, plate: b?.plate ?? true, style: b?.anim ?? 'reveal', every: b?.every ?? 12 },
+    watermark: { ...DEFAULT_CONFIG.watermark, on: b?.kind === 'watermark', size: b?.size ?? 6, style: b?.style ?? 'hop', every: b?.every ?? 9, opacity: b?.alpha ?? 0.42, site: b?.site ?? true },
+    cornerAd: a ? { ...DEFAULT_CONFIG.cornerAd, ...a, on: true, opacity: 1 } : DEFAULT_CONFIG.cornerAd,
   }
 }
 
-function envFor(p: Project, kit: Kit, cfg: EditConfig, L: Layout, title: string, dur: number): DrawEnv {
+export function envFor(p: Project, kit: Kit, cfg: EditConfig, L: Layout, title: string, dur: number, more: Partial<DrawEnv> = {}): DrawEnv {
   return {
     cfg,
     L,
@@ -77,6 +88,7 @@ function envFor(p: Project, kit: Kit, cfg: EditConfig, L: Layout, title: string,
     house: kit.house,
     reporter: kit.reporter,
     scratch: kit.scratch,
+    ...more,
   }
 }
 
@@ -97,6 +109,7 @@ export function boxOf(p: Project, c: Clip, frame?: Clip): Rect {
   const r = { x: c.x * W, y: c.y * H, w: c.w * W, h: c.h * H }
   if (c.type === 'text' && c.text) r.h = layoutText(measurer(), c.text, r.w, Math.min(W, H)).h
   else if (c.type === 'graphic' && c.graphic) return graphicRect({ ...c.graphic, x: c.x, y: c.y, w: c.w, at: 0, dur: c.dur }, { x: 0, y: 0, w: W, h: H })
+  else if ((c.type === 'mograph' || c.type === 'call') && isFull(c) && frame?.frame?.inset) return videoArea(p, frame)
   else if ((c.type === 'video' || c.type === 'image') && isFull(c) && frame?.frame?.inset && below(p, c, frame)) return videoArea(p, frame)
   return r
 }
@@ -119,24 +132,68 @@ export function drawFrame(ctx: Ctx, p: Project, T: number, pics: Pictures, kit: 
   const act = activeClips(p, T)
   const frame = [...act].reverse().find((c) => c.type === 'frame')
   for (const c of act) {
+    const before = mixingAt(p, c, T)
     ctx.save()
-    drawClip(ctx, p, c, c.id === rest ? settled(c, T) : T, pics, kit, frame, W, H, s)
+    if (before) drawMixed(ctx, p, before, c, T, pics, kit, frame, W, H, s)
+    else drawClip(ctx, p, c, c.id === rest ? settled(c, T) : T, pics, kit, frame, W, H, s)
     ctx.restore()
   }
   for (const c of p.clips) {
-    if (c.trans === 'none' || c.start < 0.05) continue
+    if (c.trans === 'none' || isMix(c.trans) || c.start < 0.05) continue
     const half = c.transDur / 2
     if (T < c.start - half || T >= c.start + half) continue
     const t = p.tracks.find((x) => x.id === c.track)
     if (t?.hidden) continue
-    drawTransition(ctx, c.trans, (T - c.start + half) / c.transDur, frame?.frame?.inset ? videoArea(p, frame) : { x: 0, y: 0, w: W, h: H }, s, kit.scratch.box, kit.logo)
+    drawTransition(ctx, c.trans as TransitionId, (T - c.start + half) / c.transDur, frame?.frame?.inset ? videoArea(p, frame) : { x: 0, y: 0, w: W, h: H }, s, kit.scratch.box, kit.logo)
   }
   ctx.restore()
 }
 
+/** The clip just before `c` in its row, touching it. */
+export const clipBefore = (p: Project, c: Clip) => p.clips.find((x) => x.track === c.track && x !== c && Math.abs(clipEnd(x) - c.start) < 0.02)
+const mixLen = (c: Clip) => Math.min(c.transDur, c.dur * 0.9)
+/** While a crossfade runs, the clip it comes from: that one plays on past its cut (or holds its last picture). */
+export function mixingAt(p: Project, c: Clip, T: number): Clip | undefined {
+  if (!isMix(c.trans) || c.start < 0.05 || T >= c.start + mixLen(c)) return undefined
+  return clipBefore(p, c)
+}
+/** How much longer than its own length a clip is seen, because the next one melts out of it. */
+export function tailOf(p: Project, c: Clip): number {
+  const next = p.clips.find((x) => x.track === c.track && x !== c && isMix(x.trans) && x.start > 0.05 && Math.abs(clipEnd(c) - x.start) < 0.02)
+  return next ? mixLen(next) : 0
+}
+const MIX: Record<MixId, TransitionKind> = { 'x-fade': 'crossfade', 'x-blur': 'blur', 'x-zoom': 'zoom', 'x-left': 'slideLeft', 'x-up': 'slideUp', 'x-wipe': 'wipe', 'x-black': 'dipBlack', 'x-white': 'dipWhite', 'x-right': 'slideRight', 'x-down': 'slideDown', 'x-circle': 'circle', 'x-blinds': 'blinds', 'x-diagonal': 'diagonal', 'x-spin': 'spin', 'x-glitch': 'glitch' }
+let sides: [HTMLCanvasElement, HTMLCanvasElement] | null = null
+function drawMixed(ctx: Ctx, p: Project, a: Clip, b: Clip, T: number, pics: Pictures, kit: Kit, frame: Clip | undefined, W: number, H: number, s: number) {
+  sides ??= [document.createElement('canvas'), document.createElement('canvas')]
+  const k = ctx.getTransform().a
+  ;[a, b].forEach((c, i) => {
+    const cv = sides![i]
+    const w = Math.max(2, Math.round(W * k))
+    const h = Math.max(2, Math.round(H * k))
+    if (cv.width !== w || cv.height !== h) {
+      cv.width = w
+      cv.height = h
+    }
+    const g = cv.getContext('2d')!
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.clearRect(0, 0, w, h)
+    g.setTransform(k, 0, 0, k, 0, 0)
+    g.save()
+    // the leaving clip is over by its own clock: it stays on without its exit
+    drawClip(g, p, i ? c : { ...c, animOut: 'none' }, T, pics, kit, frame, W, H, s)
+    g.restore()
+  })
+  const r = frame?.frame?.inset ? videoArea(p, frame) : { x: 0, y: 0, w: W, h: H }
+  ctx.beginPath()
+  ctx.rect(r.x, r.y, r.w, r.h)
+  ctx.clip()
+  drawMix(ctx as CanvasRenderingContext2D, MIX[b.trans as MixId], sides[0], sides[1], (T - b.start) / mixLen(b), W, H)
+}
+
 function settled(c: Clip, T: number) {
-  if (c.type === 'video' || c.type === 'image' || c.type === 'scene') return T
-  const at = c.start + Math.min(c.dur * 0.6, Math.max(1.6, c.animIn === 'none' ? 0 : c.animInDur + 0.4, c.type === 'info' ? 3.2 : 0))
+  if (c.type === 'video' || c.type === 'image' || c.type === 'scene' || c.type === 'call') return T
+  const at = c.start + Math.min(c.dur * 0.6, Math.max(1.6, c.animIn === 'none' ? 0 : c.animInDur + 0.4, c.type === 'info' ? 3.2 : c.type === 'mograph' ? 2.4 : 0))
   return Math.min(Math.max(T, at), c.start + c.dur * 0.7)
 }
 
@@ -146,7 +203,8 @@ function drawClip(ctx: Ctx, p: Project, c: Clip, T: number, pics: Pictures, kit:
     const cfg = configFor(p, c)
     const L = computeLayout(cfg, W, H)
     ctx.globalAlpha *= c.opacity
-    drawFrameBands(ctx, envFor(p, kit, cfg, L, c.frame.title, c.dur), t)
+    const banner = c.frame.footer === 'ad-image' && c.frame.adMedia ? (pics.still?.(c.frame.adMedia) ?? null) : null
+    drawFrameBands(ctx, envFor(p, kit, cfg, L, c.frame.title, c.dur, { adImage: banner }), t)
     return
   }
   if (c.type === 'scene' && c.scene) {
@@ -162,10 +220,41 @@ function drawClip(ctx: Ctx, p: Project, c: Clip, T: number, pics: Pictures, kit:
     else drawLogoBug(ctx, env, t + 0.6)
     return
   }
+  if (c.type === 'ad' && c.ad) {
+    const cfg = configFor(p, frame, c)
+    const L = computeLayout(cfg, W, H)
+    const loop = c.media ? (pics.loop?.(c.media) ?? null) : null
+    ctx.globalAlpha *= c.opacity * (1 - win(T, c.start + c.dur - 0.4, c.start + c.dur))
+    ctx.beginPath()
+    ctx.rect(0, 0, W, H)
+    ctx.clip()
+    drawCornerAd(ctx, envFor(p, kit, cfg, L, '', c.dur, { cornerClip: loop, cornerAd: loop ? adClipFrame(loop, 0) : c.media ? (pics.still?.(c.media) ?? null) : null }), t + 1)
+    return
+  }
+  if (c.type === 'progress' && c.progress) {
+    const cfg = { ...configFor(p, frame), progress: { on: true, color: c.progress.color } }
+    drawProgress(ctx, envFor(p, kit, cfg, computeLayout(cfg, W, H), '', c.dur), t)
+    return
+  }
+  if (c.type === 'subs' && c.subs) {
+    const line = c.subs.items.find((x) => t >= x.at && t < x.end)
+    if (line) drawSubs(ctx, c.subs, line, t, videoArea(p, frame))
+    return
+  }
   if (c.type === 'lower' && c.lower) {
     const cfg = configFor(p, frame)
+    const L = computeLayout(cfg, W, H)
     ctx.globalAlpha *= c.opacity
-    drawCaption(ctx, envFor(p, kit, cfg, computeLayout(cfg, W, H), '', c.dur), { text: c.lower.text || ' ', sub: c.lower.sub, style: c.lower.style, pos: c.lower.pos, at: 0, dur: c.dur }, t, c.dur, themeOf(cfg.frame.id)?.accent ?? BRAND.red, 0)
+    // bigger or smaller from the corner it stands in, so it never leaves the picture
+    const v = L.video
+    const z = c.lower.scale
+    const pos = c.lower.pos
+    const ax = pos === 'bc' ? v.x + v.w / 2 : pos[1] === 'r' ? v.x + v.w : v.x
+    const ay = pos[0] === 't' ? v.y : v.y + v.h
+    ctx.translate(ax, ay)
+    ctx.scale(z, z)
+    ctx.translate(-ax, -ay)
+    drawCaption(ctx, envFor(p, kit, cfg, L, '', c.dur), { text: c.lower.text || ' ', sub: c.lower.sub, style: c.lower.style, pos: c.lower.pos, at: 0, dur: c.dur }, t, c.dur, themeOf(cfg.frame.id)?.accent ?? BRAND.red, 0)
     return
   }
 
@@ -189,7 +278,13 @@ function drawClip(ctx: Ctx, p: Project, c: Clip, T: number, pics: Pictures, kit:
   else if (c.type === 'text' && c.text) drawText(ctx, c.text, r, Math.min(W, H), c.animIn, c.animInDur, t)
   else if (c.type === 'shape' && c.shape) drawShape(ctx, c, r, W, H, t, s)
   else if (c.type === 'graphic' && c.graphic) drawGraphic(ctx, { ...c.graphic, x: c.x, y: c.y, w: c.w, at: 0, dur: c.dur }, { x: 0, y: 0, w: W, h: H }, t)
+  else if (c.type === 'mograph' && c.mo) drawMotion(ctx, c.mo, r, t, c.dur)
   else if (c.type === 'info') drawInfo(ctx, c, r, t)
+  else if (c.type === 'call' && c.call) {
+    const m = mediaOf(p, c)
+    // everything is in place from the first frame, which is also what a feed shows as the cover
+    drawCall(ctx, r, { c: c.call, talk: m?.talk, T: srcTime(c, T), t: t + 3, dur: c.dur, total: m?.duration ?? c.dur, photo: (id) => pics.still?.(id) ?? null })
+  }
 }
 
 /** An entrance at `k` (0 = not there, 1 = in place); an exit is the same thing run backwards. */
@@ -289,7 +384,24 @@ export function pictureRect(c: Clip, pw: number, ph: number, r: Rect, k: number)
   const px = 0.5 + c.panX / 2
   const py = 0.5 + c.panY / 2
   const e = soft(k)
+  const d = movedRect(c, pw, ph, r, k, fit, at, px, py, e)
+  if (c.motion === 'custom' || c.motion === 'parts') return d
+  // where the picture is smaller than its box there is nothing to slide behind the edge: it moves inside the box instead
+  return { ...d, x: d.x + (Math.max(0, r.w - d.w) / 2) * c.panX, y: d.y + (Math.max(0, r.h - d.h) / 2) * c.panY }
+}
+
+function movedRect(c: Clip, pw: number, ph: number, r: Rect, k: number, fit: 'cover' | 'contain', at: (f: 'cover' | 'contain', x: number, y: number, z: number) => Rect, px: number, py: number, e: number): Rect {
   switch (c.motion) {
+    case 'whole':
+      // "কেটে ভরাট" was chosen: it fills the box and moves only a little
+      return c.fit === 'cover' ? at('cover', px, py, 1 + 0.06 * e) : at('contain', px, py, lerp(0.88, 1, e))
+    case 'whole-out':
+      return c.fit === 'cover' ? at('cover', px, py, 1.06 - 0.06 * e) : at('contain', px, py, lerp(1, 0.88, e))
+    case 'float': {
+      const d = c.fit === 'cover' ? at('cover', px, py, 1.06) : at('contain', px, py, 0.92)
+      const room = Math.min(Math.abs(r.w - d.w) / 2, r.w * 0.04)
+      return { ...d, x: d.x + lerp(-room, room, e), y: d.y + Math.sin(k * Math.PI) * Math.min(Math.abs(r.h - d.h) / 2, r.h * 0.02) }
+    }
     case 'zoom-in':
       return at(fit, px, py, 1 + 0.18 * e)
     case 'zoom-out':
@@ -348,6 +460,36 @@ function blurredBack(kit: Kit, c: Clip, pic: Picture, r: Rect): HTMLCanvasElemen
   return cv
 }
 
+/** Footage filmed sideways, stood up. */
+function turned(pic: Picture, c: Clip, kit: Kit): Picture {
+  const side = c.turn !== 180
+  const [w, h] = side ? [pic.h, pic.w] : [pic.w, pic.h]
+  const key = `turn:${c.type === 'image' ? c.media : c.id}:${c.turn}`
+  let cv = kit.backs.get(key)
+  if (cv && c.type === 'image') return { src: cv, w: cv.width, h: cv.height }
+  if (!cv) {
+    cv = document.createElement('canvas')
+    kit.backs.set(key, cv)
+  }
+  if (cv.width !== w || cv.height !== h) {
+    cv.width = w
+    cv.height = h
+  }
+  const g = cv.getContext('2d')!
+  g.setTransform(1, 0, 0, 1, w / 2, h / 2)
+  g.rotate((c.turn * Math.PI) / 180)
+  g.drawImage(pic.src, -pic.w / 2, -pic.h / 2, pic.w, pic.h)
+  return { src: cv, w, h }
+}
+
+/** Where the subject is at source second `src`, gliding between the measured points. */
+function followAt(f: NonNullable<Clip['follow']>, src: number, flip: boolean) {
+  const q = clamp(src / f.step, 0, f.xs.length - 1)
+  const i = Math.floor(q)
+  const at = (v: number[]) => lerp(v[i] ?? 0.5, v[i + 1] ?? v[i] ?? 0.5, q - i)
+  return { x: flip ? 1 - at(f.xs) : at(f.xs), y: at(f.ys) }
+}
+
 function drawMedia(ctx: Ctx, p: Project, c: Clip, T: number, r: Rect, pics: Pictures, kit: Kit, s: number) {
   const m = mediaOf(p, c)
   const rad = c.radius * Math.min(r.w, r.h)
@@ -361,7 +503,8 @@ function drawMedia(ctx: Ctx, p: Project, c: Clip, T: number, r: Rect, pics: Pict
     drawMissing(ctx, r, m?.name ?? '', s)
     return
   }
-  const pic = pics.get(c, srcTime(c, T))
+  const raw = pics.get(c, srcTime(c, T))
+  const pic = raw && c.turn ? turned(raw, c, kit) : raw
   if (!pic) {
     if (isFull(c)) return
     path(0)
@@ -387,11 +530,20 @@ function drawMedia(ctx: Ctx, p: Project, c: Clip, T: number, r: Rect, pics: Pict
   path(0)
   ctx.clip()
   const k = motionAt(c, T)
-  const d = pictureRect(c, pic.w, pic.h, r, k)
+  const d = c.follow && c.motion === 'still' && c.fit === 'cover' && !c.turn ? viewRect(pic.w, pic.h, r, 'cover', { ...followAt(c.follow, srcTime(c, T), c.flip), z: c.zoom }) : pictureRect(c, pic.w, pic.h, r, k)
   const fills = d.x <= r.x + 0.5 && d.y <= r.y + 0.5 && d.x + d.w >= r.x + r.w - 0.5 && d.y + d.h >= r.y + r.h - 0.5
   ctx.imageSmoothingEnabled = true
   ctx.imageSmoothingQuality = 'high'
   if (!fills && c.fit === 'blur') ctx.drawImage(blurredBack(kit, c, pic, r), r.x, r.y, r.w, r.h)
+  if (!fills && c.fit === 'blur' && c.motion !== 'still' && !/\.(png|webp|gif)$/i.test(m.name)) {
+    // the whole picture stands out from its own blurred back
+    ctx.save()
+    ctx.shadowColor = 'rgba(0,0,0,0.5)'
+    ctx.shadowBlur = 40 * s * ctx.getTransform().a
+    ctx.fillStyle = '#000'
+    ctx.fillRect(d.x, d.y, d.w, d.h)
+    ctx.restore()
+  }
   const f = lookFilter({ ...DEFAULT_CONFIG.look, ...c.look })
   if (f) ctx.filter = ctx.filter && ctx.filter !== 'none' ? `${ctx.filter} ${f}` : f
   if (c.flip) {
@@ -425,6 +577,40 @@ function drawMedia(ctx: Ctx, p: Project, c: Clip, T: number, r: Rect, pics: Pict
     }
   } else ctx.drawImage(pic.src, d.x, d.y, d.w, d.h)
   ctx.filter = 'none'
+  drawLight(ctx, c, r, d)
+}
+
+/** Warmth, brought-out shadows and dark corners, over the picture alone. */
+function drawLight(ctx: Ctx, c: Clip, r: Rect, d: Rect) {
+  const { warmth, lift, vignette } = c.look
+  if (!warmth && !lift && !vignette) return
+  const x = Math.max(r.x, d.x)
+  const y = Math.max(r.y, d.y)
+  const w = Math.min(r.x + r.w, d.x + d.w) - x
+  const h = Math.min(r.y + r.h, d.y + d.h) - y
+  if (w <= 0 || h <= 0) return
+  const a = ctx.globalAlpha
+  ctx.globalCompositeOperation = 'soft-light'
+  if (lift) {
+    ctx.globalAlpha = a * lift * 0.75
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(x, y, w, h)
+  }
+  if (warmth) {
+    ctx.globalAlpha = a * Math.abs(warmth) * 0.6
+    ctx.fillStyle = warmth > 0 ? '#FF9A2E' : '#2E8BFF'
+    ctx.fillRect(x, y, w, h)
+  }
+  ctx.globalCompositeOperation = 'source-over'
+  if (vignette) {
+    ctx.globalAlpha = a * vignette * 0.85
+    const g = ctx.createRadialGradient(x + w / 2, y + h / 2, Math.min(w, h) * 0.32, x + w / 2, y + h / 2, Math.hypot(w, h) / 2)
+    g.addColorStop(0, 'rgba(0,0,0,0)')
+    g.addColorStop(1, 'rgba(0,0,0,1)')
+    ctx.fillStyle = g
+    ctx.fillRect(x, y, w, h)
+  }
+  ctx.globalAlpha = a
 }
 
 function drawMissing(ctx: Ctx, r: Rect, name: string, s: number) {
@@ -658,7 +844,9 @@ export function autoCues(p: Project): { t: number; kind: SfxKind; gain: number }
       const seg = { kind: 'intro' as const, t0: c.start, dur: c.dur, clipStart: 0, mainOffset: 0, rate: 1, scene: c.scene.id as SceneId }
       out.push(...sfxCues({ segments: [seg], duration: c.dur, mainStart: 0, mainDuration: 0 }, DEFAULT_CONFIG).filter((x) => x.t < clipEnd(c)))
     }
-    if (c.trans !== 'none' && c.start > 0.05) out.push({ t: Math.max(0, c.start - c.transDur / 2), kind: 'whoosh-fast', gain: 0.35 })
+    const cue = c.type === 'mograph' && c.mo?.sound ? moOf(c.mo.id)?.sfx : undefined
+    if (cue) out.push({ t: c.start + 0.02, kind: cue, gain: 0.45 })
+    if (c.trans !== 'none' && (!isMix(c.trans) || ['x-zoom', 'x-left', 'x-up', 'x-right', 'x-down', 'x-diagonal', 'x-spin'].includes(c.trans)) && c.start > 0.05) out.push({ t: Math.max(0, c.start - c.transDur / 2), kind: 'whoosh-fast', gain: 0.35 })
   }
   return out
 }

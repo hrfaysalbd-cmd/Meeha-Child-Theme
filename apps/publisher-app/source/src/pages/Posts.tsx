@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { AdminPostsApi, PostsApi, ApiError, type AdminPostListRow, type PostListFilter } from '../lib/api'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { AdminPostsApi, PostsApi, ApiError, type AdminPostListRow, type PostListFilter, type PostListQuery } from '../lib/api'
 import { useAuth } from '../lib/AuthContext'
 import { Badge, Banner, Button, Card, EmptyState, PageHeader, Spinner, Table, Td, Th, bnNumber, inputClass } from '../components/ui'
-import { IconCoin, IconExternalLink, IconEye, IconPencil, IconPhoto, IconTrash } from '../components/Icon'
+import { IconVideo, IconCoin, IconExternalLink, IconEye, IconPencil, IconPhoto, IconTrash } from '../components/Icon'
+import PostFilters, { FILTER_KEYS } from '../components/PostFilters'
 import { DeleteConfirmModal, RowMenu } from '../components/PostManagement'
 import { NEED_PUBLISHER_PERMISSION, bnDateTime, bnTime, usePostPermissions } from '../lib/postMeta'
 
@@ -139,43 +140,56 @@ export default function Posts() {
   // once and then dropped from history so a reload doesn't repeat it.
   const [notice, setNotice] = useState<string>(() => (location.state as { notice?: string } | null)?.notice ?? '')
   const [deleting, setDeleting] = useState<AdminPostListRow | null>(null)
-  const [filter, setFilter] = useState<PostListFilter>('all')
+  // Round 70 — the tab, the page and the filters live in the address (back from an article keeps them).
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') as PostListFilter | null
+  const filter: PostListFilter = tab && tabs.some((t) => t.value === tab) ? tab : 'all'
+  const page = Math.max(1, Number(params.get('page')) || 1)
+  const query = useMemo<PostListQuery>(() => Object.fromEntries(FILTER_KEYS.filter((k) => params.get(k)).map((k) => [k, params.get(k)])), [params])
+  /** false = the site's plugin is older than 1.44.0 and cannot filter */
+  const [canFilter, setCanFilter] = useState<boolean | null>(null)
+  const seq = useRef(0)
   const [items, setItems] = useState<AdminPostListRow[]>([])
-  const [page, setPage] = useState(1)
   const [pages, setPages] = useState(1)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  function load(f: PostListFilter, p: number) {
+  function go(f: PostListFilter, p: number, q: PostListQuery) {
+    const n = new URLSearchParams()
+    if (f !== 'all') n.set('tab', f)
+    for (const k of FILTER_KEYS) if (q[k]) n.set(k, q[k])
+    if (p > 1) n.set('page', String(p))
+    setParams(n, { replace: true })
+  }
+
+  function load(f: PostListFilter, p: number, q: PostListQuery) {
+    const mine = ++seq.current
     setLoading(true)
     setError('')
-    PostsApi.listAll(f, p)
+    PostsApi.listAll(f, p, q)
       .then((res) => {
+        if (mine !== seq.current) return // an older answer that came late
+        setCanFilter(!!res.filters)
         setItems(res.items)
         setPages(res.pages || 1)
         setTotal(res.total)
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'সমস্যা হয়েছে।'))
-      .finally(() => setLoading(false))
+      .catch((e) => mine === seq.current && setError(e instanceof Error ? e.message : 'সমস্যা হয়েছে।'))
+      .finally(() => mine === seq.current && setLoading(false))
   }
 
   useEffect(() => {
     if ((location.state as { notice?: string } | null)?.notice) {
-      navigate(location.pathname, { replace: true, state: null })
+      navigate(location.pathname + location.search, { replace: true, state: null })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    load(filter, page)
+    load(filter, page, query)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, page])
-
-  function onTabChange(next: PostListFilter) {
-    setFilter(next)
-    setPage(1)
-  }
+  }, [filter, page, query])
 
   function patchRow(id: number, patch: Partial<AdminPostListRow>) {
     setItems((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
@@ -193,7 +207,7 @@ export default function Posts() {
 
   return (
     <div>
-      <PageHeader title="নিউজ লিস্ট" subtitle={`সব সংবাদদাতা ও স্টাফের সংবাদ — মোট ${bnNumber(total)}টি`} />
+      <PageHeader title="নিউজ লিস্ট" subtitle={`সব সংবাদদাতা ও স্টাফের সংবাদ — মোট ${bnNumber(total)}টি`} actions={<Button variant="secondary" onClick={() => window.open('/studio?bulletin=1', '_blank', 'noopener')} data-testid="make-bulletin"><IconVideo className="w-4 h-4" /> বুলেটিন বানান</Button>} />
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success">{notice}</Banner>}
 
@@ -201,7 +215,7 @@ export default function Posts() {
         {tabs.map((t) => (
           <button
             key={t.value}
-            onClick={() => onTabChange(t.value)}
+            onClick={() => go(t.value, 1, query)}
             className={`px-3 py-1.5 rounded-full text-[12.5px] font-medium ${
               filter === t.value ? 'bg-brand-600 text-white' : 'bg-neutral-100 text-neutral-600'
             }`}
@@ -211,10 +225,26 @@ export default function Posts() {
         ))}
       </div>
 
+      {canFilter && <PostFilters value={query} onChange={(q) => go(filter, 1, q)} />}
+      {canFilter === false && Object.keys(query).length > 0 && <Banner kind="info">ফিল্টার চালু করতে সাইটে newsroom-os 1.44.0 প্লাগইন বসান। এখন ফিল্টার ছাড়া সব সংবাদ দেখানো হচ্ছে।</Banner>}
+
       {loading ? (
         <Spinner className="mt-10" />
       ) : items.length === 0 ? (
-        <Card><EmptyState>এই তালিকায় এখন কোনো সংবাদ নেই।</EmptyState></Card>
+        <Card>
+          <EmptyState>
+            {Object.keys(query).length ? (
+              <>
+                এই ফিল্টারে কোনো সংবাদ মেলেনি।{' '}
+                <button type="button" className="font-semibold text-brand-700" onClick={() => go(filter, 1, {})}>
+                  ফিল্টার মুছে সব দেখুন
+                </button>
+              </>
+            ) : (
+              'এই তালিকায় এখন কোনো সংবাদ নেই।'
+            )}
+          </EmptyState>
+        </Card>
       ) : (
         <Card>
           <Table>
@@ -232,7 +262,22 @@ export default function Posts() {
             <tbody>
               {items.map((row) => (
                 <tr key={row.id}>
-                  <Td className="font-medium text-neutral-900 max-w-[280px] truncate">{row.title || 'শিরোনামহীন'}</Td>
+                  <Td className="font-medium text-neutral-900 max-w-[320px]">
+                    <span className="flex items-center gap-2.5">
+                      {row.thumb !== undefined &&
+                        (row.thumb ? (
+                          <img src={row.thumb} alt="" loading="lazy" className="w-10 h-10 rounded-lg object-cover shrink-0 bg-neutral-100" />
+                        ) : (
+                          <span title="ফিচার ছবি নেই" className="w-10 h-10 rounded-lg shrink-0 bg-amber-50 border border-dashed border-amber-300 grid place-items-center text-amber-600">
+                            <IconPhoto className="w-4 h-4" />
+                          </span>
+                        ))}
+                      <span className="min-w-0">
+                        <span className="block truncate">{row.title || 'শিরোনামহীন'}</span>
+                        {!!row.categories?.length && <span className="block truncate text-[11.5px] font-normal text-neutral-400">{row.categories.join(', ')}</span>}
+                      </span>
+                    </span>
+                  </Td>
                   <Td>
                     {row.guest_author ? (
                       <span className="block" data-testid="guest-author-cell">
@@ -269,6 +314,13 @@ export default function Posts() {
                         <IconPencil className="w-3.5 h-3.5" />
                         এডিট
                       </Button>
+                      {/* r76: a draft of its video, ready in the studio */}
+                      {row.status === 'publish' && (
+                        <Button size="sm" variant="secondary" onClick={() => window.open(`/studio?news=${row.id}`, '_blank', 'noopener')} data-testid="make-video">
+                          <IconVideo className="w-3.5 h-3.5" />
+                          ভিডিও বানান
+                        </Button>
+                      )}
                       <RowMenu
                         items={[
                           ...(row.permalink
@@ -301,13 +353,13 @@ export default function Posts() {
 
       {pages > 1 && (
         <div className="flex items-center justify-center gap-2 mt-4">
-          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => go(filter, page - 1, query)}>
             আগের
           </Button>
           <span className="text-[12.5px] text-neutral-500">
             {bnNumber(page)} / {bnNumber(pages)}
           </span>
-          <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
+          <Button size="sm" variant="secondary" disabled={page >= pages} onClick={() => go(filter, page + 1, query)}>
             পরের
           </Button>
         </div>

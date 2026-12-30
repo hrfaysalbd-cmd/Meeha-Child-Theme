@@ -678,6 +678,9 @@ class NROS_Admin_Posts {
 			'created_at'     => $post->post_date,
 			'updated_at'     => $post->post_modified,
 			'permalink'      => 'publish' === $post->post_status ? get_permalink( $post ) : null,
+			// Round 70 — the picture and the categories, for the list and its filters.
+			'thumb'          => get_the_post_thumbnail_url( $post->ID, 'thumbnail' ) ?: null,
+			'categories'     => array_values( (array) wp_get_post_categories( $post->ID, array( 'fields' => 'names' ) ) ),
 		);
 	}
 
@@ -693,6 +696,14 @@ class NROS_Admin_Posts {
 	 * - 'draft': plain unsent drafts (excludes rejected ones — use
 	 *   'rejected' for those)
 	 * ?page= for simple offset pagination (50/page).
+	 *
+	 * Round 70 — filters, all optional and combined with AND:
+	 * ?search= words of the title (body=1: the article text too; a plain
+	 * number also finds the article with that id), ?category= id (with its
+	 * sub-categories), ?author= user id, ?from= / ?to= Y-m-d on the
+	 * article's date (both days included), ?photo= yes|no (featured image),
+	 * ?pay= none|pending|approved (published articles; none = no payment
+	 * set yet), ?sort= new|old|updated|views.
 	 *
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response
@@ -710,6 +721,7 @@ class NROS_Admin_Posts {
 			'orderby'        => array( 'date' => 'DESC', 'ID' => 'DESC' ),
 		);
 
+		$meta = array();
 		if ( 'publish' === $filter ) {
 			$args['post_status'] = 'publish';
 		} elseif ( 'future' === $filter ) {
@@ -719,30 +731,131 @@ class NROS_Admin_Posts {
 			$args['post_status'] = 'pending';
 		} elseif ( 'rejected' === $filter ) {
 			$args['post_status'] = 'draft';
-			$args['meta_key']    = '_nros_rejected'; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-			$args['meta_value']  = 1; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			$meta[]              = array(
+				'key'   => '_nros_rejected',
+				'value' => 1,
+			);
 		} elseif ( 'draft' === $filter ) {
-			$args['post_status']   = 'draft';
-			$args['meta_query']    = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-				array(
-					'key'     => '_nros_rejected',
-					'compare' => 'NOT EXISTS',
-				),
+			$args['post_status'] = 'draft';
+			$meta[]              = array(
+				'key'     => '_nros_rejected',
+				'compare' => 'NOT EXISTS',
 			);
 		} else {
 			$args['post_status'] = array( 'draft', 'pending', 'publish', 'future' );
 		}
 
+		$more = self::list_filters( $request, $args, $meta );
+		if ( $meta ) {
+			$args['meta_query'] = $meta; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+		}
+		if ( $more ) {
+			add_filter( 'posts_clauses', $more );
+		}
 		$query = new WP_Query( $args );
+		if ( $more ) {
+			remove_filter( 'posts_clauses', $more );
+		}
 
 		return new WP_REST_Response(
 			array(
+				// An older app ignores this; the app shows its filters only when it is here.
+				'filters' => true,
 				'items' => array_map( array( __CLASS__, 'shape_list_row' ), $query->posts ),
 				'total' => (int) $query->found_posts,
 				'pages' => (int) $query->max_num_pages,
 			),
 			200
 		);
+	}
+
+	/**
+	 * Round 70 — turns the news list's filters into WP_Query arguments.
+	 *
+	 * @param WP_REST_Request $request Request.
+	 * @param array           $args    WP_Query arguments, changed in place.
+	 * @param array           $meta    Meta query clauses, changed in place.
+	 * @return callable|null A posts_clauses filter for what WP_Query cannot say, or null.
+	 */
+	protected static function list_filters( $request, &$args, &$meta ) {
+		global $wpdb;
+		$sql   = '';
+		$order = '';
+
+		$search = trim( sanitize_text_field( (string) $request->get_param( 'search' ) ) );
+		if ( '' !== $search ) {
+			$latin = strtr( $search, array( '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4', '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9' ) );
+			if ( ctype_digit( $latin ) && strlen( $latin ) < 12 ) {
+				$sql .= $wpdb->prepare( " AND ( {$wpdb->posts}.ID = %d OR {$wpdb->posts}.post_title LIKE %s )", (int) $latin, '%' . $wpdb->esc_like( $search ) . '%' );
+			} else {
+				$body = '1' === (string) $request->get_param( 'body' );
+				foreach ( array_slice( preg_split( '/\s+/u', $search ), 0, 8 ) as $word ) {
+					$like = '%' . $wpdb->esc_like( $word ) . '%';
+					$sql .= $body
+						? $wpdb->prepare( " AND ( {$wpdb->posts}.post_title LIKE %s OR {$wpdb->posts}.post_content LIKE %s )", $like, $like )
+						: $wpdb->prepare( " AND {$wpdb->posts}.post_title LIKE %s", $like );
+				}
+			}
+		}
+
+		$category = (int) $request->get_param( 'category' );
+		if ( $category > 0 ) {
+			$args['cat'] = $category;
+		}
+		$author = (int) $request->get_param( 'author' );
+		if ( $author > 0 ) {
+			$args['author'] = $author;
+		}
+
+		$range = array( 'inclusive' => true );
+		foreach ( array( 'from' => 'after', 'to' => 'before' ) as $param => $key ) {
+			$day = (string) $request->get_param( $param );
+			if ( preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $day, $m ) && checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+				$range[ $key ] = $day . ( 'after' === $key ? ' 00:00:00' : ' 23:59:59' );
+			}
+		}
+		if ( count( $range ) > 1 ) {
+			$args['date_query'] = array( $range );
+		}
+
+		$photo = (string) $request->get_param( 'photo' );
+		if ( 'yes' === $photo || 'no' === $photo ) {
+			$meta[] = array(
+				'key'     => '_thumbnail_id',
+				'compare' => 'yes' === $photo ? 'EXISTS' : 'NOT EXISTS',
+			);
+		}
+
+		$pay = (string) $request->get_param( 'pay' );
+		if ( in_array( $pay, array( 'none', 'pending', 'approved' ), true ) ) {
+			$row  = "SELECT 1 FROM {$wpdb->prefix}nros_ledger nl WHERE nl.post_id = {$wpdb->posts}.ID AND nl.type = 'post_payment'";
+			$sql .= " AND {$wpdb->posts}.post_status = 'publish'";
+			$sql .= 'none' === $pay ? " AND NOT EXISTS ( $row )" : $wpdb->prepare( " AND EXISTS ( $row AND nl.status = %s )", $pay ); // phpcs:ignore WordPress.DB.PreparedSQL
+		}
+
+		switch ( (string) $request->get_param( 'sort' ) ) {
+			case 'old':
+				$args['orderby'] = array( 'date' => 'ASC', 'ID' => 'ASC' );
+				break;
+			case 'updated':
+				$args['orderby'] = array( 'modified' => 'DESC', 'ID' => 'DESC' );
+				break;
+			case 'views':
+				// A subquery, not a meta query: articles nobody has read yet have no views row and must still be listed (last).
+				$order = "( SELECT MAX( CAST( vm.meta_value AS UNSIGNED ) ) FROM {$wpdb->postmeta} vm WHERE vm.post_id = {$wpdb->posts}.ID AND vm.meta_key = '_meeha_views' ) DESC, {$wpdb->posts}.post_date DESC, {$wpdb->posts}.ID DESC";
+				break;
+		}
+
+		if ( '' === $sql && '' === $order ) {
+			return null;
+		}
+		return static function ( $clauses ) use ( $sql, $order ) {
+			$clauses['where'] .= $sql;
+			if ( '' !== $order ) {
+				$clauses['orderby'] = $order;
+			}
+			return $clauses;
+		};
 	}
 
 	/**

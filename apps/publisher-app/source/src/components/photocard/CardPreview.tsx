@@ -38,6 +38,7 @@ export default function CardPreview({
   onLayerEdit,
   onLayerRemove,
   onEmptyTile,
+  onEditText,
   meta,
   story,
 }: {
@@ -58,6 +59,8 @@ export default function CardPreview({
   onLayerRemove?: (id: string) => void
   /** An empty collage tile was clicked (its 0-based slot). */
   onEmptyTile?: (slot: number) => void
+  /** Double click / double tap: open the words. */
+  onEditText?: () => void
   meta: string
   story: boolean
 }) {
@@ -355,6 +358,7 @@ export default function CardPreview({
             onPointerUp={up}
             onPointerCancel={up}
             onKeyDown={key}
+            onDoubleClick={() => onEditText?.()}
             className={`block w-full h-auto touch-none focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/40 ${canGrab ? 'cursor-grab active:cursor-grabbing' : ''}`}
           />
           {guide && card && !story && (

@@ -14,14 +14,18 @@ import type { Page } from './export'
 import { qr } from './qr'
 import { bnDate, bnDigits, esc, fitSize, goldGrad, guilloche, icon, lines, mix, svgDoc, textWidth, todayIso, uid, wrap, type BrandAssets, type OrgInfo } from './util'
 import { SOCIAL_DESIGNS } from './social'
-import { visitingBack, visitingFront, VC_H, VC_TEMPLATES, VC_W } from './visiting'
+import { visitingBack, visitingFront, VC_FONT_DEFAULT, VC_FONT_MAX, VC_FONT_MIN, VC_H, VC_TEMPLATES, VC_W } from './visiting'
 
 export type Values = Record<string, string>
 
 export interface FieldDef {
   key: string
   label: string
-  type: 'text' | 'textarea' | 'date' | 'select' | 'color' | 'toggle' | 'image'
+  type: 'text' | 'textarea' | 'date' | 'select' | 'color' | 'toggle' | 'image' | 'size'
+  /** r65 — 'size': a − / + stepper (points) */
+  min?: number
+  max?: number
+  step?: number
   options?: { value: string; label: string }[]
   help?: string
   rows?: number
@@ -556,6 +560,11 @@ const visitingFields: FieldDef[] = [
   { key: 'photo', label: 'ছবি', type: 'image' },
   { key: 'show_photo', label: 'ছবি দেখান', type: 'toggle' },
   { key: 'qr_url', label: 'পেছনের কিউআর লিংক', type: 'text', help: 'খালি রাখলে ওয়েবসাইট' },
+  { key: 'font_pt', label: 'লেখার মাপ', type: 'size', min: VC_FONT_MIN, max: VC_FONT_MAX, step: 0.5, help: 'কার্ডের কোনো লেখা ৯ pt-এর ছোট হয় না। ১০ pt বা তার বেশি পড়তে সবচেয়ে ভালো।' },
+  { key: 'ad_on', label: 'পেছনে “বিজ্ঞাপন” ঘর', type: 'toggle' },
+  { key: 'ad_label', label: 'ঘরের লেবেল', type: 'text', placeholder: 'বিজ্ঞাপন' },
+  { key: 'ad_whatsapp', label: 'হোয়াটসঅ্যাপ নম্বর', type: 'text', placeholder: '০১XXX-XXXXXX' },
+  { key: 'ad_phone', label: 'কল করার নম্বর', type: 'text', placeholder: '০১XXX-XXXXXX' },
 ]
 
 const visitingData = (v: Values, c: Ctx) => ({
@@ -570,15 +579,25 @@ const visitingData = (v: Values, c: Ctx) => ({
   show_photo: on(v.show_photo),
   qr_url: v.qr_url || c.org.home_url || `https://${c.org.website}`,
   qr_label: v.qr_url ? 'স্ক্যান করুন' : c.org.website,
+  font_pt: Number(v.font_pt) || VC_FONT_DEFAULT,
+  // saved cards from before r65 have no ad_on: they get the box too
+  ad:
+    v.ad_on === ''
+      ? null
+      : {
+          label: v.ad_label || 'বিজ্ঞাপন',
+          whatsapp: c.raw ? '০১XXX-XXXXXX' : (v.ad_whatsapp ?? c.org.whatsapp ?? ''),
+          phone: c.raw ? '০১XXX-XXXXXX' : (v.ad_phone ?? (c.org.phone2 || c.org.phone || '')),
+        },
 })
 
 const visiting: Design = {
   key: 'visiting',
   kind: 'visiting',
   name: 'ভিজিটিং কার্ড',
-  about: '৯০×৫৪ মিমি · দুই পাশ · ২ ডিজাইন',
+  about: '৯০×৫৪ মিমি · দুই পাশ · ২ ডিজাইন · পেছনে বিজ্ঞাপনের ঘর',
   fields: visitingFields,
-  defaults: (org) => ({ tpl: 'midnight', name_bn: org.editor_name || '', name_en: '', designation: org.editor_title || 'সম্পাদক', designation_en: '', phone: org.phone, email: org.email, area: 'প্রধান কার্যালয়', photo: '', show_photo: '1', qr_url: '' }),
+  defaults: (org) => ({ tpl: 'midnight', name_bn: org.editor_name || '', name_en: '', designation: org.editor_title || 'সম্পাদক', designation_en: '', phone: org.phone, email: org.email, area: 'প্রধান কার্যালয়', photo: '', show_photo: '1', qr_url: '', font_pt: String(VC_FONT_DEFAULT), ad_on: '1', ad_label: 'বিজ্ঞাপন', ad_whatsapp: org.whatsapp || '', ad_phone: org.phone2 || org.phone || '' }),
   render: (v, c, bleed = 0) => {
     const d = visitingData(v, c)
     return [

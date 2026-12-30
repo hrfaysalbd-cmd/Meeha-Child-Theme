@@ -358,7 +358,7 @@ function Slider({ label, min, max, value, onChange, unit = '' }: { label: string
   return (
     <label className="flex items-center gap-2 text-[11.5px] text-neutral-600">
       <span className="w-16 text-neutral-500">{label}</span>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="flex-1" />
+      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="flex-1 min-w-0" />
       <output className="w-10 text-right">
         {bnNumber(Math.round(value))}
         {unit}

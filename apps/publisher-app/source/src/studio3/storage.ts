@@ -10,6 +10,7 @@
  * Firefox, Safari) the same code runs on the browser's private storage, and the screen says so.
  */
 import { normalizeProject, type MediaItem, type Project } from './model'
+import { tr } from './i18n'
 
 export type Dir = FileSystemDirectoryHandle
 export type StoreMode = 'folder' | 'browser'
@@ -86,7 +87,7 @@ export async function browserFolder(): Promise<Dir> {
 
 const isMissing = (e: unknown) => e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')
 
-async function* entries(dir: Dir): AsyncGenerator<FileSystemHandle> {
+export async function* entries(dir: Dir): AsyncGenerator<FileSystemHandle> {
   for await (const h of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) yield h
 }
 
@@ -180,6 +181,8 @@ export interface ProjectInfo {
   canvas: Project['canvas']
   seconds: number
   sourceVideo: number | null
+  /** r76: the one news it was made from (0 = none, or a bulletin of several). */
+  sourceNews: number
   thumb: Blob | null
 }
 
@@ -201,6 +204,7 @@ export async function listProjects(root: Dir): Promise<ProjectInfo[]> {
         canvas: p.canvas,
         seconds: p.clips.reduce((m, c) => Math.max(m, c.start + c.dur), 0),
         sourceVideo: p.source?.videoId ?? null,
+        sourceNews: p.news?.length === 1 ? p.news[0].id : 0,
         thumb: await readFile(dir, 'cache/cover.jpg'),
       })
     } catch {
@@ -241,7 +245,7 @@ export async function openProject(root: Dir, folder: string): Promise<{ dir: Dir
     }
     if (project) break
   }
-  if (!project) throw new Error('এই ফোল্ডারের প্রজেক্ট ফাইলটি পড়া যাচ্ছে না।')
+  if (!project) throw new Error(tr('এই ফোল্ডারের প্রজেক্ট ফাইলটি পড়া যাচ্ছে না।'))
   return { dir, project }
 }
 

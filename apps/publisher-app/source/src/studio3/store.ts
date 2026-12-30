@@ -16,13 +16,17 @@ import {
   canvasOf,
   clipEnd,
   duplicateClips,
+  endCards,
+  filesOf,
+  hasSource,
+  followEnd,
   insertClip,
   isAudioType,
   mainTrack,
   missingUsed,
   newClip,
   newProject,
-  onTrack,
+  onCanvas, onTrack,
   pack,
   patchClip,
   removeClips,
@@ -34,8 +38,12 @@ import {
   type Project,
 } from './model'
 import { Player } from './player'
-import { renderProject, RenderCancelled, type Options, type Progress, type Rendered } from './render'
+import { desk } from './desk'
+import type { QuickPlan } from './quick'
+import type { Options } from './render'
 import { copyIn, createProject, fileAt, freeName, lockProject, openProject, readFile, removeFile, saveOpenCopy, saveProject, searchLost, writeFile, type Dir, type StoreMode } from './storage'
+import { tr } from './i18n'
+import { keepVersion } from './versions'
 
 export interface Job {
   id: string
@@ -45,9 +53,15 @@ export interface Job {
 export interface Notice {
   text: string
   bad?: boolean
+  /** Stays until it is answered. */
+  keep?: boolean
   action?: { label: string; run: () => void }
 }
-export type RenderState = { kind: 'idle' } | { kind: 'run'; p: Progress } | { kind: 'done'; r: Rendered; url: string } | { kind: 'error'; text: string }
+/** r76: what was done by itself when a correspondent's video came in, and how it was before. */
+export interface AutoDone {
+  did: string[]
+  before: Project
+}
 
 export interface State {
   project: Project
@@ -61,9 +75,11 @@ export interface State {
   strips: Record<string, Strip>
   peaks: Record<string, Uint8Array>
   notice: Notice | null
-  render: RenderState
+  auto: AutoDone | null
   /** Correspondent's files whose HD has reached the site since. */
   hdReady: { item: MediaItem; id: number }[]
+  /** Times chosen in the tools, shown on the timeline. */
+  marks: [number, number][]
 }
 
 export interface Shared {
@@ -80,8 +96,11 @@ export async function loadShared(): Promise<Shared> {
 }
 
 const HISTORY = 100
-const say = (e: unknown) => (e instanceof Error && e.message ? e.message : 'কাজটি করা যায়নি।')
+const say = (e: unknown) => (e instanceof Error && e.message ? e.message : tr('কাজটি করা যায়নি।'))
 const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortError'
+
+/** The first movements of pictures put on the main row, one after another. */
+const KEEP = ['whole', 'float', 'whole-out'] as const
 
 export class Studio {
   state: State
@@ -102,7 +121,6 @@ export class Studio {
   private backupDirty = false
   private saving: Promise<void> = Promise.resolve()
   private stop = new AbortController()
-  private renderStop: AbortController | null = null
   private behind: Promise<void> = Promise.resolve()
   private behindLight: Promise<void> = Promise.resolve()
   private queued = new Set<string>()
@@ -121,20 +139,22 @@ export class Studio {
     this.unlock = unlock
     this.bank = new Bank(dir)
     this.player = new Player(this.bank, shared.kit, project)
-    this.state = { project, sel: [], missing: new Set(), save: 'saved', backedUp: null, canUndo: false, canRedo: false, jobs: [], strips: {}, peaks: {}, notice: null, render: { kind: 'idle' }, hdReady: [] }
+    this.state = { project, sel: [], missing: new Set(), save: 'saved', backedUp: null, canUndo: false, canRedo: false, jobs: [], strips: {}, peaks: {}, notice: null, auto: null, hdReady: [], marks: [] }
   }
 
   static async open(root: Dir, folder: string, mode: StoreMode, shared: Shared): Promise<Studio> {
     const { dir, project } = await openProject(root, folder)
     const unlock = await lockProject(project.id)
-    if (!unlock) throw new Error('এই প্রজেক্টটি অন্য একটি ট্যাবে খোলা আছে। আগে সেটি বন্ধ করুন।')
+    if (!unlock) throw new Error(tr('এই প্রজেক্টটি অন্য একটি ট্যাবে খোলা আছে। আগে সেটি বন্ধ করুন।'))
     const s = new Studio(root, dir, folder, mode, pack(project), shared, unlock)
     await saveOpenCopy(dir, project).catch(() => undefined)
     await s.look()
     const lost = missingUsed(s.state.project, s.state.missing)
     if (lost.length) await s.findLost()
+    void keepVersion(dir, project, '', true).catch(() => null)
     s.prepare()
     void s.checkHd()
+    s.player.onState(() => (desk.playing = s.player.playing))
     document.addEventListener('visibilitychange', s.onVisible)
     window.addEventListener('beforeunload', s.onLeave)
     return s
@@ -162,7 +182,7 @@ export class Studio {
     clearTimeout(this.noticeT)
     this.set({ notice: n })
     // a fault stays until it is read; the rest goes by itself
-    if (n && !n.bad) this.noticeT = window.setTimeout(() => this.set({ notice: null }), n.action ? 14000 : 7000)
+    if (n && !n.bad && !n.keep) this.noticeT = window.setTimeout(() => this.set({ notice: null }), n.action ? 14000 : 7000)
   }
   private fail(e: unknown) {
     if (!isAbort(e)) this.notify({ text: say(e), bad: true })
@@ -171,8 +191,9 @@ export class Studio {
   /** Every change goes through here. Changes with the same `key` close together are one undo step (a drag, a slider). */
   edit(fn: (p: Project) => Project, key = '') {
     const old = this.p
-    const next = fn(old)
-    if (next === old) return
+    const made = fn(old)
+    if (made === old) return
+    const next = followEnd(old, made, this.state.sel)
     const now = performance.now()
     if (!key || key !== this.lastKey || now - this.lastAt > 1500) {
       this.past.push(old)
@@ -207,8 +228,34 @@ export class Studio {
   /** Files relinked or given a light copy since then keep their new place. */
   private back(p: Project) {
     const now = new Map(this.p.media.map((m) => [m.id, m]))
-    this.apply({ ...p, media: p.media.map((m) => now.get(m.id) ?? m) })
+    this.apply({ ...p, media: p.media.map((m) => (now.has(m.id) ? { ...now.get(m.id)!, talk: m.talk } : m)) })
     void this.look().then(() => this.prepare())
+  }
+  /** Everything done since `before` was the project becomes a single undo step. */
+  asOneStep(before: Project) {
+    const i = this.past.indexOf(before)
+    if (i >= 0) this.past.length = i + 1
+    this.lastKey = ''
+  }
+  /** What a video made by itself began with is not worth going back to. */
+  forget() {
+    this.past = []
+    this.future = []
+    this.lastKey = ''
+    this.set({ canUndo: false, canRedo: false })
+  }
+  /** r76: what "দ্রুত ভিডিও" starts with, when this video was made that way. */
+  quick: QuickPlan | null = null
+  tellAuto(auto: AutoDone | null) {
+    this.set({ auto })
+  }
+  /** Back to the footage as it came; this too can be undone. */
+  undoAuto() {
+    const a = this.state.auto
+    if (!a) return
+    this.edit(() => ({ ...a.before, name: this.p.name, media: this.p.media }))
+    this.set({ auto: null })
+    this.player.refresh()
   }
   endGesture() {
     this.lastKey = ''
@@ -238,16 +285,22 @@ export class Studio {
     const { w: W, h: H } = canvasOf(p.canvas)
     const base = { media: m.id, dur: m.kind === 'image' ? 5 : Math.max(0.3, Math.floor(m.duration * 30) / 30) }
     if (m.kind === 'audio') {
-      this.add(newClip('audio', base), where && where !== 'over' ? where.track : null, where && where !== 'over' ? where.start : this.player.time)
+      this.add(newClip('audio', { ...base, ...this.preset(m) }), where && where !== 'over' ? where.track : null, where && where !== 'over' ? where.start : this.player.time)
       return
     }
-    const clip = newClip(m.kind, { ...base, ...(m.kind === 'image' ? { motion: 'zoom-in' as const } : {}) })
+    const clip = newClip(m.kind, { ...base, ...this.preset(m) })
     const main = mainTrack(p)
+    // a picture moves by itself from the start, and never loses a side to it
+    if (m.kind === 'image') clip.motion = KEEP[onTrack(p, main.id).filter((c) => c.type === 'image').length % KEEP.length]
     const row = where && where !== 'over' ? where.track : null
-    const onMain = where === undefined || row === main.id || !onTrack(p, main.id).length
+    const onMain = where === undefined || row === main.id || !onTrack(p, main.id).some((c) => c.type !== 'scene')
     if (onMain) {
       const at = where && where !== 'over' && row === main.id ? where.start : 1e6
-      this.add(clip, main.id, at)
+      const row0 = onTrack(p, main.id)
+      const card = endCards(p)[0]
+      // what is added goes before the end card, not after it
+      const to = card && at >= card.start ? card.start - 1e-3 : at
+      this.add(row0.length && row0[0] !== card && p.defaults?.trans ? { ...clip, trans: p.defaults.trans } : clip, main.id, to)
       this.suggestCanvas(m)
       return
     }
@@ -255,23 +308,33 @@ export class Studio {
     const ar = m.w && m.h ? m.w / m.h : 16 / 9
     const w = Math.min(0.45, (0.6 * H * ar) / W)
     const h = (w * W) / ar / H
-    this.add({ ...clip, motion: 'still', fit: 'cover', w, h, x: (1 - w) / 2, y: (1 - h) / 2, vol: m.kind === 'video' ? 0 : 1 }, row, where && where !== 'over' ? where.start : this.player.time)
+    this.add({ ...clip, motion: 'still', fit: 'contain', w, h, x: (1 - w) / 2, y: (1 - h) / 2, animIn: 'zoom', animInDur: 0.5, animOut: 'fade', animOutDur: 0.35, vol: m.kind === 'video' ? 0 : 1 }, row, where && where !== 'over' ? where.start : this.player.time)
+  }
+
+  /** What the project's preset says about sound and fit, for a clip that has just come. */
+  private preset(m: MediaItem): Partial<Clip> {
+    const d = this.p.defaults
+    if (!d) return {}
+    return {
+      ...(m.hasAudio && d.vol !== undefined ? { vol: d.vol, clean: d.clean ?? 'off', denoise: d.denoise ?? 'off', unmusic: d.unmusic ?? 'off' } : {}),
+      ...(m.kind !== 'audio' && d.fit ? { fit: d.fit } : {}),
+    }
   }
 
   private suggestCanvas(m: MediaItem) {
-    if (this.p.clips.length > 1 || !m.w || !m.h) return
+    if (this.p.clips.filter((c) => c.media && c.type !== 'ad').length > 1 || !m.w || !m.h) return
     const best = bestCanvas(m.w, m.h)
     const tall = (id: CanvasId) => canvasOf(id).h > canvasOf(id).w
-    if (tall(best) !== tall(this.p.canvas) && m.w !== m.h) this.notify({ text: tall(best) ? 'ফাইলটি লম্বা, ক্যানভাস চওড়া।' : 'ফাইলটি চওড়া, ক্যানভাস লম্বা।', action: { label: `ক্যানভাস ${canvasOf(best).name} করুন`, run: () => this.setCanvas(best) } })
+    if (tall(best) !== tall(this.p.canvas) && m.w !== m.h) this.notify({ text: tall(best) ? tr('ফাইলটি লম্বা, ক্যানভাস চওড়া।') : tr('ফাইলটি চওড়া, ক্যানভাস লম্বা।'), action: { label: tr('ক্যানভাস {0} করুন', tr(canvasOf(best).name)), run: () => this.setCanvas(best) } })
   }
   setCanvas(id: CanvasId) {
-    this.edit((p) => ({ ...p, canvas: id }))
+    this.edit((p) => onCanvas(p, id))
   }
 
   split() {
     const r = splitAt(this.p, this.player.time, this.state.sel)
     if (!r.made.length) {
-      this.notify({ text: 'লাল দাগটি ক্লিপের মাঝে রাখুন, তারপর কাটুন।' })
+      this.notify({ text: tr('লাল দাগটি ক্লিপের মাঝে রাখুন, তারপর কাটুন।') })
       return
     }
     this.edit(() => r.project)
@@ -307,6 +370,43 @@ export class Studio {
     })
     this.select(made)
   }
+  private styleOf: Clip | null = null
+  copyStyle(id: string) {
+    this.styleOf = this.p.clips.find((c) => c.id === id) ?? null
+    if (this.styleOf) this.notify({ text: tr('সাজ কপি হয়েছে। এবার অন্য ক্লিপ বেছে “সাজ বসান” চাপুন।') })
+  }
+  get hasStyle() {
+    return !!this.styleOf
+  }
+  /** The look, movement and sound settings of one clip onto the chosen ones; words, files and times stay. */
+  pasteStyle(ids = this.state.sel) {
+    const a = this.styleOf
+    if (!a) return
+    const pic = (c: Clip) => c.type === 'video' || c.type === 'image'
+    const heard = hasSource
+    let n = 0
+    this.edit((p) => ({
+      ...p,
+      clips: p.clips.map((c) => {
+        if (!ids.includes(c.id) || c.id === a.id) return c
+        const d: Partial<Clip> = {}
+        if (pic(a) && pic(c)) Object.assign(d, { look: { ...a.look }, fit: a.fit, radius: a.radius, border: a.border, borderColor: a.borderColor, shadow: a.shadow, opacity: a.opacity, ...(a.type === c.type && a.motion !== 'parts' && a.motion !== 'custom' ? { motion: a.motion } : {}) })
+        if (heard(a) && heard(c)) Object.assign(d, { vol: a.vol, clean: a.clean, denoise: a.denoise, unmusic: a.unmusic, fadeIn: a.fadeIn, fadeOut: a.fadeOut })
+        if (a.type === c.type) {
+          if (a.text && c.text) Object.assign(d, { text: { ...a.text, text: c.text.text }, opacity: a.opacity, rot: a.rot })
+          if (a.shape && c.shape) d.shape = { ...c.shape, color: a.shape.color, filled: a.shape.filled }
+          if (a.graphic && c.graphic) d.graphic = { ...c.graphic, color: a.graphic.color }
+          if (a.info && c.info) d.info = { ...c.info, dark: a.info.dark, color: a.info.color, titleScale: a.info.titleScale, textScale: a.info.textScale }
+          if (a.lower && c.lower) d.lower = { ...a.lower, text: c.lower.text, sub: c.lower.sub }
+        }
+        if (c.type !== 'scene' && !isAudioType(c.type)) Object.assign(d, a.type === c.type || (pic(a) && pic(c)) ? { animIn: a.animIn, animInDur: a.animInDur, animOut: a.animOut, animOutDur: a.animOutDur } : {})
+        if (!Object.keys(d).length) return c
+        n++
+        return { ...c, ...d }
+      }),
+    }))
+    this.notify({ text: n ? tr('সাজ বসেছে। লেখা ও সময় আগের মতোই আছে।') : tr('এই ধরনের ক্লিপে ওই সাজ বসে না। একই ধরনের ক্লিপ বেছে নিন।') })
+  }
   /** Fills the frame, name plate or music over the whole video. */
   stretch(id: string) {
     this.edit((p) => {
@@ -323,7 +423,10 @@ export class Studio {
 
   // ---- files ----
 
-  private job(label: string, ratio: number | null = null) {
+  mark(marks: [number, number][]) {
+    this.set({ marks })
+  }
+  job(label: string, ratio: number | null = null) {
     const id = uid()
     this.set({ jobs: [...this.state.jobs, { id, label, ratio }] })
     let told = 0
@@ -355,14 +458,64 @@ export class Studio {
       }
     }
   }
-  private async take(file: File): Promise<MediaItem | null> {
-    if (!kindOf(file)) throw new Error('এই ধরনের ফাইল নেওয়া যায় না। ভিডিও, ছবি বা শব্দের ফাইল দিন।')
+  /** One file into the project, not onto the timeline (a thumbnail's face, an advertiser's picture). */
+  async takeOne(file: File, kinds: MediaItem['kind'][], lib?: number): Promise<MediaItem | null> {
+    try {
+      const k = kindOf(file)
+      if (!k || !kinds.includes(k)) throw new Error(kinds.includes('audio') ? tr('এখানে একটি শব্দের ফাইল দিন।') : kinds.length > 1 ? tr('এখানে ছবি বা ভিডিও দিন।') : kinds[0] === 'image' ? tr('এখানে একটি ছবি দিন।') : tr('এখানে একটি ভিডিও দিন।'))
+      return this.p.media.find((m) => m.size === file.size && m.name === file.name && !this.state.missing.has(m.id)) ?? (await this.take(file, lib))
+    } catch (e) {
+      this.fail(new Error(`${file.name}: ${say(e)}`))
+      return null
+    }
+  }
+  /** Runs a longer job with its own line at the bottom; a fault is told to the user. */
+  async work(label: string, fn: (at: (r: number) => void, signal: AbortSignal) => Promise<void>) {
+    const j = this.job(label, 0)
+    try {
+      await fn(j.at, this.stop.signal)
+    } catch (e) {
+      this.fail(e)
+    } finally {
+      j.end()
+    }
+  }
+  /** A file of the publisher's gallery, fetched once into the project's folder. */
+  async fromGallery(g: { id: number; name: string }): Promise<MediaItem | null> {
+    const have = this.p.media.find((m) => m.lib === g.id)
+    if (have && !this.state.missing.has(have.id)) return have
+    const j = this.job(tr('গ্যালারি থেকে আসছে: {0}', g.name), 0)
+    try {
+      const path = await pull(this.dir, g.id, g.name, j.at, this.stop.signal)
+      const f = (await readFile(this.dir, path))!
+      const info = await probe(f)
+      if (have) {
+        this.swap(have, { path, size: f.size, ...info })
+        await this.look(true)
+        this.player.refresh()
+        this.prepare()
+        return this.p.media.find((m) => m.id === have.id) ?? null
+      }
+      const m: MediaItem = { id: uid(), name: path.slice(6), path, size: f.size, ...info, lib: g.id }
+      this.bank.files.set(m.id, f)
+      this.edit((p) => ({ ...p, media: [...p.media, m] }))
+      this.prepare()
+      return m
+    } catch (e) {
+      this.fail(e)
+      return null
+    } finally {
+      j.end()
+    }
+  }
+  private async take(file: File, lib?: number): Promise<MediaItem | null> {
+    if (!kindOf(file)) throw new Error(tr('এই ধরনের ফাইল নেওয়া যায় না। ভিডিও, ছবি বা শব্দের ফাইল দিন।'))
     const info = await probe(file)
     const id = uid()
     // reserve the name now, so two files dropped together do not take the same one
     const path = await freeName(this.dir, 'media', file.name)
     await writeFile(this.dir, path, new Blob([' ']))
-    const m: MediaItem = { id, name: file.name, path, size: file.size, ...info }
+    const m: MediaItem = { id, name: file.name, path, size: file.size, ...info, ...(lib ? { lib } : {}) }
     this.bank.files.set(id, file)
     this.bank.copying.add(id)
     this.edit((p) => ({ ...p, media: [...p.media, m] }))
@@ -370,7 +523,7 @@ export class Studio {
     return m
   }
   private async bring(m: MediaItem, file: File) {
-    const j = this.job(`ফোল্ডারে রাখা হচ্ছে: ${m.name}`, 0)
+    const j = this.job(tr('ফোল্ডারে রাখা হচ্ছে: {0}', m.name), 0)
     try {
       await copyIn(this.dir, m.path, file, j.at, this.stop.signal)
       this.bank.copying.delete(m.id)
@@ -379,7 +532,7 @@ export class Studio {
     } catch (e) {
       this.bank.copying.delete(m.id)
       if (isAbort(e)) return
-      this.fail(e instanceof DOMException && e.name === 'QuotaExceededError' ? new Error('ফোল্ডারের ডিস্কে জায়গা নেই। জায়গা খালি করে ফাইলটি আবার দিন।') : e)
+      this.fail(e instanceof DOMException && e.name === 'QuotaExceededError' ? new Error(tr('ফোল্ডারের ডিস্কে জায়গা নেই। জায়গা খালি করে ফাইলটি আবার দিন।')) : e)
       await this.look(true)
     } finally {
       j.end()
@@ -407,14 +560,14 @@ export class Studio {
   }
   private onLeave = (e: BeforeUnloadEvent) => {
     void this.saveNow()
-    if (this.state.render.kind === 'run' || this.bank.copying.size || this.state.save !== 'saved') e.preventDefault()
+    if (this.bank.copying.size || this.state.save !== 'saved') e.preventDefault()
   }
 
   /** Looks for lost files by itself; returns how many came back. */
   async findLost(): Promise<number> {
     const lost = missingUsed(this.p, this.state.missing)
     if (!lost.length) return 0
-    const j = this.job('হারানো ফাইল খোঁজা হচ্ছে')
+    const j = this.job(tr('হারানো ফাইল খোঁজা হচ্ছে'))
     try {
       const found = await searchLost(this.root, this.dir, lost)
       for (const f of found) {
@@ -443,14 +596,14 @@ export class Studio {
   async relink(id: string, file: File) {
     const m = this.p.media.find((x) => x.id === id)
     if (!m) return
-    const j = this.job(`জোড়া দেওয়া হচ্ছে: ${file.name}`, 0)
+    const j = this.job(tr('জোড়া দেওয়া হচ্ছে: {0}', file.name), 0)
     try {
       const info = await probe(file)
-      if (info.kind !== m.kind) throw new Error(m.kind === 'image' ? 'এখানে একটি ছবি দিন।' : m.kind === 'video' ? 'এখানে একটি ভিডিও দিন।' : 'এখানে একটি শব্দের ফাইল দিন।')
+      if (info.kind !== m.kind) throw new Error(m.kind === 'image' ? tr('এখানে একটি ছবি দিন।') : m.kind === 'video' ? tr('এখানে একটি ভিডিও দিন।') : tr('এখানে একটি শব্দের ফাইল দিন।'))
       const path = await freeName(this.dir, 'media', file.name)
       await copyIn(this.dir, path, file, j.at, this.stop.signal)
       this.swap(m, { path, name: file.name, size: file.size, ...info })
-      if (m.kind !== 'image' && info.duration > m.duration + 0.5) this.notify({ text: `“${file.name}” আগের ফাইলের চেয়ে লম্বা। ঠিক ফাইলটি দিয়েছেন কি না চালিয়ে দেখে নিন।` })
+      if (m.kind !== 'image' && info.duration > m.duration + 0.5) this.notify({ text: tr('“{0}” আগের ফাইলের চেয়ে লম্বা। ঠিক ফাইলটি দিয়েছেন কি না চালিয়ে দেখে নিন।', file.name) })
       await this.look(true)
       this.player.refresh()
       this.prepare()
@@ -476,14 +629,14 @@ export class Studio {
       const over = this.p.clips.filter((c) => c.media === m.id && c.in + c.dur * c.speed > len + 0.05)
       if (over.length) {
         this.edit((p) => pack({ ...p, clips: p.clips.map((c) => (over.includes(c) ? { ...c, in: Math.min(c.in, Math.max(0, len - 0.3)), dur: Math.max(0.2, Math.min(c.dur, (len - Math.min(c.in, Math.max(0, len - 0.3))) / c.speed)) } : c)) }))
-        this.notify({ text: 'নতুন ফাইলটি আগেরটির চেয়ে ছোট, তাই কিছু ক্লিপ ছোট হয়েছে।' })
+        this.notify({ text: tr('নতুন ফাইলটি আগেরটির চেয়ে ছোট, তাই কিছু ক্লিপ ছোট হয়েছে।') })
       }
     }
   }
 
   /** Fetches a correspondent's file again (lost here, or its HD has come). */
   async fetchAgain(m: MediaItem, attachmentId: number, hd: boolean) {
-    const j = this.job(`নামানো হচ্ছে: ${m.name}`, 0)
+    const j = this.job(tr('নামানো হচ্ছে: {0}', m.name), 0)
     try {
       const path = await pull(this.dir, attachmentId, m.name, j.at, this.stop.signal)
       const f = (await readFile(this.dir, path))!
@@ -514,7 +667,14 @@ export class Studio {
   }
 
   removeMedia(id: string) {
-    this.edit((p) => pack({ ...p, media: p.media.filter((m) => m.id !== id), clips: p.clips.filter((c) => c.media !== id) }))
+    this.edit((p) => pack({ ...p, media: p.media.filter((m) => m.id !== id), clips: p.clips.flatMap((c) => {
+        if (!filesOf(c).includes(id)) return [c]
+        // an advertisement or a frame stays, without the picture
+        if (c.type === 'ad') return [{ ...c, media: undefined }]
+        if (c.frame) return [{ ...c, frame: { ...c.frame, adMedia: '' } }]
+        if (c.call && c.media !== id) return [{ ...c, call: { ...c.call, a: { ...c.call.a, photo: c.call.a.photo === id ? '' : c.call.a.photo }, b: { ...c.call.b, photo: c.call.b.photo === id ? '' : c.call.b.photo } } }]
+        return []
+      }), ...(p.thumb && (p.thumb.image === id || p.thumb.face === id) ? { thumb: { ...p.thumb, image: p.thumb.image === id ? '' : p.thumb.image, face: p.thumb.face === id ? '' : p.thumb.face } } : {}) }))
   }
 
   /** Timeline pictures, waves and light copies for files that have none yet, one after another. */
@@ -546,7 +706,7 @@ export class Studio {
     const m = now()
     const f = this.bank.files.get(id)
     if (m && f && !this.bank.light.has(id) && !this.stop.signal.aborted) {
-      const j = this.job(`এডিটের জন্য হালকা কপি: ${m.name}`, 0)
+      const j = this.job(tr('এডিটের জন্য হালকা কপি: {0}', m.name), 0)
       try {
         const path = await makeProxy(this.dir, m, f, j.at, this.stop.signal)
         const light = await readFile(this.dir, path)
@@ -583,7 +743,7 @@ export class Studio {
         await this.cover()
       } catch (e) {
         this.set({ save: 'error' })
-        this.notify({ text: `ফোল্ডারে সেভ করা যায়নি। ${e instanceof DOMException && e.name === 'NotAllowedError' ? 'ফোল্ডারের অনুমতি উঠে গেছে, পাতাটি আবার খুলে “Allow” দিন।' : 'ফোল্ডারটি আছে কি না দেখুন।'}`, bad: true, action: { label: 'আবার চেষ্টা', run: () => void this.saveNow() } })
+        this.notify({ text: tr('ফোল্ডারে সেভ করা যায়নি। {0}', e instanceof DOMException && e.name === 'NotAllowedError' ? tr('ফোল্ডারের অনুমতি উঠে গেছে, পাতাটি আবার খুলে “Allow” দিন।') : tr('ফোল্ডারটি আছে কি না দেখুন।')), bad: true, action: { label: tr('আবার চেষ্টা'), run: () => void this.saveNow() } })
       }
     })
     return this.saving
@@ -613,31 +773,15 @@ export class Studio {
 
   // ---- the finished video ----
 
+  /** r76: made behind the editor (desk.ts), from the edit as it is now. */
   async render(o: Options) {
-    if (this.state.render.kind === 'run') return
     this.player.pause()
-    this.clearRender()
-    const stop = new AbortController()
-    this.renderStop = stop
-    this.set({ render: { kind: 'run', p: { stage: 'prepare', ratio: 0, eta: null } } })
-    try {
-      await this.look(true)
-      const r = await renderProject(this.p, this.bank, this.shared.kit, o, (p) => this.set({ render: { kind: 'run', p } }), stop.signal)
-      this.set({ render: { kind: 'done', r, url: URL.createObjectURL(r.file) } })
-    } catch (e) {
-      this.set({ render: stop.signal.aborted || e instanceof RenderCancelled ? { kind: 'idle' } : { kind: 'error', text: say(e) } })
-    }
-  }
-  cancelRender() {
-    this.renderStop?.abort()
-  }
-  clearRender() {
-    if (this.state.render.kind === 'done') URL.revokeObjectURL(this.state.render.url)
-    if (this.state.render.kind !== 'run') this.set({ render: { kind: 'idle' } })
+    await this.look(true)
+    await this.saveNow()
+    return desk.start({ folder: this.folder, mode: this.mode, project: this.p, opts: o, dir: this.dir, kit: this.shared.kit, files: this.bank.files, missing: this.state.missing })
   }
 
   async close() {
-    this.cancelRender()
     this.player.pause()
     this.coverAt = -1e9
     await this.saveNow()
@@ -646,7 +790,7 @@ export class Studio {
     document.removeEventListener('visibilitychange', this.onVisible)
     window.removeEventListener('beforeunload', this.onLeave)
     this.player.dispose()
-    this.clearRender()
+    desk.playing = false
     for (const s of Object.values(this.state.strips)) URL.revokeObjectURL(s.url)
     this.bank.dispose()
     this.unlock()
@@ -682,7 +826,7 @@ export function sourceFiles(v: Video): SourceFile[] {
   return [{ id: v.hd_attachment_id ?? main!, clip: main ?? v.hd_attachment_id!, hd: !!v.hd_attachment_id || !v.hd_state || v.hd_state.state === 'done', name: base }]
 }
 
-const EXT: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'video/x-m4v': 'm4v' }
+const EXT: Record<string, string> = { 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-matroska': 'mkv', 'video/x-m4v': 'm4v', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/avif': 'avif', 'image/svg+xml': 'svg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/wav': 'wav', 'audio/ogg': 'ogg' }
 
 /** Downloads one of the site's files straight to the project's media folder. */
 async function pull(dir: Dir, id: number, name: string, onProgress: (r: number) => void, signal: AbortSignal): Promise<string> {
@@ -714,14 +858,15 @@ async function pull(dir: Dir, id: number, name: string, onProgress: (r: number) 
 /** Downloads a video news' files and makes a project of them. Returns the project's folder. */
 export async function projectFromVideo(root: Dir, v: Video, onProgress: (text: string, r: number) => void, signal: AbortSignal): Promise<string> {
   const files = sourceFiles(v)
-  if (!files.length) throw new Error('এই ভিডিও নিউজে কোনো ভিডিও ফাইল নেই (শুধু ইউটিউব লিংক)।')
-  let p = newProject(v.title || `ভিডিও ${v.id}`)
+  if (!files.length) throw new Error(tr('এই ভিডিও নিউজে কোনো ভিডিও ফাইল নেই (শুধু ইউটিউব লিংক)।'))
+  let p = newProject(v.title || tr('ভিডিও {0}', v.id))
   p.source = { videoId: v.id, title: v.title }
+  p.news = [{ id: v.id, title: v.title, url: v.status === 'publish' ? v.link : '', summary: v.excerpt ?? '', tags: [] }]
   const { dir, folder } = await createProject(root, p)
   try {
     for (let i = 0; i < files.length; i++) {
       const s = files[i]
-      const label = files.length > 1 ? `ভিডিও ${i + 1}/${files.length} নামছে` : 'ভিডিও নামছে'
+      const label = files.length > 1 ? tr('ভিডিও {0}/{1} নামছে', i + 1, files.length) : tr('ভিডিও নামছে')
       onProgress(label, 0)
       const path = await pull(dir, s.id, s.name, (r) => onProgress(label, r), signal)
       const f = (await readFile(dir, path))!

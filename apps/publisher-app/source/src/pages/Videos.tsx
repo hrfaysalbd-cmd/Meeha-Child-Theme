@@ -184,8 +184,8 @@ export default function Videos() {
         title="ভিডিও নিউজ"
         subtitle="সংবাদদাতা ও স্টাফের সব ভিডিও — রিভিউ, প্রকাশ ও পরিসংখ্যান"
         actions={
-          <div className="flex gap-2 flex-wrap">
-            <Button variant="secondary" onClick={() => navigate('/app/videos/create')} data-testid="create-new-video">
+          <div className="flex gap-2 flex-wrap justify-end">
+            <Button variant="secondary" onClick={() => window.open('/studio', '_blank', 'noopener')} data-testid="create-new-video">
               <IconWand className="w-4 h-4" />
               নতুন ভিডিও বানান
             </Button>
@@ -196,6 +196,13 @@ export default function Videos() {
           </div>
         }
       />
+      {/* r67 (Hafiz): both studios run side by side until he has tried the new one */}
+      <p className="-mt-2 mb-3 text-[12px] text-neutral-500">
+        “নতুন ভিডিও বানান” এখন নতুন স্টুডিওতে খোলে।{' '}
+        <button type="button" onClick={() => navigate('/app/videos/create')} className="underline underline-offset-2 hover:text-neutral-800" data-testid="old-create-video">
+          পুরোনো স্টুডিওতে বানান
+        </button>
+      </p>
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success">{notice}</Banner>}
 

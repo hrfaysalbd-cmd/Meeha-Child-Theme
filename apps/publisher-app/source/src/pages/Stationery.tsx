@@ -310,6 +310,8 @@ function Editor({ design, ctx, doc, cardId, saved, onBack, onSaved }: { design: 
                   <input type="checkbox" checked={v[f.key] === '1'} onChange={(e) => set(f.key, e.target.checked ? '1' : '')} className="w-4 h-4 accent-brand-600" />
                   চালু
                 </label>
+              ) : f.type === 'size' ? (
+                <SizeStepper value={Number(v[f.key]) || f.min || 10} min={f.min ?? 9} max={f.max ?? 12} step={f.step ?? 0.5} onChange={(n) => set(f.key, String(n))} />
               ) : f.type === 'image' ? (
                 <div className="flex items-center gap-2">
                   {v[f.key] && <img src={v[f.key]} alt="" className="w-12 h-12 rounded-lg object-cover" />}
@@ -403,6 +405,23 @@ function Editor({ design, ctx, doc, cardId, saved, onBack, onSaved }: { design: 
           </Card>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** r65 — minimal "লেখার মাপ" control: − ১০ pt + (stays inside min…max). */
+function SizeStepper({ value, min, max, step, onChange }: { value: number; min: number; max: number; step: number; onChange: (n: number) => void }) {
+  const v = Math.min(max, Math.max(min, value))
+  const btn = 'w-11 h-11 rounded-xl bg-neutral-100 text-[20px] font-bold leading-none disabled:opacity-35 active:bg-neutral-200'
+  return (
+    <div className="flex items-center gap-2" data-testid="font-stepper">
+      <button type="button" aria-label="লেখা ছোট" className={btn} disabled={v <= min} onClick={() => onChange(Math.max(min, +(v - step).toFixed(2)))}>
+        −
+      </button>
+      <span className="min-w-[72px] text-center text-[15px] font-semibold tabular-nums">{bnDigits(v)} pt</span>
+      <button type="button" aria-label="লেখা বড়" className={btn} disabled={v >= max} onClick={() => onChange(Math.min(max, +(v + step).toFixed(2)))}>
+        +
+      </button>
     </div>
   )
 }

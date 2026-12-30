@@ -52,6 +52,8 @@ function pickBitrate(W: number, H: number, duration: number, maxBytes: number | 
 }
 
 export type TransitionKind = 'cut' | 'crossfade' | 'dipBlack' | 'dipWhite' | 'slideLeft' | 'slideUp' | 'wipe' | 'zoom' | 'blur'
+  // r68: the full-page studio's own
+  | 'slideRight' | 'slideDown' | 'circle' | 'blinds' | 'diagonal' | 'spin' | 'glitch'
 
 export const TRANSITIONS: { id: TransitionKind; label: string }[] = [
   { id: 'cut', label: 'কাট' },
@@ -288,6 +290,107 @@ export function drawTransition(ctx: CanvasRenderingContext2D, kind: TransitionKi
       ctx.globalAlpha = e
       ctx.drawImage(b, 0, 0, W, H)
       ctx.filter = 'none'
+      break
+    }
+    case 'slideRight':
+      ctx.drawImage(a, e * W, 0, W, H)
+      ctx.drawImage(b, (e - 1) * W, 0, W, H)
+      break
+    case 'slideDown':
+      ctx.drawImage(a, 0, e * H, W, H)
+      ctx.drawImage(b, 0, (e - 1) * H, W, H)
+      break
+    case 'circle': {
+      ctx.drawImage(a, 0, 0, W, H)
+      const r = e * Math.hypot(W, H) * 0.52
+      ctx.beginPath()
+      ctx.arc(W / 2, H / 2, r, 0, Math.PI * 2)
+      ctx.save()
+      ctx.clip()
+      ctx.drawImage(b, 0, 0, W, H)
+      ctx.restore()
+      if (p > 0.02 && p < 0.98) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)'
+        ctx.lineWidth = Math.min(W, H) * 0.008
+        ctx.stroke()
+      }
+      break
+    }
+    case 'blinds': {
+      ctx.drawImage(a, 0, 0, W, H)
+      const n = 7
+      const long = W >= H
+      const step = (long ? W : H) / n
+      ctx.beginPath()
+      for (let i = 0; i < n; i++) {
+        // each slat opens a little after the one before it
+        const k = ease(Math.max(0, Math.min(1, p * 1.5 - (i / n) * 0.5)))
+        if (long) ctx.rect(i * step, 0, step * k + (k === 1 ? 1 : 0), H)
+        else ctx.rect(0, i * step, W, step * k + (k === 1 ? 1 : 0))
+      }
+      ctx.clip()
+      ctx.drawImage(b, 0, 0, W, H)
+      break
+    }
+    case 'diagonal': {
+      ctx.drawImage(a, 0, 0, W, H)
+      const lean = H * 0.45
+      const x = e * (W + lean)
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.lineTo(x, 0)
+      ctx.lineTo(x - lean, H)
+      ctx.lineTo(0, H)
+      ctx.closePath()
+      ctx.save()
+      ctx.clip()
+      ctx.drawImage(b, 0, 0, W, H)
+      ctx.restore()
+      if (p > 0 && p < 1) {
+        // the house colours ride on the edge
+        const t = Math.min(W, H) * 0.016
+        ;['#D7263D', '#FFC20E', '#12A150'].forEach((col, i) => {
+          ctx.fillStyle = col
+          ctx.beginPath()
+          ctx.moveTo(x + i * t, 0)
+          ctx.lineTo(x + (i + 1) * t, 0)
+          ctx.lineTo(x + (i + 1) * t - lean, H)
+          ctx.lineTo(x + i * t - lean, H)
+          ctx.fill()
+        })
+      }
+      break
+    }
+    case 'spin': {
+      const first = p < 0.5
+      const k = first ? e * 2 : (1 - e) * 2
+      // turned pictures are drawn larger, so no corner shows the background
+      const z = 1 + k * 0.9
+      if (canFilter(ctx) && k > 0.1) ctx.filter = `blur(${Math.round(k * Math.max(W, H) * 0.006)}px)`
+      ctx.translate(W / 2, H / 2)
+      ctx.rotate((first ? 1 : -1) * k * 0.55)
+      ctx.scale(z, z)
+      ctx.drawImage(first ? a : b, -W / 2, -H / 2, W, H)
+      ctx.filter = 'none'
+      break
+    }
+    case 'glitch': {
+      const src = p < 0.5 ? a : b
+      ctx.drawImage(src, 0, 0, W, H)
+      const k = Math.sin(p * Math.PI)
+      const t = Math.floor(p * 9)
+      const sw = (src as HTMLCanvasElement).width
+      const sh = (src as HTMLCanvasElement).height
+      for (let i = 0; i < 10; i++) {
+        const r1 = (((i * 73 + t * 151) % 97) / 97)
+        const r2 = (((i * 193 + t * 71) % 89) / 89)
+        const y = r1 * 0.93
+        const h = 0.02 + r2 * 0.07
+        ctx.drawImage((i + t) % 3 ? src : p < 0.5 ? b : a, 0, y * sh, sw, h * sh, (r2 - 0.5) * W * 0.22 * k, y * H, W, h * H)
+      }
+      ctx.globalAlpha = 0.22 * k
+      ctx.fillStyle = t % 2 ? '#00E5FF' : '#FF2D55'
+      ctx.fillRect(0, (((t * 37) % 80) / 100) * H, W, H * 0.12)
       break
     }
   }
