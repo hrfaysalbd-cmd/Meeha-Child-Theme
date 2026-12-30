@@ -29,6 +29,48 @@ export interface ReadyPictures {
 
 type Props = { onClose: () => void } & ({ postId: number; auto?: boolean; ready?: undefined } | { ready: ReadyPictures; postId?: undefined; auto?: undefined })
 
+const TONES: [string, string, string][] = [
+  ['royal', 'রয়্যাল নীল', '#1546B8'],
+  ['navy', 'গভীর নেভি', '#0D2C6E'],
+  ['sky', 'আকাশি', '#0098F5'],
+  ['teal', 'টিল', '#0A6C8C'],
+  ['#0B7A4B', 'সবুজ', '#0B7A4B'],
+  ['red', 'লাল', '#C4161C'],
+  ['#8A1538', 'মেরুন', '#8A1538'],
+  ['indigo', 'বেগুনি', '#5230CF'],
+  ['#1F2937', 'কালচে', '#1F2937'],
+]
+const HIS: [string, string, string][] = [
+  ['#FFC20E', 'হলুদ', '#FFC20E'],
+  ['#FF8A3D', 'কমলা', '#FF8A3D'],
+  ['#7CE0A3', 'সবুজ', '#7CE0A3'],
+  ['#7CC8FF', 'আকাশি', '#7CC8FF'],
+  ['#FF8FA3', 'গোলাপি', '#FF8FA3'],
+]
+
+function Swatches({ label, value, items, onChange, testid }: { label: string; value: string; items: [string, string, string][]; onChange: (v: string) => void; testid: string }) {
+  const own = value.startsWith('#') && !items.some((i) => i[0] === value)
+  const ring = (on: boolean) => `w-9 h-9 rounded-full border-2 border-white ${on ? 'ring-2 ring-neutral-900' : 'ring-1 ring-neutral-300'}`
+  return (
+    <div className="mb-3">
+      <p className="text-[12.5px] text-neutral-700 mb-1.5">{label}</p>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={label}>
+        <button type="button" aria-pressed={!value} onClick={() => onChange('')} data-testid={`${testid}-own`} className={`h-9 rounded-lg border px-2.5 text-[12.5px] font-medium ${!value ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-neutral-200 bg-white text-neutral-700'}`}>
+          নকশার নিজের
+        </button>
+        {items.map(([id, name, c]) => (
+          <button key={id} type="button" aria-pressed={value === id} aria-label={name} title={name} data-testid={testid} onClick={() => onChange(id)} className={ring(value === id)} style={{ background: c }} />
+        ))}
+        <label title="নিজের রঙ" className={`relative inline-flex items-center h-9 rounded-lg border px-2.5 text-[12.5px] font-medium cursor-pointer focus-within:ring-2 focus-within:ring-brand-600 ${own ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-neutral-200 bg-white text-neutral-700'}`}>
+          {own && <span className="w-4 h-4 rounded-full mr-1.5 border border-neutral-300" style={{ background: value }} />}
+          নিজের রঙ
+          <input type="color" value={own ? value : '#0B7A4B'} onChange={(e) => onChange(e.target.value)} data-testid={`${testid}-pick`} aria-label={`${label}: নিজের রঙ`} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+        </label>
+      </div>
+    </div>
+  )
+}
+
 const range = 'w-full h-8 accent-brand-600'
 
 function Step({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
@@ -192,7 +234,10 @@ export default function ShareSheet(props: Props) {
   useEffect(() => {
     if (allDesigns) gridRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [allDesigns])
-  const thumbVersion = JSON.stringify([words, imgAt, Math.round(pos.x / 5), Math.round(pos.y / 5), pos.zoom, look.size, look.titleScale])
+  const thumbVersion = JSON.stringify([words, imgAt, Math.round(pos.x / 5), Math.round(pos.y / 5), pos.zoom, look.size, look.titleScale, look.tone, look.hi])
+
+  const size = (d: number) => setLook((l) => ({ ...l, titleScale: Math.round(Math.max(0.6, Math.min(1.5, l.titleScale + d)) * 100) / 100 }))
+  const sizeBtn = 'h-9 w-10 shrink-0 rounded-lg border border-neutral-200 bg-white text-[12.5px] font-semibold text-neutral-700 disabled:opacity-40'
 
   function markWord() {
     const el = document.getElementById('so-words') as HTMLTextAreaElement | null
@@ -322,9 +367,10 @@ export default function ShareSheet(props: Props) {
               {scheduledNews && <Banner kind="info">খবরটির প্রকাশের সময় এখনো আসেনি। খবর প্রকাশ হওয়ার পর পোস্ট যাবে।</Banner>}
 
               {!ready && withCard && (
-                <div className="grid grid-cols-[minmax(0,1fr)] sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)] gap-x-5">
-                  <div className="mb-4">
-                    <div className="mx-auto max-w-[230px] sm:max-w-none rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100" style={{ aspectRatio: look.size === '1080x1080' ? '1' : '4 / 5' }}>
+                <div className="sm:grid sm:grid-cols-[minmax(0,260px)_minmax(0,1fr)] gap-x-5">
+                  {/* stays in view while the words and colours below it change */}
+                  <div className="sticky -top-4 z-10 -mx-4 px-4 py-3 mb-3 bg-white border-b border-neutral-100 sm:self-start sm:top-0 sm:mx-0 sm:p-0 sm:mb-4 sm:border-0">
+                    <div className="mx-auto max-w-[156px] sm:max-w-none rounded-xl overflow-hidden border border-neutral-200 bg-neutral-100" style={{ aspectRatio: look.size === '1080x1080' ? '1' : '4 / 5' }}>
                       {preview && <img src={preview} alt="কার্ডের প্রিভিউ" className="w-full h-full object-contain" data-testid="so-preview" />}
                     </div>
                     {drawErr && <p className="text-[12px] text-red-600 mt-1">{drawErr}</p>}
@@ -348,16 +394,32 @@ export default function ShareSheet(props: Props) {
                       <div className="flex flex-wrap items-center gap-2 mt-2">
                         <Button size="sm" variant="secondary" className="min-h-[36px]" onClick={markWord}>বাছাই শব্দ রঙিন করুন</Button>
                         <Button size="sm" variant="secondary" className="min-h-[36px]" onClick={() => setAdjust((o) => !o)} data-testid="so-adjust">
-                          {adjust ? 'মাপ ও ছবি গুটান' : 'মাপ ও ছবি ঠিক করুন'}
+                          {adjust ? 'ছবি ও কার্ডের মাপ গুটান' : 'ছবি ও কার্ডের মাপ'}
                         </Button>
                       </div>
+                      <div className="flex items-center gap-2 mt-3" role="group" aria-label="শিরোনামের মাপ">
+                        <span className="text-[12.5px] text-neutral-700 shrink-0">মাপ</span>
+                        <button type="button" onClick={() => size(-0.05)} disabled={look.titleScale <= 0.6} aria-label="শিরোনাম ছোট করুন" data-testid="so-small" className={sizeBtn}>অ−</button>
+                        <input type="range" min={0.6} max={1.5} step={0.05} value={look.titleScale} onChange={(e) => setLook({ ...look, titleScale: Number(e.target.value) })} aria-label="শিরোনামের মাপ" className={`${range} flex-1 min-w-0`} />
+                        <button type="button" onClick={() => size(0.05)} disabled={look.titleScale >= 1.5} aria-label="শিরোনাম বড় করুন" data-testid="so-big" className={`${sizeBtn} !text-[16px]`}>অ+</button>
+                        <button type="button" onClick={() => setLook({ ...look, titleScale: 1 })} title="স্বাভাবিক মাপে ফেরান" data-testid="so-scale" className="h-9 w-12 shrink-0 text-[12.5px] text-neutral-600 tabular-nums">{bnNumber(Math.round(look.titleScale * 100))}%</button>
+                      </div>
+                    </Step>
+                    <Step title="রঙ">
+                      {!mc?.canTone || mc.canTone(look.preset) ? (
+                        <Swatches label="কার্ডের রঙ" value={look.tone} items={TONES} onChange={(v) => setLook((l) => ({ ...l, tone: v }))} testid="so-tone" />
+                      ) : (
+                        <p className="text-[12.5px] text-neutral-600 mb-3" data-testid="so-tone-fixed">এই নকশার ফ্রেমের রঙ বাঁধা, তাই কার্ডের রঙ বদলায় না। রঙ বদলাতে অন্য নকশা বাছুন।</p>
+                      )}
+                      {words.includes('**') ? (
+                        <Swatches label="রঙিন শব্দের রঙ" value={look.hi} items={HIS} onChange={(v) => setLook((l) => ({ ...l, hi: v }))} testid="so-hi" />
+                      ) : (
+                        <p className="text-[12px] text-neutral-500">শিরোনামের কোনো শব্দ রঙিন করলে তার রঙও এখানে বদলানো যাবে।</p>
+                      )}
                     </Step>
                   </div>
                   {adjust && (
                     <div className="sm:col-span-2 rounded-xl bg-neutral-50 border border-neutral-200 p-3 mb-5 grid sm:grid-cols-2 gap-x-5 gap-y-2" data-testid="so-adjust-box">
-                      <label className="text-[12.5px] text-neutral-700">শিরোনামের মাপ {bnNumber(Math.round(look.titleScale * 100))}%
-                        <input type="range" min={0.6} max={1.5} step={0.05} value={look.titleScale} onChange={(e) => setLook({ ...look, titleScale: Number(e.target.value) })} className={range} />
-                      </label>
                       <div className="text-[12.5px] text-neutral-700">কার্ডের মাপ
                         <Chips label="কার্ডের মাপ" value={look.size} onChange={(v) => setLook({ ...look, size: v })} items={[{ id: '1080x1350', label: 'লম্বা ৪:৫' }, { id: '1080x1080', label: 'বর্গ ১:১' }]} />
                       </div>
@@ -389,7 +451,7 @@ export default function ShareSheet(props: Props) {
                     </div>
                   )}
                   {allDesigns && (
-                    <div className="sm:col-span-2 mb-5 scroll-mt-2" ref={gridRef}>
+                    <div className="sm:col-span-2 mb-5 scroll-mt-[240px] sm:scroll-mt-2" ref={gridRef}>
                       <DesignGrid rows={rows} selected={look.preset} onSelect={(k) => { setLook({ ...look, preset: k }); setAllDesigns(false) }} draw={draw} version={thumbVersion} ratio={look.size === '1080x1080' ? 1 : 1.25} canUpload={false} onUpload={() => undefined} onDelete={() => undefined} sizeLabel={look.size === '1080x1080' ? 'বর্গ' : 'লম্বা'} help="একটি বাছলে তালিকা গুটিয়ে যাবে।" groupLabels={mc?.groupLabels} scope="social" />
                     </div>
                   )}

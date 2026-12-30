@@ -41,6 +41,30 @@
 	var STRIP_H = 120;
 	/* 2.4.4 render-time state (set and cleared inside one synchronous draw) */
 	var REG = null, MAINS = null, CUR = null, TSC = 1, LOGO = null;
+	/* r78: opts.tone (a palette name or '#rrggbb') recolours the whole card, opts.hiColor the **marked** words.
+	   Set only while one card is drawn (drawing is synchronous). */
+	var TONE = null;
+	function tonePal( v ) {
+		if ( NP[ v ] ) { return NP[ v ]; }
+		if ( ! hexOk( v ) ) { return null; }
+		var b = v, i = 0;
+		while ( lum( b ) > 0.18 && i++ < 24 ) { b = mixHex( b, '#000000', 0.08 ); } /* white words on it stay readable */
+		return { label: '', a: mixHex( b, '#000000', 0.45 ), b: b, deep: mixHex( b, '#000000', 0.68 ), mid: mixHex( b, '#FFFFFF', 0.12 ), soft: mixHex( b, '#FFFFFF', 0.42 ), acc: '#FFC20E', accInk: '#1B1400', tint: mixHex( b, '#FFFFFF', 0.84 ) };
+	}
+	function toneOf( opts ) {
+		var P = tonePal( opts.tone ), hi = hexOk( opts.hiColor ) ? opts.hiColor : '';
+		return P || hi ? { P: P, hi: hi, blue: C.blue, blue900: C.blue900, tint: C.tint } : null;
+	}
+	function toneIn( T ) { TONE = T; if ( T && T.P ) { C.blue = T.P.b; C.blue900 = T.P.a; C.tint = T.P.tint; } }
+	function toneOut() { if ( TONE ) { C.blue = TONE.blue; C.blue900 = TONE.blue900; C.tint = TONE.tint; } TONE = null; }
+	/* the marked words in the chosen colour: as text on dark, as a marker behind dark words */
+	function toneHi( s ) {
+		if ( ! TONE || ! TONE.hi ) { return s; }
+		var h = TONE.hi, i = 0;
+		if ( ! s.hiBg && lum( s.color ) > 0.4 ) { while ( lum( h ) < 0.3 && i++ < 24 ) { h = mixHex( h, '#FFFFFF', 0.1 ); } return Object.assign( {}, s, { hi: h } ); }
+		return Object.assign( {}, s, { hiBg: h, hi: lum( h ) > 0.25 ? '#141414' : '#FFFFFF' } );
+	}
+	function toned( v, k ) { return TONE && TONE.P ? TONE.P[ k ] : v; }
 	var INK = null; /* r57: boxes (canvas px) of the text and logos drawn on the card, so the QR finds a free corner */
 	function inkBox( ctx, x, y, w, h ) {
 		if ( ! INK || ( CUR && ctx.canvas !== CUR ) || ! ( w > 0 && h > 0 ) ) { return; }
@@ -295,6 +319,7 @@
 	}
 	/* draw a fit() result: valign top|middle|bottom inside {y,h} or from s.bottom */
 	function drawFit( ctx, r, s ) {
+		s = toneHi( s );
 		ctx.font = fontStr( r.weight, r.size, r.fam );
 		ctx.fillStyle = s.color;
 		ctx.textAlign = s.align || 'left';
@@ -306,7 +331,7 @@
 		var on = false;
 		r.lines.forEach( function ( l, i ) {
 			var by = baseline( ctx, top + i * r.lineH, r.lineH );
-			if ( l.indexOf( '**' ) < 0 ) {
+			if ( l.indexOf( '**' ) < 0 && ! ( on && s.hiBg ) ) {
 				ctx.fillStyle = on && s.hi ? s.hi : s.color;
 				ctx.fillText( l, Math.round( x ), by );
 				return;
@@ -392,6 +417,7 @@
 		return 0.2126 * c[ 0 ] + 0.7152 * c[ 1 ] + 0.0722 * c[ 2 ];
 	}
 	function logo( ctx, x, top, w, color, align, A ) {
+		if ( TONE && TONE.P && color === C.blue ) { color = TONE.blue; } /* the logo keeps the brand's own blue */
 		if ( LOGO ) {
 			if ( 'auto' !== LOGO.pos ) { if ( ! LOGO.seen ) { LOGO.seen = { w: w, color: color }; } return; }
 			if ( 1 !== LOGO.scale ) { var nw = w * LOGO.scale; top -= ( nw - w ) * 44 / 252 / 2; w = nw; }
@@ -832,13 +858,13 @@
 		} else if ( 'overlay' === p ) {
 			rect( ctx, 0, 0, W, H, C.blue900 );
 			photoOr( ctx, A.image, 0, 0, W, CH, d );
-			shade( ctx, 0, 0, W, CH, [ [ 0, 'rgba(8,20,36,.35)' ], [ 0.18, 'rgba(8,20,36,0)' ], [ 0.42, 'rgba(8,20,36,0)' ], [ 0.66, 'rgba(8,20,36,.66)' ], [ 1, 'rgba(8,20,36,.96)' ] ] );
+			shade( ctx, 0, 0, W, CH, [ [ 0, 'rgba(8,20,36,.35)' ], [ 0.18, 'rgba(8,20,36,0)' ], [ 0.42, hexA( toned( '#081424', 'a' ), 0 ) ], [ 0.66, hexA( toned( '#081424', 'a' ), 0.66 ) ], [ 1, hexA( toned( '#081424', 'a' ), 0.96 ) ] ] );
 			customFrame( ctx, A, W, H );
 			viewfinder( ctx, 40, 40, 'tl', C.white );
 			logo( ctx, 1016, 56, 200, C.white, 'right', A );
 			r = fit( ctx, d.title, { w: 952, maxLines: 4, max: 72, min: 48, lhPx: 98 } );
 			b = drawFit( ctx, r, { x: 64, w: 952, bottom: CH - 128, color: C.white } );
-			if ( cat ) { corner16( ctx, 64, b.top - 62, '#9CC8F5' ); line( ctx, cat, { x: 94, top: b.top - 62, lh: 44, size: 30, weight: 600, color: '#9CC8F5', maxW: 900 } ); }
+			if ( cat ) { corner16( ctx, 64, b.top - 62, toned( '#9CC8F5', 'tint' ) ); line( ctx, cat, { x: 94, top: b.top - 62, lh: 44, size: 30, weight: 600, color: toned( '#9CC8F5', 'tint' ), maxW: 900 } ); }
 			rect( ctx, 64, CH - 96, 120, 6, C.blue );
 			cw = cta( ctx, ct, 1016, CH - 86, { h: 50, size: 24, align: 'right', fill: C.white, color: C.blue900, shadow: true, maxW: 520 } );
 			line( ctx, date, { x: 64, top: CH - 76, lh: 40, size: 26, color: 'rgba(255,255,255,.82)', maxW: cw ? Math.min( 600, 952 - cw - 24 ) : 600 } );
@@ -846,13 +872,13 @@
 		} else if ( 'band' === p ) {
 			var bp = CH - 450;
 			photoOr( ctx, A.image, 0, 0, W, bp, d );
-			var g = ctx.createLinearGradient( 0, bp, 0, CH ); g.addColorStop( 0, '#0A69C6' ); g.addColorStop( 1, '#01468C' );
+			var g = ctx.createLinearGradient( 0, bp, 0, CH ); g.addColorStop( 0, toned( '#0A69C6', 'b' ) ); g.addColorStop( 1, toned( '#01468C', 'a' ) );
 			ctx.fillStyle = g; ctx.fillRect( 0, bp, W, H - bp );
 			customFrame( ctx, A, W, H );
 			viewfinder( ctx, 40, 40, 'tl', C.white );
 			viewfinder( ctx, 984, bp - 96, 'br', C.white );
 			cw = cta( ctx, ct, 1016, bp + 42, { h: 48, size: 23, align: 'right', fill: C.white, color: C.blue, maxW: 520 } );
-			if ( cat ) { corner16( ctx, 64, bp + 44, '#CFE3F8' ); line( ctx, cat, { x: 94, top: bp + 44, lh: 44, size: 30, weight: 600, color: '#CFE3F8', maxW: cw ? 922 - cw - 24 - 30 : 900 } ); }
+			if ( cat ) { corner16( ctx, 64, bp + 44, toned( '#CFE3F8', 'tint' ) ); line( ctx, cat, { x: 94, top: bp + 44, lh: 44, size: 30, weight: 600, color: toned( '#CFE3F8', 'tint' ), maxW: cw ? 922 - cw - 24 - 30 : 900 } ); }
 			r = fit( ctx, d.title, { w: 952, h: 230, maxLines: 3, max: 62, min: 42, lh: 1.36 } );
 			drawFit( ctx, r, { x: 64, y: bp + 104, w: 952, h: 230, valign: 'middle', color: C.white } );
 			rect( ctx, 64, CH - 100, 952, 1, 'rgba(255,255,255,.28)' );
@@ -882,7 +908,7 @@
 			customFrame( ctx, A, W, H );
 			viewfinder( ctx, 40, 40, 'tl', C.white );
 			logo( ctx, 526, 64, 180, C.white, 'left', A );
-			if ( cat ) { corner16( ctx, 526, 170, '#9CC8F5' ); line( ctx, cat, { x: 556, top: 170, lh: 44, size: 28, weight: 600, color: '#9CC8F5', maxW: 460 } ); }
+			if ( cat ) { corner16( ctx, 526, 170, toned( '#9CC8F5', 'tint' ) ); line( ctx, cat, { x: 556, top: 170, lh: 44, size: 28, weight: 600, color: toned( '#9CC8F5', 'tint' ), maxW: 460 } ); }
 			r = fit( ctx, d.title, { w: 490, h: CH - 240 - 170, maxLines: 7, max: 58, min: 36, lh: 1.36 } );
 			drawFit( ctx, r, { x: 526, y: 240, w: 490, h: CH - 240 - 170, valign: 'middle', color: C.white } );
 			rect( ctx, 526, CH - 140, 490, 1, 'rgba(255,255,255,.22)' );
@@ -2100,7 +2126,7 @@
 		return '#' + ( ( 1 << 24 ) + ( m( 16 ) << 16 ) + ( m( 8 ) << 8 ) + m( 0 ) ).toString( 16 ).slice( 1 );
 	}
 	function brand() {
-		var b = cfg().brand || {}, p = hexOk( b.primary ) ? b.primary : C.blue, a = hexOk( b.accent ) ? b.accent : C.red;
+		var b = TONE && TONE.P ? { primary: TONE.P.b, deep: TONE.P.a, accent: ( cfg().brand || {} ).accent } : cfg().brand || {}, p = hexOk( b.primary ) ? b.primary : C.blue, a = hexOk( b.accent ) ? b.accent : C.red;
 		var deep = hexOk( b.deep ) ? b.deep : ( p.toUpperCase() === C.blue ? C.blue900 : mixHex( p, '#000000', 0.62 ) );
 		return { primary: p, accent: a, light: mixHex( p, '#FFFFFF', 0.32 ), deep: deep };
 	}
@@ -2152,6 +2178,10 @@
 		[ /রাজনীতি|অপরাধ|আইন|আদালত|জাতীয়|নির্বাচন|সংসদ|দুর্নীতি|নিরাপত্তা|সরকার/, 'navy' ]
 	];
 	function npal( d, o, def ) {
+		var P = TONE && TONE.P ? TONE.P : npal0( d, o, def );
+		return TONE && TONE.hi ? Object.assign( {}, P, { acc: TONE.hi, accInk: lum( TONE.hi ) > 0.25 ? '#141414' : '#FFFFFF' } ) : P;
+	}
+	function npal0( d, o, def ) {
 		if ( o.palette && NP[ o.palette ] && 'shok' !== o.palette ) { return NP[ o.palette ]; }
 		if ( def && NP[ def ] ) { return NP[ def ]; }
 		var s = str( d.category ) + ' ' + str( d.kicker ) + ' ' + str( d.label ) + ' ' + str( d.type_label );
@@ -5340,6 +5370,7 @@
 			INK = data.qr && false !== opts.qr ? [] : null;
 			var unwatch = INK ? inkWatch( ctx ) : null;
 			TSC = Math.max( 0.6, Math.min( 1.5, +opts.titleScale || 1 ) );
+			toneIn( toneOf( opts ) );
 			LOGO = 'auto' !== pos || 1 !== lsc ? { pos: pos, scale: lsc, seen: null, style: opts.logoStyle } : null;
 			BRANDP = ( 'quote' === type && !! UK[ o.preset ] ) || 'weekly' === type || 'carousel' === type;
 			try {
@@ -5364,7 +5395,7 @@
 				if ( botAd ) { adStrip( ctx, W, H - STRIP_H, A.adImg, opts.ad ); }
 				cv.__regions = REG; cv.__content = { x: 0, y: off, w: W, h: CH };
 				if ( INK ) { cv.__ink = INK.slice(); }
-			} finally { REG = null; CUR = null; MAINS = null; TSC = 1; LOGO = null; BRANDP = false; INK = null; if ( unwatch ) { unwatch(); } }
+			} finally { toneOut(); REG = null; CUR = null; MAINS = null; TSC = 1; LOGO = null; BRANDP = false; INK = null; if ( unwatch ) { unwatch(); } }
 			cv.setAttribute( 'data-card-type', type );
 			if ( solo ) { cv.setAttribute( 'data-frame-mode', 'standalone' ); cv.setAttribute( 'data-ink', ink ); } else { cv.removeAttribute( 'data-frame-mode' ); cv.removeAttribute( 'data-ink' ); }
 			return cv;
@@ -5601,6 +5632,8 @@
 		quoteFrames: QUOTE,
 		sizes: { '1080x1080': [ 1080, 1080 ], '1080x1350': [ 1080, 1350 ], '1200x630': [ 1200, 630 ], '1080x1920': [ 1080, 1920 ] },
 		frameUrl: frameUrl,
+		/* r78: can opts.tone recolour this news design? (picture frames, the newspaper and the film strip have colours of their own) */
+		canTone: function ( preset ) { return ! decoOf( 'news', preset ) && 'zkagoj' !== preset && 'zfilm' !== preset; },
 		isDeco: function ( type, preset ) { return !! decoOf( ALIASES[ type ] || type, preset ); },
 		bnDigits: bnDigits,
 		adAllowed: adAllowed,

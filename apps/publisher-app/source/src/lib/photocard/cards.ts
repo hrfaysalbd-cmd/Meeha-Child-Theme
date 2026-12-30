@@ -25,6 +25,8 @@ export interface MeehaCardsApi {
   loadFonts: () => Promise<void>
   templates: Record<string, CardTemplate>
   quoteFrames: Record<string, { bg: string; ink: string; accent: string; label: string }>
+  /** r78: can opts.tone recolour this news design? */
+  canTone?: (preset: string) => boolean
   isDeco: (type: string, preset: string) => boolean
   isStandalone: (type: string) => boolean
   standaloneText: Record<string, [string, string, string][]>
@@ -79,7 +81,7 @@ declare global {
 
 // Bump together with the theme version whenever cards.js changes, so a
 // browser never keeps an old copy next to new app code.
-export const CARDS_VERSION = '2.9.3'
+export const CARDS_VERSION = '2.9.3-r78'
 
 /** Absolute URL of public/photocard/ (fonts, frames and the script live there). */
 export function cardsBase() {

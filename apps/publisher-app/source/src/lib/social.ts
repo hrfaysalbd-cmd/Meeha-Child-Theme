@@ -165,7 +165,12 @@ export interface CardLook {
   preset: string
   size: '1080x1350' | '1080x1080'
   titleScale: number
+  /** Card colour: a palette name or #rrggbb; empty = the design's own. */
+  tone: string
+  /** Colour of the **marked** words; empty = the design's own. */
+  hi: string
 }
+const okColor = (v: unknown) => (typeof v === 'string' && /^(#[0-9a-f]{6}|royal|navy|teal|indigo|red|sky)$/i.test(v) ? v : '')
 const LOOK_KEY = 'meeha-social-look'
 const RECENT_KEY = 'meeha-social-designs'
 
@@ -173,9 +178,9 @@ const RECENT_KEY = 'meeha-social-designs'
 export function lastLook(fallback: string): CardLook {
   try {
     const v = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}') as Partial<CardLook>
-    return { preset: v.preset || fallback, size: v.size === '1080x1080' ? '1080x1080' : '1080x1350', titleScale: v.titleScale && v.titleScale >= 0.6 && v.titleScale <= 1.5 ? v.titleScale : 1 }
+    return { preset: v.preset || fallback, size: v.size === '1080x1080' ? '1080x1080' : '1080x1350', titleScale: v.titleScale && v.titleScale >= 0.6 && v.titleScale <= 1.5 ? v.titleScale : 1, tone: okColor(v.tone), hi: okColor(v.hi) }
   } catch {
-    return { preset: fallback, size: '1080x1350', titleScale: 1 }
+    return { preset: fallback, size: '1080x1350', titleScale: 1, tone: '', hi: '' }
   }
 }
 export function recentDesigns(): string[] {
@@ -225,7 +230,16 @@ export async function drawNewsCard(mc: MeehaCardsApi, kit: PhotocardKit, src: Ca
     ...(kit.cards?.cta !== undefined ? { cta: kit.cards.cta } : {}),
     ...(qr ? { qr } : {}),
   }
-  return mc.render('news', data, { size: look.size, preset, ...(look.titleScale !== 1 ? { titleScale: look.titleScale } : {}) })
+  // the first designs have no colour of their own for marked words: amber
+  const plain = !mc.isNil?.(preset) && !(mc.newDesigns?.news || []).includes(preset)
+  const hi = look.hi || (plain ? '#FFC20E' : '')
+  return mc.render('news', data, {
+    size: look.size,
+    preset,
+    ...(look.titleScale !== 1 ? { titleScale: look.titleScale } : {}),
+    ...(look.tone && (mc.canTone?.(preset) ?? true) ? { tone: look.tone } : {}),
+    ...(hi ? { hiColor: hi } : {}),
+  })
 }
 
 export const toJpg = (c: HTMLCanvasElement) =>
