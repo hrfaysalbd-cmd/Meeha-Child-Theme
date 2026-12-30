@@ -21,9 +21,12 @@ import { pickQuoteDesigns } from '../lib/photocard/quoteAuto'
 import { makeZip, saveBlob } from '../lib/photocard/zip'
 import { handStills } from '../lib/videoEdit/handoff'
 import { CARD_SIZE, SendToStudio } from '../components/SendToStudio'
+import ShareSheet, { type ReadyPictures } from '../components/social/ShareSheet'
+import { useAuth } from '../lib/AuthContext'
+import { toJpg } from '../lib/social'
 import { Thumb } from '../components/photocard/DesignGrid'
 import { Banner, Button, Card, PageHeader, Spinner, bnNumber, inputClass } from '../components/ui'
-import { IconArrowLeft, IconChevronRight, IconCopy, IconDeviceFloppy, IconDownload, IconFileZip, IconMovie, IconPlus, IconQuote, IconSearch, IconTrash } from '../components/Icon'
+import { IconArrowLeft, IconChevronRight, IconCopy, IconDeviceFloppy, IconDownload, IconFileZip, IconMovie, IconPlus, IconQuote, IconSearch, IconShare, IconTrash } from '../components/Icon'
 
 const MAX_SLIDES = 10
 const STYLES: { id: string; label: string }[] = [
@@ -88,6 +91,8 @@ const safeDecode = (u: string) => {
 }
 
 export default function CarouselStudio() {
+  const { profile } = useAuth()
+  const [social, setSocial] = useState<ReadyPictures | null>(null)
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [MC, setMC] = useState<MeehaCardsApi | null>(null)
@@ -488,6 +493,7 @@ export default function CarouselStudio() {
 
   return (
     <div>
+      {social && <ShareSheet ready={social} onClose={() => setSocial(null)} />}
       <PageHeader title="ক্যারোসেল স্টুডিও" subtitle="একটি মতামত বা উপসম্পাদকীয়র সেরা লাইনগুলো, অথবা কয়েকটি উক্তি, সোয়াইপ করা যায় এমন স্লাইডে।" />
 
       <div className="grid xl:grid-cols-[minmax(0,460px)_minmax(0,1fr)] gap-4 items-start">
@@ -799,6 +805,26 @@ export default function CarouselStudio() {
                     </figure>
                   ))}
                 </div>
+                {profile?.can?.social_post && size !== '1080x1920' && (
+                  <Button
+                    className="w-full mt-2 min-h-[42px]"
+                    disabled={!!busy}
+                    data-testid="cr-social"
+                    onClick={() =>
+                      setSocial({
+                        kind: 'carousel',
+                        title: meta.title || 'ক্যারোসেল',
+                        // the link has its own place in the next screen
+                        caption: meta.url ? caption.replace(`পুরো লেখাটি পড়ুন: ${meta.url}`, '').replace(/\n{3,}/g, '\n\n').trim() : caption,
+                        link: meta.url || undefined,
+                        thumbs: slides.map((s) => s.thumb),
+                        make: () => Promise.all(slides.slice(0, 10).map((s) => toJpg(s.canvas))),
+                      })
+                    }
+                  >
+                    <IconShare className="w-4 h-4" /> সোশ্যালে দিন
+                  </Button>
+                )}
                 <div className="mt-2">
                   <SendToStudio
                     kind="carousel"

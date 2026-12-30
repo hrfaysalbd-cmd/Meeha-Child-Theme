@@ -519,7 +519,7 @@ class NROS_VI {
 	}
 
 	/** Only send people back to our own apps. */
-	protected static function safe_return( $url ) {
+	public static function safe_return( $url ) {
 		$url  = esc_url_raw( (string) $url );
 		$host = wp_parse_url( $url, PHP_URL_HOST );
 		$ok   = array_map(
@@ -557,7 +557,7 @@ class NROS_VI {
 		return self::no_store( array( 'url' => NROS_VI_Providers::auth_url( $provider, $state ) ) );
 	}
 
-	protected static function bounce( $return, $args ) {
+	public static function bounce( $return, $args ) {
 		$url = add_query_arg( array_map( 'rawurlencode', $args ), $return );
 		nocache_headers();
 		wp_redirect( $url, 302 ); // phpcs:ignore WordPress.Security.SafeRedirect -- host checked in safe_return().
@@ -572,6 +572,9 @@ class NROS_VI {
 			return new WP_Error( 'nros_vi_state', 'সংযোগের লিংকের মেয়াদ শেষ বা ভুল। পাবলিশার অ্যাপ থেকে আবার চেষ্টা করুন।', array( 'status' => 400 ) );
 		}
 		delete_transient( 'nros_vi_st_' . $state );
+		if ( isset( $st['purpose'] ) && 'social' === $st['purpose'] ) {
+			NROS_Social::oauth_return( $request, $st ); // r77: started from সোশ্যাল; redirects and ends there
+		}
 		$return = $st['return'];
 		$err    = $request->get_param( 'error' );
 		if ( $err ) {

@@ -72,6 +72,9 @@ import { Banner, Card, ErrorRetry, Modal, PageHeader, Spinner, bnNumber, inputCl
 import { IconClipboard, IconCopy, IconDeviceFloppy, IconDeviceMobile, IconDownload, IconFileZip, IconMovie, IconRedo, IconShare, IconUndo } from '../components/Icon'
 import { handStills } from '../lib/videoEdit/handoff'
 import { SendToStudio } from '../components/SendToStudio'
+import ShareSheet, { type ReadyPictures } from '../components/social/ShareSheet'
+import { useAuth } from '../lib/AuthContext'
+import { toJpg } from '../lib/social'
 import MediaGallery from '../components/MediaGallery'
 import PostPicker from '../components/photocard/PostPicker'
 import PhotoPanel, { type PhotoItem } from '../components/photocard/PhotoPanel'
@@ -165,6 +168,8 @@ function photoFromImage(img: CardSource['images'][number]): PhotoItem {
 const NO_QR_TYPES: CardType[] = ['morning', 'day', 'birthday', 'condolence']
 
 export default function PhotocardStudio() {
+  const { profile } = useAuth()
+  const [social, setSocial] = useState<ReadyPictures | null>(null)
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const [kit, setKit] = useState<PhotocardKit | null>(null)
@@ -1245,6 +1250,24 @@ export default function PhotocardStudio() {
     return source?.permalink ? `${base}\n\n${source.permalink}` : base
   }, [source, title, tagCaption])
 
+  // r77 — this very card to the pages; its news link goes as the first comment
+  async function toSocial() {
+    try {
+      const c = await currentCard()
+      setSocial({
+        kind: 'card',
+        title: String(title || typeInfo?.label || 'ফটোকার্ড').replace(/\*\*/g, ''),
+        caption: tagCaption ? caption : (source?.summary || title).replace(/\*\*/g, ''),
+        link: source?.permalink,
+        postId: source && ['publish', 'future'].includes(source.status) && source.post_type === 'post' ? source.id : undefined,
+        thumbs: [c.toDataURL('image/jpeg', 0.8)],
+        make: async () => [await toJpg(c)],
+      })
+    } catch (e) {
+      setStatus({ kind: 'err', text: describeError(e).message })
+    }
+  }
+
   async function copyCaption() {
     try {
       await navigator.clipboard.writeText(caption)
@@ -1331,6 +1354,7 @@ export default function PhotocardStudio() {
 
   return (
     <div className="max-w-[1320px]">
+      {social && <ShareSheet ready={social} onClose={() => setSocial(null)} />}
       <PageHeader title="ফটোকার্ড স্টুডিও" subtitle="খবর বাছুন, ছবি মিলিয়ে নিন, নকশা বাছুন — ডাউনলোড, কপি বা মিডিয়ায় রাখুন।" />
 
       {!kit?.studio && (
@@ -1476,6 +1500,11 @@ export default function PhotocardStudio() {
               <button type="button" disabled={!!working} onClick={storyToReel} className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-neutral-100 hover:bg-neutral-200 text-neutral-800 text-[13px] font-medium py-2 disabled:opacity-60" data-testid="pc-reel" title="৯:১৬ কার্ডটি পুরোনো স্টুডিওতে পাঠায়">
                 <IconMovie className="w-4 h-4" /> পুরোনো স্টুডিওতে
               </button>
+              {profile?.can?.social_post && size !== '1200x630' && size !== '1080x1920' && (
+                <button type="button" disabled={!!working || !MC} onClick={toSocial} data-testid="pc-social" className="col-span-2 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[14px] py-2.5 disabled:opacity-60">
+                  <IconShare className="w-5 h-5" /> সোশ্যালে দিন
+                </button>
+              )}
               <div className="col-span-2">
                 <SendToStudio
                   kind="card"

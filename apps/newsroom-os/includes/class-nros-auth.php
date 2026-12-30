@@ -1526,6 +1526,7 @@ class NROS_Auth {
 				// 1.15.0 — প্রোফাইল ডেস্ক (Publisher always; an Editor once allowed).
 				'profile_desk'       => class_exists( 'NROS_Profile_Desk' ) && NROS_Profile_Desk::can_access( $user ),
 				// 1.17.0 — ভিউ/ইনসাইট (Publisher always; Editors when the Publisher allows).
+				'social_post'        => class_exists( 'NROS_Social' ) && NROS_Social::can_post( $user ),
 				'view_insights'      => class_exists( 'NROS_VI' ) && NROS_VI::can_view( $user ),
 			),
 		);
