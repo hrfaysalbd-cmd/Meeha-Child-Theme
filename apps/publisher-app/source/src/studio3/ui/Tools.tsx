@@ -10,11 +10,14 @@ import { useStudio, type Studio } from '../store'
 import { Gallery } from './Gallery'
 import { bn, clock, FilePick, IBtn, Ic, Pick, Range, Seg, TimeIn, Toggle, Txt } from './bits'
 import { digits, getLang, tr } from '../i18n'
+import { autoTidy, setAutoTidy } from '../auto'
+import { fitToVoice, voicesIn } from '../voice'
 import { dropVersion, keepVersion, listVersions, type Version } from '../versions'
 
-export type ToolId = 'tidy' | 'jumps' | 'versions' | 'cut' | 'hook' | 'bleep' | 'quiet' | 'slides' | 'split' | 'level' | 'freeze' | 'replay' | 'ad' | 'follow'
+export type ToolId = 'tidy' | 'voice' | 'jumps' | 'versions' | 'cut' | 'hook' | 'bleep' | 'quiet' | 'slides' | 'split' | 'level' | 'freeze' | 'replay' | 'ad' | 'follow'
 export const TOOLS: { id: ToolId; name: string; hint: string; isNew?: boolean }[] = [
   { id: 'tidy', name: 'এক চাপে গোছান', hint: 'ফাঁক কাটা, জাম্প কাট ঢাকা, আলো ও কণ্ঠ ঠিক করা একসাথে', isNew: true },
+  { id: 'voice', name: 'ভয়েস অনুযায়ী দৃশ্য', hint: 'ভয়েস ওভারের বিরতি ধরে ছবি ও লেখা বদলায়', isNew: true },
   { id: 'cut', name: 'সময় লিখে কাটা', hint: 'ভুল অংশ বাদ, বা শুধু ভালো অংশ রাখা' },
   { id: 'hook', name: 'হুক: সেরা মুহূর্ত সবার আগে', hint: 'শুরুর ৩ থেকে ১০ সেকেন্ডে দর্শক ধরে রাখুন' },
   { id: 'bleep', name: 'গালি বা নাম ঢাকা', hint: 'শব্দের ওপর টিভির মতো বিপ' },
@@ -40,6 +43,7 @@ export function Tools({ s, open, onDone }: { s: Studio; open: { id: ToolId; n: n
   useEffect(() => () => s.mark([]), [s])
   const body: Record<ToolId, ReactNode> = {
     tidy: <Tidy s={s} />,
+    voice: <VoiceFit s={s} />,
     jumps: <Jumps s={s} />,
     versions: <Versions s={s} />,
     cut: <Cut s={s} />,
@@ -346,6 +350,7 @@ function Ad({ s, onDone }: { s: Studio; onDone: () => void }) {
 }
 
 function Tidy({ s }: { s: Studio }) {
+  const [byItself, setByItself] = useState(autoTidy)
   const [o, setO] = useState<TidyOptions>({ quiet: true, jumps: true, colour: true, level: true })
   const [busy, setBusy] = useState(false)
   const set = (d: Partial<TidyOptions>) => setO({ ...o, ...d })
@@ -363,10 +368,39 @@ function Tidy({ s }: { s: Studio }) {
         disabled={busy || !Object.values(o).some(Boolean)}
         onClick={() => {
           setBusy(true)
-          void s.work(tr('ভিডিও গোছানো হচ্ছে'), (at, signal) => tidyUp(s, o, at, signal)).finally(() => setBusy(false))
+          void s.work(tr('ভিডিও গোছানো হচ্ছে'), async (at, signal) => void (await tidyUp(s, o, at, signal))).finally(() => setBusy(false))
         }}
       >
         {busy ? tr('গোছানো হচ্ছে…') : tr('গুছিয়ে দিন')}
+      </button>
+      <Toggle label={tr('প্রতিনিধির ভিডিও এলে নিজেই গোছাবে')} value={byItself} onChange={(v) => (setAutoTidy(v), setByItself(v))} hint={tr('ভিডিও নিউজের “Edit in Studio” চাপলে নীরব ফাঁক, আলো, কণ্ঠ, নামের পট্টি ও ★ প্রিসেট বসে যাবে')} />
+    </>
+  )
+}
+
+/** r76 */
+function VoiceFit({ s }: { s: Studio }) {
+  const project = useStudio(s, (x) => x.project)
+  const list = voicesIn(project.clips)
+  const [id, setId] = useState('')
+  const [busy, setBusy] = useState(false)
+  const v = list.find((c) => c.id === id) ?? [...list].sort((a, b) => b.dur - a.dur)[0]
+  return (
+    <>
+      <p className="hint">{tr('মূল সারিতে ছবি বা ভিডিওগুলো ক্রমে সাজান, একটি ভয়েস দিন, তারপর চাপুন। কথার বিরতিতে দৃশ্য বদলাবে, ওপরের লেখাগুলোও সাথে সরবে।')}</p>
+      {!list.length && <p className="hint">{tr('টাইমলাইনে এখনো কোনো ভয়েস নেই। “শব্দ” ট্যাবে রেকর্ড করুন, বা শব্দের ফাইল দিন।')}</p>}
+      {list.length > 1 && <Pick label={tr('কোন ভয়েস')} value={v!.id} options={list.map((c) => ({ id: c.id, name: `${project.media.find((m) => m.id === c.media)?.name ?? ''} (${clock(c.dur)})` }))} onChange={setId} />}
+      <button
+        type="button"
+        className="btn pri full"
+        data-testid="voice-fit"
+        disabled={!v || busy}
+        onClick={() => {
+          setBusy(true)
+          void s.work(tr('ভয়েসের বিরতি খোঁজা হচ্ছে'), (at, signal) => fitToVoice(s, v!.id, at, signal)).finally(() => setBusy(false))
+        }}
+      >
+        {tr('ভয়েসের সাথে মিলিয়ে দিন')}
       </button>
     </>
   )

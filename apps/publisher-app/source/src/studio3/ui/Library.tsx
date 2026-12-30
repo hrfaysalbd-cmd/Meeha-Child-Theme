@@ -9,6 +9,7 @@ import { ACCEPT } from '../media'
 import { addSubs, applyTemplate, transAll } from '../actions'
 import { clipEnd, filesOf, isAudioType, onTrack, projectEnd, type Clip, type MediaItem, type TransId } from '../model'
 import { useStudio, type Studio } from '../store'
+import { offerFit } from '../voice'
 import { clock, fileSize, IBtn, Ic, bn } from './bits'
 import { AdShelf } from './Gallery'
 import { NewsPane } from './News'
@@ -20,6 +21,7 @@ import { Thumb } from './Thumb'
 import { ThumbCards, type ThumbData } from './ThumbTab'
 import { Tools, type ToolId } from './Tools'
 import { Cards } from './Cards'
+import { SubDesigns, SubSettings } from './Subs'
 import { BRAND_THINGS, CARRY, carry, FRAME_THINGS, GRAPHIC_THINGS, INFO_THINGS, LOWER_THINGS, MOTION_THINGS, MUSIC_THINGS, READY_THINGS, SCENE_THINGS, SFX_THINGS, SHAPE_THINGS, TEMPLATES, TEXTS, TRANS, type Carried, type Thing } from './things'
 import { tr } from '../i18n'
 
@@ -416,6 +418,15 @@ function SubsTab({ s, onAdded }: { s: Studio; onAdded: () => void }) {
             <Ic n="download" s={14} />{' '}{tr('SRT নামান')}</button>
         </div>
       )}
+      <section>
+        <p className="hint">{now ? tr('যা বদলাবেন, সব লাইনে একসাথে বসবে।') : tr('আগে থেকেই বেছে রাখা যায়। সাবটাইটেল দিলে এই সাজেই বসবে, পরের ভিডিওতেও মনে থাকবে।')}</p>
+        <SubSettings s={s} only="size" />
+      </section>
+      <SubDesigns s={s} />
+      <section>
+        <h3>{tr('জায়গা, চলন ও রং')}</h3>
+        <SubSettings s={s} only="rest" />
+      </section>
     </>
   )
 }
@@ -479,7 +490,9 @@ function MediaPane({ s, onAdded, onGallery }: { s: Studio; onAdded: () => void; 
                 title={tr('{0}\nচাপলে টাইমলাইনে যোগ হবে', m.name)}
                 style={strip ? { backgroundImage: `url(${strip.url})`, backgroundSize: m.kind === 'image' ? 'contain' : 'auto 100%' } : undefined}
                 onClick={() => {
+                  const had = new Set(s.p.clips.map((c) => c.id))
                   s.addMedia(m)
+                  if (m.kind === 'audio') offerFit(s, had)
                   onAdded()
                 }}
               >
@@ -653,7 +666,10 @@ function Recorder({ s }: { s: Studio }) {
         const ext = type?.includes('mp4') ? 'm4a' : 'webm'
         const n = s.p.media.filter((m) => m.name.startsWith('ভয়েস')).length + 1
         const f = new File(parts, `ভয়েস ${bn(n)}.${ext}`, { type: `audio/${ext === 'm4a' ? 'mp4' : 'webm'}` })
-        if (f.size > 1000) void s.importFiles([f], { track: null, start: at })
+        if (f.size > 1000) {
+          const had = new Set(s.p.clips.map((c) => c.id))
+          void s.importFiles([f], { track: null, start: at }).then(() => offerFit(s, had))
+        }
       }
       s.player.setVolume(0)
       r.start()

@@ -6,8 +6,9 @@ import { computeLayout } from '../../lib/videoEdit/timeline'
 import { drawThumbnail, newLayer, thumbDims, thumbnailJpeg, type LayerBox } from '../../lib/videoEdit/thumb'
 import { downloadBlob } from '../../lib/videoEdit/wav'
 import { configFor, envFor } from '../compose'
-import { canvasOf, clipEnd, mainTrack, normalizeThumb, onTrack, type Project, type ThumbPlan } from '../model'
+import { canvasOf, clipEnd, mainTrack, onTrack, type Project, type ThumbPlan } from '../model'
 import { stillAt } from '../render'
+import { firstPlan } from '../ship'
 import { freeName, writeFile } from '../storage'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, FilePick, IBtn, Ic, Pick, Range, Sec, Seg, Toggle, Txt } from './bits'
@@ -29,7 +30,6 @@ export interface ThumbData {
   patch: (d: Partial<ThumbPlan>, key?: string) => void
 }
 
-const firstPlan = (p: Project) => normalizeThumb({ size: p.canvas })
 /** A moment inside the first shot, past its opening. */
 const autoAt = (p: Project) => {
   const c = onTrack(p, mainTrack(p).id).find((x) => x.type === 'video' || x.type === 'image')

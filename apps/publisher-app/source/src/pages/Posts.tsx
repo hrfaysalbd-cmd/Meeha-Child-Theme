@@ -3,7 +3,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { AdminPostsApi, PostsApi, ApiError, type AdminPostListRow, type PostListFilter, type PostListQuery } from '../lib/api'
 import { useAuth } from '../lib/AuthContext'
 import { Badge, Banner, Button, Card, EmptyState, PageHeader, Spinner, Table, Td, Th, bnNumber, inputClass } from '../components/ui'
-import { IconCoin, IconExternalLink, IconEye, IconPencil, IconPhoto, IconTrash } from '../components/Icon'
+import { IconVideo, IconCoin, IconExternalLink, IconEye, IconPencil, IconPhoto, IconTrash } from '../components/Icon'
 import PostFilters, { FILTER_KEYS } from '../components/PostFilters'
 import { DeleteConfirmModal, RowMenu } from '../components/PostManagement'
 import { NEED_PUBLISHER_PERMISSION, bnDateTime, bnTime, usePostPermissions } from '../lib/postMeta'
@@ -207,7 +207,7 @@ export default function Posts() {
 
   return (
     <div>
-      <PageHeader title="নিউজ লিস্ট" subtitle={`সব সংবাদদাতা ও স্টাফের সংবাদ — মোট ${bnNumber(total)}টি`} />
+      <PageHeader title="নিউজ লিস্ট" subtitle={`সব সংবাদদাতা ও স্টাফের সংবাদ — মোট ${bnNumber(total)}টি`} actions={<Button variant="secondary" onClick={() => window.open('/studio?bulletin=1', '_blank', 'noopener')} data-testid="make-bulletin"><IconVideo className="w-4 h-4" /> বুলেটিন বানান</Button>} />
       {error && <Banner kind="error">{error}</Banner>}
       {notice && <Banner kind="success">{notice}</Banner>}
 
@@ -314,6 +314,13 @@ export default function Posts() {
                         <IconPencil className="w-3.5 h-3.5" />
                         এডিট
                       </Button>
+                      {/* r76: a draft of its video, ready in the studio */}
+                      {row.status === 'publish' && (
+                        <Button size="sm" variant="secondary" onClick={() => window.open(`/studio?news=${row.id}`, '_blank', 'noopener')} data-testid="make-video">
+                          <IconVideo className="w-3.5 h-3.5" />
+                          ভিডিও বানান
+                        </Button>
+                      )}
                       <RowMenu
                         items={[
                           ...(row.permalink

@@ -58,7 +58,7 @@ function widest(p: Project, c: Clip, v: VideoIn, k: number): number {
   return w * k
 }
 
-export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options, onProgress: (x: Progress) => void, signal: AbortSignal): Promise<Rendered> {
+export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options, onProgress: (x: Progress) => void, signal: AbortSignal, rest?: () => Promise<void>): Promise<Rendered> {
   const began = performance.now()
   const total = projectEnd(p)
   const full = canvasOf(p.canvas)
@@ -147,6 +147,8 @@ export async function renderProject(p: Project, bank: Bank, kit: Kit, o: Options
     const t0 = performance.now()
     let told = 0
     for (let i = 0; i < frames; i++) {
+      // r76: made behind the editor, so the screen gets its turn
+      await rest?.()
       check()
       const T = i / FPS
       for (const c of videos) {

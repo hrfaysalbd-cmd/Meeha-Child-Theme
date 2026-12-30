@@ -1,11 +1,14 @@
 /** r66 — making the finished video, and what comes after: download, upload it yourself, paste the link. */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AdminVideosApi } from '../../lib/api'
-import { CANVASES, canvasOf, missingUsed, onCanvas, projectEnd, type CanvasId, type Clip } from '../model'
+import { CANVASES, canvasOf, missingUsed, onCanvas, projectEnd, type CanvasId, type Project } from '../model'
 import { estimateBytes, exportCapability, stillAt, type Options } from '../render'
 import { useStudio, type Studio } from '../store'
 import { bn, clock, fileSize, Ic, Modal, Seg } from './bits'
 import { LostList } from './Missing'
+import { AutoDownload, Done, stageOf } from './Renders'
+import { fixAll, lookCheck, quickCheck, type Issue } from '../check'
+import { desk, percent, ratioOf, useDesk } from '../desk'
 import { tr } from '../i18n'
 
 const KEY = 'meeha-studio3:export'
@@ -17,22 +20,22 @@ const saved = (): Options => {
     return { short: 1080, size: 'balanced' }
   }
 }
-const left = (s: number) => (s > 90 ? tr('{0} মিনিট', bn(Math.round(s / 60))) : tr('{0} সেকেন্ড', bn(Math.max(1, Math.round(s)))))
+export const left = (s: number) => (s > 90 ? tr('{0} মিনিট', bn(Math.round(s / 60))) : tr('{0} সেকেন্ড', bn(Math.max(1, Math.round(s)))))
 
-/** Sample words a template or a design brought in that nobody has replaced yet. */
-const SAMPLE = /এখানে [^"]*লিখুন|নাম লিখুন|পদবি বা পরিচয়|বিজ্ঞাপনদাতার নাম|XXX/
-const unfilled = (clips: Clip[]) => clips.filter((c) => SAMPLE.test(JSON.stringify([c.text?.text, c.lower, c.frame?.title, c.ad?.text, c.ad?.sub, c.graphic?.text, c.graphic?.sub])))
-
-export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
+export function Export({ s, onClose, onNew, onHome, onThumb }: { s: Studio; onClose: () => void; onNew: () => void; onHome: () => void; onThumb: () => void }) {
   const project = useStudio(s, (x) => x.project)
   const missing = useStudio(s, (x) => x.missing)
-  const render = useStudio(s, (x) => x.render)
+  const jobs = useDesk()
+  // the newest of this project; one that has been looked at makes room for a new start
+  const job = [...jobs].reverse().find((j) => j.folder === s.folder)
+  const [again, setAgain] = useState(() => !!job?.seen)
   const [o, setO] = useState(saved)
   const [also, setAlso] = useState<CanvasId[]>([])
+  const [busy, setBusy] = useState(false)
   const lost = missingUsed(project, missing)
   const cap = exportCapability()
-  const blank = unfilled(project.clips)
   const total = projectEnd(project)
+  const other = jobs.find((j) => j.state === 'run' && j.folder !== s.folder)
   const change = (d: Partial<Options>) => {
     const n = { ...o, ...d }
     setO(n)
@@ -43,45 +46,47 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
     }
   }
   const close = () => {
-    if (render.kind === 'done' || render.kind === 'error') s.clearRender()
+    if (job) desk.look(job.id)
     onClose()
   }
+  const start = () => {
+    setBusy(true)
+    void s.render({ ...o, also }).finally(() => {
+      setBusy(false)
+      setAgain(false)
+    })
+  }
+  const live = job && (job.state === 'run' || job.state === 'wait') ? job : null
+  const done = job?.state === 'done' && !again ? job : null
   return (
-    <Modal title={render.kind === 'done' ? tr('ভিডিও তৈরি') : tr('ভিডিও তৈরি করুন')} onClose={close}>
-      {render.kind === 'run' && (
+    <Modal title={done ? tr('ভিডিও তৈরি') : tr('ভিডিও তৈরি করুন')} onClose={close}>
+      {live && (
         <div className="exp-run" data-testid="export-running">
-          <b>{bn(Math.floor((render.p.stage === 'loudness' ? render.p.ratio * 0.08 : render.p.stage === 'render' ? 0.08 + render.p.ratio * 0.9 : render.p.stage === 'finish' ? 0.99 : 0) * 100))}%</b>
-          <progress max={1} value={render.p.stage === 'loudness' ? render.p.ratio * 0.08 : render.p.stage === 'render' ? 0.08 + render.p.ratio * 0.9 : render.p.stage === 'finish' ? 0.99 : 0} />
-          {render.part && <p>{tr('{0}টি মাপের মধ্যে {1} নম্বর', bn(render.part[1]), bn(render.part[0]))}</p>}
-          <p>{render.p.stage === 'prepare' ? tr('ফাইল খোলা হচ্ছে') : render.p.stage === 'loudness' ? tr('শব্দের মাত্রা মাপা হচ্ছে') : render.p.stage === 'finish' ? tr('ফাইল গুছিয়ে রাখা হচ্ছে') : render.p.eta ? tr('আর প্রায় {0} লাগবে', left(render.p.eta)) : tr('ভিডিও তৈরি হচ্ছে')}</p>
-          <p className="hint">{tr('এই ট্যাব খোলা রাখুন। অন্য ট্যাবে কাজ করতে পারেন।')}</p>
-          <button type="button" className="btn" onClick={() => s.cancelRender()}>{tr('থামান')}</button>
+          <b>{percent(live)}%</b>
+          <progress max={1} value={ratioOf(live)} />
+          {live.part && <p>{tr('{0}টি মাপের মধ্যে {1} নম্বর', bn(live.part[1]), bn(live.part[0]))}</p>}
+          <p>{stageOf(live)}</p>
+          <p className="hint">{tr('ভিডিও পেছনে তৈরি হতে থাকবে। শেষ হলে জানানো হবে, ওপরের বোতামে ডাউনলোড পাবেন। শুধু এই ট্যাব খোলা রাখুন।')}</p>
+          <div className="two">
+            <button type="button" className="btn pri" onClick={onNew} data-testid="export-new">
+              <Ic n="plus" s={16} /> {tr('নতুন ভিডিও')}
+            </button>
+            <button type="button" className="btn" onClick={onHome}>{tr('অন্য ভিডিও খুলুন')}</button>
+          </div>
+          <AutoDownload mode={s.mode} />
+          <button type="button" className="lnk" onClick={() => (setAgain(true), desk.cancel(live.id))} data-testid="export-stop">{tr('তৈরি থামান')}</button>
         </div>
       )}
-      {(render.kind === 'idle' || render.kind === 'error') && (
+      {!live && !done && (
         <>
-          {render.kind === 'error' && (
+          {job?.state === 'error' && (
             <div className="note bad" role="alert">
-              <p>{render.text}</p>
+              <p>{job.error}</p>
             </div>
           )}
           {!cap.ok && (
             <div className="note bad">
               <p>{cap.reason}</p>
-            </div>
-          )}
-          {blank.length > 0 && (
-            <div className="note" data-testid="unfilled">
-              <p>{tr('{0} জায়গায় এখনো নমুনা লেখা রয়ে গেছে (যেমন “নাম লিখুন”)। না বদলালে ভিডিওতে এভাবেই আসবে।', bn(blank.length))}</p>
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => {
-                  s.select([blank[0].id])
-                  s.player.seek(blank[0].start + Math.min(1.5, blank[0].dur / 2))
-                  close()
-                }}
-              >{tr('লেখাটি দেখান')}</button>
             </div>
           )}
           {lost.length > 0 ? (
@@ -93,6 +98,7 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
             </>
           ) : (
             <>
+              <Checks s={s} onShow={close} />
               <Seg
                 label={tr('মান')}
                 value={String(o.short) as '720' | '1080'}
@@ -114,39 +120,82 @@ export function Export({ s, onClose }: { s: Studio; onClose: () => void }) {
               />
               <Also s={s} on={also} set={setAlso} />
               <p className="hint">{tr('{0} মিনিটের ভিডিও, বড়জোর প্রায় {1}। {2}', clock(total), fileSize([project.canvas, ...also].reduce((n, canvas) => n + estimateBytes({ ...project, canvas }, o), 0)), s.mode === 'folder' ? tr('আপনার কম্পিউটারেই তৈরি হয়ে প্রজেক্টের “renders” ফোল্ডারে থাকবে, সার্ভারে যাবে না।') : tr('এই ডিভাইসেই তৈরি হবে, সার্ভারে যাবে না। শেষে ডাউনলোড করে নেবেন।'))}</p>
-              <button type="button" className="btn pri full big" disabled={!total || !cap.ok} onClick={() => void s.render({ ...o, also })} data-testid="export-start">{also.length ? tr('{0}টি মাপে ভিডিও তৈরি করুন', bn(also.length + 1)) : tr('ভিডিও তৈরি শুরু করুন')}</button>
+              {other && <p className="hint">{tr('“{0}” এখন তৈরি হচ্ছে। এটি তার পরে নিজে শুরু হবে।', other.project.name)}</p>}
+              <button type="button" className="btn pri full big" disabled={!total || !cap.ok || busy} onClick={start} data-testid="export-start">{also.length ? tr('{0}টি মাপে ভিডিও তৈরি করুন', bn(also.length + 1)) : tr('ভিডিও তৈরি শুরু করুন')}</button>
             </>
           )}
         </>
       )}
-      {render.kind === 'done' && (
+      {done && (
         <>
-          <video src={render.url} controls playsInline className="exp-vid" data-testid="export-video" />
-          <p className="hint">
-            {s.mode === 'folder' ? (
-              <>{tr('ফোল্ডারে আছে:')}{' '}<b>{s.folder}/{render.r.path}</b>
-              </>
-            ) : (
-              tr('ভিডিওটি ব্রাউজারের ভেতরে আছে। ডাউনলোড করে নিন।')
-            )}{' '}
-            ({fileSize(render.r.file.size)}, {left(render.r.took)}{' '}{tr('লেগেছে)')}</p>
-          {render.r.ext === 'webm' && (
-            <div className="note">
-              <p>{tr('এই ব্রাউজারে MP4 বানানো যায় না, তাই WebM হয়েছে। ইউটিউব WebM নেয়। MP4 লাগলে Chrome বা Edge-এ তৈরি করুন।')}</p>
-            </div>
-          )}
-          <a className="btn pri full big" href={render.url} download={render.r.path.split('/').pop()} data-testid="export-download">
-            <Ic n="download" s={18} />{' '}{tr('ডাউনলোড করুন')}</a>
-          {render.more.map((x) => (
-            <a key={x.canvas} className="btn full" href={x.url} download={x.r.path.split('/').pop()} data-testid="export-more">
-              <Ic n="download" s={16} />{' '}{tr('{0} মাপেরটি নামান', tr(canvasOf(x.canvas).name))} ({fileSize(x.r.file.size)})</a>
-          ))}
-          <AfterUpload s={s} />
+          <Done j={done} s={s} onCover={() => (close(), onThumb())} />
+          <div className="two">
+            <button type="button" className="btn" onClick={() => setAgain(true)} data-testid="export-again">{tr('আবার তৈরি করুন')}</button>
+            <button type="button" className="btn" onClick={() => (close(), onNew())}>
+              <Ic n="plus" s={16} /> {tr('নতুন ভিডিও')}
+            </button>
+          </div>
         </>
       )}
     </Modal>
   )
 }
+
+/** r76 — what would spoil the video, found before it is made. Nothing here stops the start. */
+function Checks({ s, onShow }: { s: Studio; onShow: () => void }) {
+  const project = useStudio(s, (x) => x.project)
+  const peaks = useStudio(s, (x) => x.peaks)
+  const [dark, setDark] = useState<Issue[] | null>(null)
+  const quick = useMemo(() => quickCheck(s), [s, project, peaks]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const c = new AbortController()
+    void lookCheck(s, c.signal).then((x) => !c.signal.aborted && setDark(x), () => !c.signal.aborted && setDark([]))
+    return () => c.abort()
+  }, [s, project])
+  if (!project.clips.length) return null
+  const list = [...quick, ...(dark ?? [])].sort((a, b) => 'bad warn tip'.indexOf(a.level) - 'bad warn tip'.indexOf(b.level))
+  const can = quick.filter((x) => x.fix).length
+  const show = (x: Issue) => {
+    if (x.clip) s.select([x.clip])
+    if (x.at !== undefined) s.player.seek(x.at)
+    onShow()
+  }
+  return (
+    <section className="checks" data-testid="checks" aria-live="polite">
+      <div className="checks-top">
+        <h3>{tr('রেন্ডারের আগে পরীক্ষা')}</h3>
+        {can > 1 && (
+          <button type="button" className="btn sm pri" onClick={() => fixAll(s)} data-testid="fix-all">
+            <Ic n="wand" s={14} /> {tr('সব ঠিক করে দিন')}
+          </button>
+        )}
+      </div>
+      {!list.length && (
+        <p className="ok">
+          {dark ? <Ic n="check" s={16} /> : null} {dark ? tr('সব ঠিক আছে।') : tr('ছবিগুলো দেখা হচ্ছে…')}
+        </p>
+      )}
+      {list.length > 0 && (
+        <ul>
+          {list.map((x) => (
+            <li key={x.id} className={x.level} data-testid={`issue-${x.id.split('-')[0]}`}>
+              <Ic n={x.level === 'tip' ? 'help' : 'warn'} s={15} />
+              <span>{x.text}</span>
+              {(x.at !== undefined || x.clip) && <button type="button" className="lnk" onClick={() => show(x)}>{tr('দেখান')}</button>}
+              {x.fix && <button type="button" className="btn sm" onClick={x.fix.run}>{x.fix.label}</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export const WebmNote = () => (
+  <div className="note">
+    <p>{tr('এই ব্রাউজারে MP4 বানানো যায় না, তাই WebM হয়েছে। ইউটিউব WebM নেয়। MP4 লাগলে Chrome বা Edge-এ তৈরি করুন।')}</p>
+  </div>
+)
 
 /** r70 — the same edit in other shapes in one go, each shown first as it will come out. */
 function Also({ s, on, set }: { s: Studio; on: CanvasId[]; set: (l: CanvasId[]) => void }) {
@@ -193,8 +242,7 @@ function AlsoPic({ s, canvas }: { s: Studio; canvas: CanvasId }) {
 
 const YT = /(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/
 
-function AfterUpload({ s }: { s: Studio }) {
-  const src = useStudio(s, (x) => x.project.source)
+export function AfterUpload({ source: src }: { source: Project['source'] }) {
   const [url, setUrl] = useState('')
   const [state, setState] = useState<'idle' | 'busy' | 'ok' | string>('idle')
   const good = YT.test(url)

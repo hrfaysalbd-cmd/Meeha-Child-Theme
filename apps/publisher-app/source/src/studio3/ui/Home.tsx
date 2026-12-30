@@ -5,6 +5,9 @@ import { CANVASES, newProject, normalizeProject, type CanvasId } from '../model'
 import { allowFolder, browserFolder, canUseBrowserStore, canUseFolder, createProject, deleteProject, listProjects, pickFolder, rememberedFolder, type Dir, type ProjectInfo, type StoreMode } from '../storage'
 import { autoPreset, PRESET_PID, usePresets, type Preset } from '../presets'
 import { clock, IBtn, Ic, LangBtn, Modal } from './bits'
+import { BulletinPicker } from './Bulletin'
+import { RenderChip, Renders } from './Renders'
+import { desk, download, useDesk } from '../desk'
 import { getLang, tr } from '../i18n'
 
 const ago = (t: number) => {
@@ -108,10 +111,26 @@ export function Wait({ text, ratio, onCancel }: { text: string; ratio?: number; 
   )
 }
 
-export function Home({ root, mode, onOpen, onChange, light, onLight }: { root: Dir; mode: StoreMode; onOpen: (folder: string, preset?: Preset) => void; onChange: () => void; light: boolean; onLight: () => void }) {
+interface HomeProps {
+  root: Dir
+  mode: StoreMode
+  onOpen: (folder: string, preset?: Preset) => void
+  onChange: () => void
+  light: boolean
+  onLight: () => void
+  /** Opens with the question for a new video. */
+  fresh: boolean
+  bulletin: boolean
+  onBulletin: (on: boolean) => void
+  onNews: (ids: number[], canvas: CanvasId) => void
+}
+export function Home({ root, mode, onOpen, onChange, light, onLight, fresh, bulletin, onBulletin, onNews }: HomeProps) {
+  const jobs = useDesk()
+  const [renders, setRenders] = useState(false)
+  const ready = jobs.filter((j) => j.state === 'done' && !j.seen)
   const [list, setList] = useState<(ProjectInfo & { url: string | null })[] | null>(null)
   const [cloud, setCloud] = useState<StudioBackup[]>([])
-  const [make, setMake] = useState(false)
+  const [make, setMake] = useState(fresh)
   const [kill, setKill] = useState<ProjectInfo | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -159,6 +178,7 @@ export function Home({ root, mode, onOpen, onChange, light, onLight }: { root: D
       <header className="home-top">
         <h1>{tr('ভিডিও স্টুডিও')}</h1>
         <span className="grow" />
+        <RenderChip onOpen={() => setRenders(true)} />
         <IBtn n={light ? 'moon' : 'sun'} label={light ? tr('গাঢ় পর্দা') : tr('হালকা পর্দা')} onClick={onLight} />
         <LangBtn />
         <a className="btn" href="/app/videos">{tr('ভিডিও নিউজ')}</a>
@@ -179,9 +199,22 @@ export function Home({ root, mode, onOpen, onChange, light, onLight }: { root: D
           {error}
         </p>
       )}
+      {ready.map((j) => (
+        <div key={j.id} className="readybar" role="status" data-testid="ready">
+          <Ic n="check" s={18} />
+          <span>{tr('“{0}” তৈরি হয়েছে।', j.project.name)}</span>
+          <button type="button" className="btn sm pri" onClick={() => j.made.forEach(download)} data-testid="ready-download"><Ic n="download" s={14} /> {tr('ডাউনলোড')}</button>
+          <button type="button" className="btn sm" onClick={() => setRenders(true)}>{tr('দেখুন')}</button>
+          <IBtn n="x" s={15} label={tr('সরান')} onClick={() => desk.look(j.id)} />
+        </div>
+      ))}
       <div className="projects">
-        <button type="button" className="new" onClick={() => setMake(true)} data-testid="new-project">
-          <Ic n="plus" s={26} />{tr('নতুন ভিডিও')}</button>
+        <div className="start">
+          <button type="button" className="new" onClick={() => setMake(true)} data-testid="new-project">
+            <Ic n="plus" s={26} />{tr('নতুন ভিডিও')}</button>
+          <button type="button" className="new alt" onClick={() => onBulletin(true)} data-testid="new-bulletin">
+            <Ic n="wand" s={18} />{tr('আজকের বুলেটিন')}</button>
+        </div>
         {list?.map((p) => (
           <article key={p.folder} data-testid="project-card">
             <button type="button" className="cover" onClick={() => onOpen(p.folder)} aria-label={tr('{0} খুলুন', p.name)}>
@@ -216,6 +249,8 @@ export function Home({ root, mode, onOpen, onChange, light, onLight }: { root: D
           </ul>
         </section>
       )}
+      {renders && <Renders mode={mode} onClose={() => setRenders(false)} onOpen={(f) => onOpen(f)} />}
+      {bulletin && <BulletinPicker onClose={() => onBulletin(false)} onMake={onNews} />}
       {make && <NewDialog root={root} busy={busy} onClose={() => setMake(false)} onMake={create} />}
       {kill && (
         <Modal title={tr('প্রজেক্ট মুছবেন?')} onClose={() => setKill(null)}>

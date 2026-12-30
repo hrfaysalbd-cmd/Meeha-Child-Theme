@@ -41,6 +41,7 @@ import { onCanvas,
 } from './model'
 import { copyIn, freeName, readFile, writeFile, type Dir } from './storage'
 import type { Studio } from './store'
+import { normalizeSubLook } from './subs'
 import { titleOf } from './ui/things'
 import { tr } from './i18n'
 
@@ -144,7 +145,7 @@ export function partsIn(p: Project): PartId[] {
   }
   if (talk(p) || p.defaults?.vol !== undefined) has.add('voice')
   if (commonTrans(p)) has.add('trans')
-  if (p.clips.some((c) => c.type === 'subs') || p.defaults?.subStyle) has.add('subs')
+  if (p.clips.some((c) => c.type === 'subs') || p.defaults?.subLook) has.add('subs')
   if (p.thumb) has.add('thumb')
   return PARTS.map((x) => x.id).filter((x) => has.has(x))
 }
@@ -194,7 +195,7 @@ export function capture(p: Project, name: string, parts: PartId[], id = uid()): 
     ...(want.has('canvas') && (main || p.defaults?.fit) ? { fit: main?.fit ?? p.defaults!.fit } : {}),
     ...(want.has('voice') ? (v ? { vol: v.vol, clean: v.clean, denoise: v.denoise, unmusic: v.unmusic } : { vol: p.defaults?.vol ?? 1, clean: p.defaults?.clean ?? 'off', denoise: p.defaults?.denoise ?? 'off', unmusic: p.defaults?.unmusic ?? 'off' }) : {}),
     ...(want.has('trans') && trans ? { trans } : {}),
-    ...(want.has('subs') ? { subStyle: subs?.style ?? p.defaults?.subStyle ?? 'box', subSize: subs?.size ?? p.defaults?.subSize ?? 1 } : {}),
+    ...(want.has('subs') ? { subLook: normalizeSubLook(subs ?? p.defaults?.subLook) } : {}),
   }
   return {
     id,
@@ -266,7 +267,7 @@ export function putPreset(p: Project, x: Preset, ids: Record<string, string>): P
       if (d.vol !== undefined && (c.type === 'video' || c.type === 'audio') && c.vol > 0 && mediaOf(q, c)?.hasAudio) Object.assign(n, { vol: d.vol, clean: d.clean ?? 'off', denoise: d.denoise ?? 'off', unmusic: d.unmusic ?? 'off' })
       if (d.fit && c.track === main0 && (c.type === 'video' || c.type === 'image')) n.fit = d.fit
       if (d.trans && c.track === main0 && c.start > 0.05 && c.type !== 'scene') n.trans = d.trans
-      if (d.subStyle && c.subs) n.subs = { ...c.subs, style: d.subStyle, size: d.subSize ?? 1 }
+      if (d.subLook && c.subs) n.subs = { ...d.subLook, items: c.subs.items }
       return n
     }),
   }

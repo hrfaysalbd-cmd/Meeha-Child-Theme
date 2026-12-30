@@ -10,8 +10,9 @@
  */
 import { readCall, readTalk, type CallData, type CallTalk } from './call/data'
 import { moOf, type MoData } from './motion'
-import type { BleepSound, FrameId, FrameSize, Graphic, GraphicKind, IntroId, LogoStyle, LookFilter, LowerThirdId, MusicId, OutroId, StickerKind, SubLine, SubStyle, ThumbDesign, TransitionId, WatermarkStyle } from '../lib/videoEdit/config'
-import { AD_IN_CARD, AD_OUT_CARD, BLEEP_SOUNDS, CAPTION_STYLES, DEFAULT_CONFIG, FRAME_SIZES, FRAMES, GRAPHICS, INTROS, LOGO_STYLES, LOOK_FILTERS, LOWER_THIRDS, MUSIC, normalizeConfig, OUTROS, STICKERS, SUB_STYLES, TRANSITIONS, WATERMARK_STYLES } from '../lib/videoEdit/config'
+import { normalizeSubLook, type SubLook } from './subs'
+import type { BleepSound, FrameId, FrameSize, Graphic, GraphicKind, IntroId, LogoStyle, LookFilter, LowerThirdId, MusicId, OutroId, StickerKind, SubLine, ThumbDesign, TransitionId, WatermarkStyle } from '../lib/videoEdit/config'
+import { AD_IN_CARD, AD_OUT_CARD, BLEEP_SOUNDS, CAPTION_STYLES, DEFAULT_CONFIG, FRAME_SIZES, FRAMES, GRAPHICS, INTROS, LOGO_STYLES, LOOK_FILTERS, LOWER_THIRDS, MUSIC, normalizeConfig, OUTROS, STICKERS, TRANSITIONS, WATERMARK_STYLES } from '../lib/videoEdit/config'
 import { SFX_IDS, sfxLength, type SfxId } from '../lib/videoEdit/sfxlib'
 import { HOUSE_ADS, houseAdDur } from '../lib/videoEdit/houseads'
 
@@ -255,7 +256,7 @@ export interface Clip {
   ad?: { text: string; sub: string; corner: Corner; size: number; plate: boolean; label: boolean; show: 'always' | 'cycle'; every: number; stay: number; swap: number; anim: 'flip' | 'roll' | 'fade'; accent: string }
   progress?: { color: 'red' | 'yellow' | 'blue' | 'white' | 'tri' }
   /** Subtitles; times are counted from the start of the clip. */
-  subs?: { style: SubStyle; size: number; items: SubLine[] }
+  subs?: SubLook & { items: SubLine[] }
   /** Covers a bad word: speech goes down and this sounds instead. */
   bleep?: { sound: BleepSound }
   blur?: { mode: 'blur' | 'pixel' }
@@ -296,8 +297,21 @@ export interface Defaults {
   unmusic: Level
   fit: Clip['fit']
   trans: TransId
-  subStyle: SubStyle
-  subSize: number
+  /** r76: design, size, colours, place and movement of the subtitles. */
+  subLook: SubLook
+}
+
+export interface NewsRef {
+  id: number
+  title: string
+  url: string
+  summary: string
+  tags: string[]
+}
+export interface ShareText {
+  title: string
+  body: string
+  tags: string
 }
 
 export interface Project {
@@ -315,6 +329,10 @@ export interface Project {
   loudness: 'off' | '-14' | '-16'
   /** The video news this project was opened from. */
   source?: { videoId: number; title: string }
+  /** r76: the news this video tells, for its description, links and hashtags. */
+  news?: NewsRef[]
+  /** r76: words for the post, once the user has changed them. */
+  share?: Partial<ShareText>
   thumb?: ThumbPlan
   defaults?: Partial<Defaults>
 }
@@ -893,8 +911,8 @@ export function normalizeDefaults(d: any): Partial<Defaults> {
   if (d?.unmusic) out.unmusic = oneOf(d.unmusic, LEVELS.map((l) => l.id), 'off')
   if (d?.fit) out.fit = oneOf(d.fit, ['cover', 'contain', 'blur'] as const, 'blur')
   if (d?.trans) out.trans = oneOf(d.trans, ALL_TRANS.map((t) => t.id), 'none')
-  if (d?.subStyle) out.subStyle = oneOf(d.subStyle, SUB_STYLES.map((x) => x.id), 'box')
-  if (d?.subSize !== undefined) out.subSize = num(d.subSize, 1, 0.6, 2)
+  if (d?.subLook && typeof d.subLook === 'object') out.subLook = normalizeSubLook(d.subLook)
+  else if (d?.subStyle) out.subLook = normalizeSubLook({ style: d.subStyle, size: d.subSize })
   return out
 }
 
@@ -1081,8 +1099,7 @@ export function normalizeProject(raw: unknown): Project | null {
       out.progress = { color: oneOf(c.progress?.color, ['red', 'yellow', 'blue', 'white', 'tri'] as const, 'red') }
     } else if (c.type === 'subs') {
       out.subs = {
-        style: oneOf(c.subs?.style, SUB_STYLES.map((x) => x.id), 'box'),
-        size: num(c.subs?.size, 1, 0.6, 2),
+        ...normalizeSubLook(c.subs),
         items: (Array.isArray(c.subs?.items) ? c.subs.items : [])
           .map((x: any) => ({ at: num(x?.at, 0, 0, 86400), end: num(x?.end, 0, 0, 86400), text: str(x?.text, 300) }))
           .filter((x: SubLine) => x.end > x.at)
@@ -1112,6 +1129,12 @@ export function normalizeProject(raw: unknown): Project | null {
     loudness: oneOf(o.loudness, ['off', '-14', '-16'] as const, '-14'),
     ...(o.defaults && typeof o.defaults === 'object' ? { defaults: normalizeDefaults(o.defaults) } : {}),
     ...(o.thumb && typeof o.thumb === 'object' ? { thumb: normalizeThumb(o.thumb) } : {}),
+    ...(Array.isArray(o.news) && o.news.length
+      ? {
+          news: o.news.slice(0, 12).map((x: any): NewsRef => ({ id: num(x?.id, 0, 0, 1e12), title: str(x?.title, 300), url: /^https?:\/\//.test(x?.url) ? str(x.url, 500) : '', summary: str(x?.summary, 1200), tags: (Array.isArray(x?.tags) ? x.tags : []).slice(0, 20).map((t: unknown) => str(t, 60)).filter(Boolean) })),
+        }
+      : {}),
+    ...(o.share && typeof o.share === 'object' ? { share: Object.fromEntries((['title', 'body', 'tags'] as const).filter((k) => typeof o.share[k] === 'string').map((k) => [k, str(o.share[k], 5000)])) } : {}),
     ...(o.source && num(o.source.videoId, 0, 0, 1e12) ? { source: { videoId: num(o.source.videoId, 0, 0, 1e12), title: str(o.source.title, 300) } } : {}),
   }
 }

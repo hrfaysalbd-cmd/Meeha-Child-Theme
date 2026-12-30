@@ -13,6 +13,8 @@ import { LIB_TABS, Library, type LibTab } from './Library'
 import { MissingDialog } from './Missing'
 import { Palette } from './Palette'
 import { SavePreset } from './Presets'
+import { RenderChip, Renders } from './Renders'
+import { desk, download } from '../desk'
 import { Stage, Transport } from './Stage'
 import { ThumbSettings, ThumbStage, useThumb } from './ThumbTab'
 import { Timeline } from './Timeline'
@@ -31,7 +33,7 @@ const useNarrow = () => {
   return v
 }
 
-export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolean; onLight: () => void; onHome: () => void }) {
+export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolean; onLight: () => void; onHome: (make?: boolean) => void }) {
   const project = useStudio(s, (x) => x.project)
   const missing = useStudio(s, (x) => x.missing)
   const sel = useStudio(s, (x) => x.sel)
@@ -39,11 +41,11 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   const backed = useStudio(s, (x) => x.backedUp)
   const jobs = useStudio(s, (x) => x.jobs)
   const notice = useStudio(s, (x) => x.notice)
-  const rendering = useStudio(s, (x) => x.render.kind === 'run')
+  const auto = useStudio(s, (x) => x.auto)
   const narrow = useNarrow()
-  const [tab, setTab] = useState<LibTab>('media')
+  const [tab, setTab] = useState<LibTab>(() => (s.quick ? 'quick' : 'media'))
   const [sheet, setSheet] = useState<'lib' | 'insp' | null>(null)
-  const [dialog, setDialog] = useState<'export' | 'lost' | 'help' | 'preset' | 'gallery' | 'find' | null>(null)
+  const [dialog, setDialog] = useState<'export' | 'lost' | 'help' | 'preset' | 'gallery' | 'find' | 'renders' | null>(null)
   const [focusText, setFocusText] = useState(0)
   const [safe, setSafe] = useState(() => localStorage.getItem('meeha-studio3:safe') === '1')
   const [tool, setTool] = useState<{ id: ToolId; n: number } | null>(null)
@@ -90,13 +92,23 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
     }
   }, [lost.length, asked])
   useEffect(() => {
-    if (!notice || notice.bad) return
+    if (!notice || notice.bad || notice.keep) return
     const t = setTimeout(() => s.notify(null), notice.action ? 9000 : 5000)
     return () => clearTimeout(t)
   }, [notice, s])
   useEffect(() => {
     if (!sel.length && sheet === 'insp' && !thumbing) setSheet(null)
   }, [sel.length, sheet, thumbing])
+
+  // r76: a video made behind the editor is ready: told here, with its download
+  useEffect(
+    () =>
+      desk.onDone((j) => {
+        if (document.querySelector('.st3 dialog[open] [data-testid="export-running"], .st3 dialog[open] [data-testid="export-video"]') && j.folder === s.folder) return
+        s.notify(j.state === 'done' ? { text: tr('“{0}” তৈরি হয়েছে।', j.project.name), keep: true, action: { label: desk.auto(j.mode) ? tr('দেখুন') : tr('ডাউনলোড'), run: () => (desk.auto(j.mode) ? setDialog('renders') : j.made.forEach(download)) } } : { text: tr('“{0}” তৈরি হয়নি: {1}', j.project.name, j.error), bad: true })
+      }),
+    [s],
+  )
 
   const editText = useCallback(() => {
     setFocusText((n) => n + 1)
@@ -224,7 +236,7 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
   return (
     <div className={`ed ${narrow ? 'narrow' : ''}`} style={{ '--tl': `${tlH}px` } as React.CSSProperties}>
       <header className="top">
-        <IBtn n="left" label={tr('সব প্রজেক্ট')} onClick={onHome} data-testid="home" />
+        <IBtn n="left" label={tr('সব প্রজেক্ট')} onClick={() => onHome()} data-testid="home" />
         <input className="pname" aria-label={tr('প্রজেক্টের নাম')} value={project.name} maxLength={120} onChange={(e) => s.edit((p) => ({ ...p, name: e.target.value }), 'name')} />
         <span className={`sv ${save}`} title={s.mode === 'folder' ? tr('ফোল্ডার: {0}{1}', s.folder, backed ? tr('\nসার্ভারে শুধু এডিটের ব্যাকআপ আছে, ভিডিও নয়') : '') : tr('এই ব্রাউজারের ভেতরে সেভ আছে')}>
           <Ic n={save === 'error' ? 'warn' : backed ? 'cloud' : 'check'} s={15} /> <em>{saveText}</em>
@@ -241,8 +253,9 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
           <IBtn n={light ? 'moon' : 'sun'} label={light ? tr('গাঢ় পর্দা') : tr('হালকা পর্দা')} onClick={onLight} />
         </span>
         <LangBtn />
+        <RenderChip onOpen={() => setDialog('renders')} />
         <button type="button" className="btn pri" onClick={() => setDialog('export')} data-testid="export">
-          <Ic n="download" s={16} /> {rendering ? tr('তৈরি হচ্ছে') : tr('ভিডিও তৈরি')}
+          <Ic n="download" s={16} /> {tr('ভিডিও তৈরি')}
         </button>
       </header>
 
@@ -253,6 +266,14 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
         </aside>
       )}
       <main className="mid">
+        {auto && (
+          <div className="autobar" role="status" data-testid="auto-bar">
+            <Ic n="wand" s={16} />
+            <span>{tr('নিজে গোছানো হয়েছে: {0}।', auto.did.join(', '))}</span>
+            <button type="button" className="btn sm" onClick={() => s.undoAuto()} data-testid="auto-undo">{tr('আগের অবস্থায় ফিরুন')}</button>
+            <IBtn n="x" s={15} label={tr('ঠিক আছে, সরান')} onClick={() => s.tellAuto(null)} />
+          </div>
+        )}
         {thumbing ? (
           <ThumbStage
             d={thumb}
@@ -332,7 +353,8 @@ export function Editor({ s, light, onLight, onHome }: { s: Studio; light: boolea
         )}
       </div>
 
-      {dialog === 'export' && <Export s={s} onClose={() => setDialog(null)} />}
+      {dialog === 'export' && <Export s={s} onClose={() => setDialog(null)} onNew={() => onHome(true)} onHome={() => onHome()} onThumb={() => openTab('thumb')} />}
+      {dialog === 'renders' && <Renders s={s} mode={s.mode} onClose={() => setDialog(null)} />}
       {dialog === 'lost' && lost.length > 0 && <MissingDialog s={s} lost={lost} onClose={() => setDialog(null)} />}
       {dialog === 'preset' && <SavePreset s={s} onClose={() => setDialog(null)} />}
       {dialog === 'gallery' && <Gallery s={s} onClose={() => setDialog(null)} onAdded={added} />}

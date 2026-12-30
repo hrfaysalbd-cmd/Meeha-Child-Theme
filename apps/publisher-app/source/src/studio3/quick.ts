@@ -11,6 +11,7 @@ import { cutLines } from './lines'
 import type { Studio } from './store'
 import { moClip, newBrand, templateClips, TEMPLATES } from './ui/things'
 import { digits, tr } from './i18n'
+import { alignCuts, pausesOf, type Pause } from './voice'
 
 export type QuickId = 'daily' | 'breaking' | 'reel' | 'story' | 'probe' | 'explain' | 'bulletin' | 'tribute'
 interface Style {
@@ -37,6 +38,7 @@ export const QUICK_STYLES: Style[] = [
   { id: 'tribute', name: 'শোক ও স্মরণ', hint: 'শান্ত ফ্রেম, ধীর পিয়ানো, শব্দ ইফেক্ট নেই', colors: ['#3A4452', '#E5E7EB'], look: 'mourn', open: 'outline', trans: ['x-fade'], text: { bold: false, lineH: 1.42, size: 0.058, align: 'center' }, anims: ['fade'], music: 'condolence' },
 ]
 
+const DRESS: Clip['type'][] = ['frame', 'brand', 'ad', 'progress', 'music']
 export type Pace = 'slow' | 'normal' | 'fast'
 /** Letters read in a second, the least a scene stays, and the least one picture stays. */
 const PACE: Record<Pace, { cps: number; min: number; pic: number }> = { slow: { cps: 11, min: 4.2, pic: 2.8 }, normal: { cps: 14, min: 3.2, pic: 2.1 }, fast: { cps: 18, min: 2.3, pic: 1.4 } }
@@ -59,14 +61,23 @@ export interface QuickPlan {
   /** A recorded voice: the scenes are spread over its length. */
   voice: string
   fresh: boolean
+  /** r76: the timeline already wears a preset (frame, logo, music …): the style's own frame stays away. */
+  dressed?: boolean
+  /** r76: scenes made elsewhere (a bulletin). */
+  scenes?: Scene[]
+  /** r76: nothing is played or said at the end: the caller does. */
+  silent?: boolean
+  /** The preset has its own end card. */
+  noClose?: boolean
 }
 
-interface Scene {
+export interface Scene {
   line: string
   ids: string[]
   dur: number
 }
-export function planScenes(p: Project, o: QuickPlan): Scene[] {
+export function planScenes(p: Project, o: QuickPlan, pauses?: Pause[]): Scene[] {
+  if (o.scenes) return o.scenes
   const lines = cutLines(o.script)
   const k = PACE[o.pace]
   const ids = o.media.filter((id) => p.media.some((m) => m.id === id && m.kind !== 'audio'))
@@ -78,6 +89,13 @@ export function planScenes(p: Project, o: QuickPlan): Scene[] {
   if (voice?.duration) {
     const sum = scenes.reduce((a, s) => a + s.dur, 0)
     for (const s of scenes) s.dur = Math.max(1, (s.dur / sum) * voice.duration)
+    if (pauses?.length && scenes.length > 1) {
+      // r76: a scene ends where the speaker stops for breath
+      let t = 0
+      const { cuts } = alignCuts(scenes.slice(0, -1).map((s) => (t += s.dur)), pauses, voice.duration)
+      const marks = [0, ...cuts, voice.duration]
+      scenes.forEach((s, i) => (s.dur = marks[i + 1] - marks[i]))
+    }
   }
   for (const s of scenes) s.dur = snapFrame(s.dur)
   return scenes
@@ -116,7 +134,8 @@ function shots(p: Project, sc: Scene, at: number, used: Map<string, number>, all
 
 export async function makeQuick(s: Studio, o: QuickPlan) {
   const st = QUICK_STYLES.find((x) => x.id === o.style)!
-  const scenes = planScenes(s.p, o)
+  const spoken = o.voice ? s.bank.files.get(o.voice) : undefined
+  const scenes = planScenes(s.p, o, spoken ? await pausesOf(spoken).catch(() => []) : undefined)
   if (!scenes.length) throw new Error(tr('আগে অন্তত একটি ছবি বা ভিডিও বাছুন।'))
   const before = s.p
   const main = mainTrack(before)
@@ -127,7 +146,7 @@ export async function makeQuick(s: Studio, o: QuickPlan) {
   const made: string[] = []
   s.edit((p0) => {
     // the logo, watermark and advertisements of the desk stay; the rest makes room
-    let p: Project = o.fresh ? { ...p0, clips: p0.clips.filter((c) => !c.tpl && (c.type === 'brand' || c.type === 'ad')) } : p0
+    let p: Project = o.fresh ? { ...p0, clips: p0.clips.filter((c) => (o.dressed ? DRESS.includes(c.type) : !c.tpl && (c.type === 'brand' || c.type === 'ad'))) } : p0
     // they run as long as the new video does; what is put in below would only make them longer
     const kept = o.fresh ? p.clips : []
     if (o.fresh) p = { ...p, clips: [] }
@@ -148,7 +167,8 @@ export async function makeQuick(s: Studio, o: QuickPlan) {
     made.push(...row.map((c) => c.id))
     const end = t
     p = { ...p, clips: [...p.clips, ...kept.map((c) => (c.start < 0.1 ? { ...c, dur: end } : { ...c, start: Math.min(c.start, Math.max(0, end - c.dur)), dur: Math.min(c.dur, end) }))] }
-    const look = TEMPLATES.find((x) => x.id === st.look)
+    if (o.dressed) p = { ...p, clips: p.clips.map((c) => (c.frame ? { ...c, frame: { ...c.frame, title } } : c)) }
+    const look = o.dressed ? undefined : TEMPLATES.find((x) => x.id === st.look)
     if (o.fresh && look) {
       const extra = templateClips(look, p)
         .filter((c) => c.type !== 'graphic' && c.type !== 'lower' && c.type !== 'music')
@@ -156,7 +176,7 @@ export async function makeQuick(s: Studio, o: QuickPlan) {
       p = put(p, extra)
     }
     if (o.fresh && !p.clips.some((c) => c.brand?.kind === 'logo')) p = put(p, [newClip('brand', { dur: end, brand: newBrand(), tpl: true })])
-    if (!p.clips.some((c) => c.type === 'music')) p = put(p, [newClip('music', { dur: Math.max(1, end), music: st.music as Clip['music'], vol: o.voice || o.sound ? 0.22 : 0.4, fadeIn: 0.8, fadeOut: 2, tpl: true })])
+    if (!p.clips.some((c) => c.type === 'music')) p = put(p, [newClip('music', { dur: Math.max(1, end), music: st.music as Clip['music'], vol: o.voice || o.sound ? 0.22 : 0.4, fadeIn: 0.8, fadeOut: 2, tpl: !o.dressed })])
     else p = { ...p, clips: p.clips.map((c) => (c.type === 'music' && Math.abs(c.start + c.dur - at0) < 0.1 ? { ...c, dur: end - c.start } : c)) }
     const voice = p.media.find((m) => m.id === o.voice)
     if (voice) p = put(p, [newClip('audio', { media: voice.id, start: at0, dur: Math.max(0.3, Math.floor(voice.duration * 30) / 30) })])
@@ -195,11 +215,11 @@ export async function makeQuick(s: Studio, o: QuickPlan) {
       const kick: Record<string, Partial<NonNullable<Clip['mo']>>> = { sweep: { text: title, sub: 'আজকের খবর' }, slam: {}, slabs: { text: cutLines(title, 18).slice(0, 4).join('\n') }, typing: { text: title, sub: 'অনুসন্ধান' }, question: { text: title, sub: 'সহজ করে জানুন' }, justin: { text: title, sub: 'শিরোনাম' }, outline: { text: title, sub: st.id === 'story' ? 'মানুষের গল্প' : 'শ্রদ্ধা ও স্মরণ' } }
       more.push(within({ ...moClip(st.open, p, { ...kick[st.open], sound }), start: at0 + 0.15, dur: snapFrame(openLen) }))
     }
-    if (st.close && end - at0 > 9) {
+    if (st.close && !o.noClose && end - at0 > 9) {
       const len = st.close === 'thanks' ? 2.6 : 3
       more.push(within({ ...moClip(st.close, p, { sound }), start: snapFrame(end - len), dur: len }))
     }
-    if (st.close && end - at0 > 9) {
+    if (st.close && !o.noClose && end - at0 > 9) {
       // the last line steps aside for the closing
       const len = st.close === 'thanks' ? 2.6 : 3
       p = { ...p, clips: p.clips.flatMap((c) => (words.some((x) => x.id === c.id) && c.type === 'text' && c.start + c.dur > end - len ? (end - len - c.start > 1.2 ? [{ ...c, dur: snapFrame(end - len - c.start) }] : []) : [c])) }
@@ -223,6 +243,7 @@ export async function makeQuick(s: Studio, o: QuickPlan) {
   }
   s.asOneStep(before)
   s.select([])
+  if (o.silent) return
   s.player.seek(o.fresh ? 0 : Math.max(0, projectEnd(before)))
   s.notify({ text: digits(tr('ভিডিও সাজানো হয়েছে, {0} সেকেন্ড। চালিয়ে দেখে যা দরকার বদলান।', Math.round(projectEnd(s.p) - (o.fresh ? 0 : projectEnd(before))))), action: { label: tr('ফিরিয়ে আনুন'), run: () => s.undo() } })
   void s.player.play()
