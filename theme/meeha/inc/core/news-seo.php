@@ -91,6 +91,30 @@ function meeha_news_seo_json_ld( $data, $jsonld = null ) {
 }
 add_filter( 'rank_math/json_ld', 'meeha_news_seo_json_ld', 99, 2 );
 
+/*
+ * 2.9.4: the live pages still printed "en-US" although the filter above sets bn-BD, so something writes the language
+ * again after priority 99. Give Rank Math the language at its source, and correct the finished graph last of all.
+ */
+add_filter(
+	'rank_math/schema/language',
+	function () {
+		return 'bn-BD';
+	},
+	99
+);
+
+/**
+ * Last pass over the finished graph: every inLanguage is bn-BD.
+ *
+ * @param mixed $data Entities.
+ * @return mixed
+ */
+function meeha_news_seo_language_last( $data ) {
+	return is_array( $data ) ? meeha_news_seo_walk( $data ) : $data;
+}
+add_filter( 'rank_math/json_ld', 'meeha_news_seo_language_last', PHP_INT_MAX );
+add_filter( 'rank_math/schema/validated_data', 'meeha_news_seo_language_last', PHP_INT_MAX );
+
 /**
  * Recursively set every inLanguage to bn-BD.
  *
@@ -216,6 +240,10 @@ add_action(
 		}
 	}
 );
+// 2.9.4: do not announce feeds that robots.txt closes (the category feed link stays for readers' RSS apps).
+add_filter( 'feed_links_show_comments_feed', '__return_false' );
+add_filter( 'feed_links_extra_show_author_feed', '__return_false' );
+add_filter( 'feed_links_extra_show_search_feed', '__return_false' );
 add_action(
 	'template_redirect',
 	function () {
@@ -405,6 +433,9 @@ function meeha_news_sitemap_xml() {
 /**
  * Rules every crawler must follow: no wp-admin, no search result pages.
  *
+ * 2.9.4: also no /search/{term}/ and no secondary feeds (tag, category, author, per-post comments, /comments/feed/).
+ * The feed rules need a path segment before "feed", so the main /feed/ stays open, and so does /news-sitemap.xml.
+ *
  * @return string[]
  */
 function meeha_robots_base_rules() {
@@ -413,6 +444,9 @@ function meeha_robots_base_rules() {
 		'Allow: /wp-admin/admin-ajax.php',
 		'Disallow: /?s=',
 		'Disallow: /*?s=',
+		'Disallow: /search/',
+		'Disallow: /*/feed/',
+		'Disallow: /*/feed$',
 	);
 }
 
@@ -637,6 +671,7 @@ function meeha_news_seo_policy_links() {
 	foreach ( array(
 		'editorial-policy'   => 'সম্পাদকীয় নীতি',
 		'corrections-policy' => 'সংশোধন নীতি',
+		'rss-feeds'          => 'আরএসএস ফিড',
 	) as $slug => $label ) {
 		$p = get_page_by_path( $slug );
 		if ( $p && 'publish' === $p->post_status ) {
