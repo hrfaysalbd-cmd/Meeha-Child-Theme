@@ -3,8 +3,8 @@
  * r63 (theme 2.9.0) — small SEO fixes that run by themselves.
  *
  *  1. Tag feeds off: no tag-feed <link> in <head>, and an old /tag/{slug}/feed/ answers 301 → the tag page.
- *     Category feeds and the main /feed/ stay. robots.txt is not used for this (a Disallow would only
- *     hide the redirect from Google).
+ *     Category feeds and the main /feed/ stay for readers. Since 2.9.4 robots.txt also closes every feed
+ *     except the main one to crawlers (see meeha_robots_base_rules()); the redirect serves everyone else.
  *  2. Tag pages with fewer than 3 published news: noindex, follow (and out of Rank Math's sitemap).
  *     They come back on their own once the tag has 3 news.
  *  3. The post's own 1200 × 630 share picture (made in the publisher app on publish) for the no-SEO-plugin

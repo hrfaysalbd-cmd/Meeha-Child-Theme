@@ -318,6 +318,7 @@ function meeha_policy_pages_ensure() {
 	$pages = array(
 		'editorial-policy'   => array( 'সম্পাদকীয় নীতি', 'meeha_policy_editorial_html' ),
 		'corrections-policy' => array( 'সংশোধন নীতি', 'meeha_policy_corrections_html' ),
+		'rss-feeds'          => array( 'আরএসএস ফিড', 'meeha_rss_page_html' ), // 2.9.4
 	);
 	foreach ( $pages as $slug => $def ) {
 		$exists = get_posts(

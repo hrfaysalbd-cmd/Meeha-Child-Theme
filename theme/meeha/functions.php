@@ -11,7 +11,7 @@
 defined( 'ABSPATH' ) || exit;
 
 if ( ! defined( 'MEEHA_VERSION' ) ) {
-	define( 'MEEHA_VERSION', '2.9.3' );
+	define( 'MEEHA_VERSION', '2.9.4' );
 }
 if ( ! defined( 'MEEHA_DIR' ) ) {
 	define( 'MEEHA_DIR', untrailingslashit( get_template_directory() ) );
@@ -41,6 +41,7 @@ foreach ( array(
 	'seo',
 	'news-seo',
 	'seo-auto', // r63 ট্যাগ ফিড বন্ধ, কম পোস্টের ট্যাগ noindex, শেয়ার ছবি, “আরও পড়ুন” লিংকের নাম
+	'rss', // 2.9.4 RSS: ছবি, সারাংশ, WebSub, [meeha_rss] পাতা
 	'permalinks', // r51 English category + id links for quotes and videos
 	'policy-pages',
 	'elementor',
